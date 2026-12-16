@@ -1,0 +1,9 @@
+# Pliki systemowe Windows / macOS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logi i pliki tymczasowe
+*.log
+*.tmp
+*.bak

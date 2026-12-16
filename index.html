@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DZIAŁ IT: ZMIANA W CENTRALI (MZDW Edition)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- GÓRNY HUD -->
+  <header id="top-hud">
+    <div class="hud-brand">
+      <div class="hud-logo">🖥️</div>
+      <div>
+        <div class="hud-title">DZIAŁ IT: ZMIANA W CENTRALI</div>
+        <div class="hud-sub">MZDW Edition • ul. Kolejowa</div>
+      </div>
+    </div>
+
+    <div class="hud-metrics">
+      <!-- Zegar -->
+      <div class="hud-card hud-clock">
+        <div class="hud-label" id="hud-day-name">PONIEDZIAŁEK</div>
+        <div class="hud-value mono" id="hud-clock-val">07:30</div>
+      </div>
+
+      <!-- Stan Serwerowni -->
+      <div class="hud-card hud-meter">
+        <div class="hud-meter-top">
+          <span>🖥️ Serwerownia</span>
+          <strong id="hud-server-val">100%</strong>
+        </div>
+        <div class="hud-bar-bg"><div id="hud-server-bar" class="hud-bar-fill green" style="width:100%"></div></div>
+      </div>
+
+      <!-- Stres Dyrektora -->
+      <div class="hud-card hud-meter">
+        <div class="hud-meter-top">
+          <span>😡 Stres Dyrektora</span>
+          <strong id="hud-stress-val">10%</strong>
+        </div>
+        <div class="hud-bar-bg"><div id="hud-stress-bar" class="hud-bar-fill yellow" style="width:10%"></div></div>
+      </div>
+
+      <!-- Zgodność KRI/KSC & IOD -->
+      <div class="hud-card hud-meter">
+        <div class="hud-meter-top">
+          <span>🛡️ Audyt KRI/IOD</span>
+          <strong id="hud-audit-val">85%</strong>
+        </div>
+        <div class="hud-bar-bg"><div id="hud-audit-bar" class="hud-bar-fill blue" style="width:85%"></div></div>
+      </div>
+
+      <!-- Budżet IT -->
+      <div class="hud-card hud-budget">
+        <div class="hud-label">💼 Budżet IT</div>
+        <div class="hud-value gold" id="hud-budget-val">30 pkt</div>
+      </div>
+    </div>
+
+    <div class="hud-controls">
+      <button id="btn-pause" class="ctrl-btn" title="Pauza (Spacja)">⏸️</button>
+      <button id="btn-speed" class="ctrl-btn" title="Prędkość 1x / 2x">1x</button>
+      <button id="btn-mute" class="ctrl-btn" title="Wycisz dźwięki">🔊</button>
+      <button id="btn-shop" class="ctrl-btn shop-btn" title="Sklep Wniosków Daniela">🛒 Sklep</button>
+    </div>
+  </header>
+
+  <!-- GŁÓWNA PRZESTRZEŃ ROBOCZA -->
+  <main id="main-layout">
+    <!-- LEWA/CENTRALNA CZĘŚĆ: WIDOK 3D BUDYNKU MZDW -->
+    <section id="building-viewport">
+      <div id="scene-container"></div>
+      <div id="fpp-crosshair">+</div>
+
+      <!-- Podpowiedź sterowania FPP 3D -->
+      <div id="controls-hint">
+        <span><b>WASD</b> Ruch</span> •
+        <span><b>Przytrzymaj LPM</b> Obrót kamery</span> •
+        <span><b>E</b> Napraw</span> •
+        <span><b>G</b> Mini-gra ⚡</span> •
+        <span><b>F</b> Interakcja</span> •
+        <span><b>1–5</b> Postać</span> •
+        <span><b>ESC</b> Menu</span>
+      </div>
+
+      <!-- Nakładka animacji naprawy w FPP (różnorodne wyzwania zależne od zadania) -->
+      <div id="repair-hud" class="hidden">
+        <div class="repair-header">
+          <span class="repair-wrench" id="repair-icon">🔧</span>
+          <span id="repair-task-name">Naprawianie...</span>
+          <span id="repair-pct">0%</span>
+        </div>
+        <div class="repair-progress-bg"><div id="repair-progress-fill"></div></div>
+        <div id="repair-challenge-area"></div>
+      </div>
+
+      <!-- Prompt interakcji z innym bohaterem [F] lub ekspresem [C] -->
+      <div id="talk-prompt" class="hidden">
+        <button class="interact-btn talk-btn" id="btn-talk-hero">[F] Zagadaj do kolegi</button>
+      </div>
+      <div id="coffee-prompt" class="hidden">
+        <button class="interact-btn coffee-btn" id="btn-drink-coffee">[C] ☕ Wypij Espresso (+Energia & Szybkość)</button>
+      </div>
+
+      <!-- Prompt interakcji w pokoju / przy windzie -->
+      <div id="interact-prompt" class="hidden">
+        <div id="interact-title">Pokój 102 • Serwerownia</div>
+        <div id="interact-actions"></div>
+      </div>
+
+      <!-- Panel wyboru piętra w windzie 3D (przyciski numerowane + Karta Dostępu) -->
+      <div id="elevator-panel" class="hidden">
+        <div class="elev-header">
+          <span class="elev-title">🛗 Winda Centrali</span>
+          <span class="elev-display" id="elev-display">P1</span>
+        </div>
+        <div class="elev-card-badge">💳 Karta Dostępu: P1, P2, P5</div>
+        <div class="elev-grid">
+          <button class="elev-floor-btn locked" data-floor="6" title="Obca firma - brak dostępu"><span>6</span><small>🔒 Obca</small></button>
+          <button class="elev-floor-btn" data-floor="5"><span>5</span><small>🔓 MZDW</small></button>
+          <button class="elev-floor-btn locked" data-floor="4" title="Obca firma - brak dostępu"><span>4</span><small>🔒 Obca</small></button>
+          <button class="elev-floor-btn locked" data-floor="3" title="Obca firma - brak dostępu"><span>3</span><small>🔒 Obca</small></button>
+          <button class="elev-floor-btn" data-floor="2"><span>2</span><small>🔓 MZDW</small></button>
+          <button class="elev-floor-btn" data-floor="1"><span>1</span><small>🔓 MZDW</small></button>
+          <button class="elev-floor-btn wide" data-floor="0"><span>0</span><small>Parter • Duża Recepcja & Dwór</small></button>
+        </div>
+      </div>
+
+      <!-- Powiadomienie Karty Dostępu / Bramki -->
+      <div id="access-toast" class="hidden"></div>
+
+      <!-- Nakładka Swag Life / Thriller (Mirek pali w 3. osobie) -->
+      <div id="swag-overlay" class="hidden">
+        <div class="swag-banner">🕶️ SWAG LIFE • THRILLER BREAK 🚬</div>
+        <div class="swag-sub">Mirek odpalił szluga na dworze! (Rusz się WASD lub kliknij [Wróć], aby przerwać)</div>
+        <button class="interact-btn" id="btn-exit-swag">Wróć do FPP</button>
+      </div>
+
+      <!-- Nakładka przełączania postaci w stylu GTA 5 -->
+      <div id="gta-switch-overlay" class="hidden">
+        <div class="gta-switch-card">
+          <div class="gta-switch-tag">PRZEŁĄCZANIE POSTACI</div>
+          <div id="gta-switch-name">MACIEK</div>
+          <div id="gta-switch-role">Full-Stack Ratownik</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRAWY PANEL BOCZNY: KOLEJKA ZGŁOSZEŃ + LOG + CYNKI -->
+    <aside id="right-sidebar">
+      <div class="sidebar-section kinga-banner hidden" id="kinga-banner">
+        <span class="kinga-icon">💁‍♀️</span>
+        <div id="kinga-banner-text">Cynk od Kingi: ...</div>
+      </div>
+
+      <div class="sidebar-section tickets-panel">
+        <div class="section-header">
+          <span>🎫 Aktywne Zgłoszenia</span>
+          <span class="badge" id="ticket-count-badge">0</span>
+        </div>
+        <div id="tickets-list" class="scroll-area"></div>
+      </div>
+
+      <div class="sidebar-section log-panel">
+        <div class="section-header">
+          <span>📟 Log Zdarzeń & Cynki</span>
+        </div>
+        <div id="event-log" class="scroll-area"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- DOLNY PANEL EKIPY (5 BOHATERÓW) -->
+  <footer id="crew-panel"></footer>
+
+  <!-- MODAL: EKRAN STARTOWY -->
+  <div id="start-modal" class="modal-overlay">
+    <div class="modal-box start-box">
+      <div class="start-badge">CENTRALA MZDW • UL. KOLEJOWA</div>
+      <h1>DZIAŁ IT: ZMIANA W CENTRALI</h1>
+      <button id="btn-start-game" class="primary-btn" style="margin-top:14px;">ROZPOCZNIJ ZMIANĘ: PONIEDZIAŁEK (07:30)</button>
+    </div>
+  </div>
+
+  <!-- MODAL: SKLEP WNIOSKÓW DANIELA -->
+  <div id="shop-modal" class="modal-overlay hidden">
+    <div class="modal-box shop-box">
+      <div class="modal-header">
+        <div>
+          <h2>🛒 Sklep Wniosków Daniela</h2>
+          <p>Wydawaj zatwierdzone punkty Budżetu IT na ulepszenia działu.</p>
+        </div>
+        <div class="shop-balance">Budżet: <strong id="shop-budget-val">0 pkt</strong></div>
+      </div>
+      <div id="shop-items-grid" class="shop-grid"></div>
+      <div class="modal-footer">
+        <button id="btn-close-shop" class="secondary-btn">Zamknij (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MINI-GRY -->
+  <div id="minigame-modal" class="modal-overlay hidden">
+    <div class="modal-box minigame-box">
+      <div class="modal-header">
+        <div>
+          <h2 id="minigame-title">MINI-GRA</h2>
+          <p id="minigame-sub"></p>
+        </div>
+        <button id="btn-cancel-minigame" class="secondary-btn small">Anuluj</button>
+      </div>
+      <div id="minigame-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: MENU PAUZY (ESC) -->
+  <div id="pause-menu-modal" class="modal-overlay hidden">
+    <div class="modal-box pause-box">
+      <div class="start-badge">MENU PAUZY</div>
+      <h2>DZIAŁ IT: ZMIANA W CENTRALI</h2>
+      <p class="pause-sub" id="pause-day-info">Poniedziałek • 07:30</p>
+      <div class="pause-menu-btns">
+        <button id="btn-resume-game" class="primary-btn">▶️ Wznów grę</button>
+        <button id="btn-pause-shop" class="secondary-btn">🛒 Sklep Wniosków Daniela</button>
+        <button id="btn-pause-mute" class="secondary-btn">🔊 Dźwięk: Włączony</button>
+        <button id="btn-exit-to-menu" class="secondary-btn danger-btn">🚪 Wyjdź z gry (Menu Główne)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PODSUMOWANIE ZMIANY / GAME OVER -->
+  <div id="end-modal" class="modal-overlay hidden">
+    <div class="modal-box end-box">
+      <div id="end-badge" class="start-badge">KONIEC ZMIANY</div>
+      <h1 id="end-title">15:30 – PRZETRWAŁEŚ!</h1>
+      <p id="end-subtitle"></p>
+      <div id="end-grade" class="end-grade">S</div>
+      <div id="end-stats" class="end-stats-grid"></div>
+      <div class="end-actions">
+        <button id="btn-next-day" class="primary-btn">Następny dzień roboczy ➡️</button>
+        <button id="btn-restart-day" class="secondary-btn">Zagraj ten dzień ponownie 🔄</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="three.min.js"></script>
+  <script src="data.js"></script>
+  <script src="audio.js"></script>
+  <script src="minigames.js"></script>
+  <script src="world3d.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
