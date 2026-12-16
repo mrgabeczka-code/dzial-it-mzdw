@@ -17,6 +17,7 @@ window.World3D = (function () {
   let elevatorDoors = {};
   let serverLeds = [];
   let ticketBeacons = {};
+  let goldArrows = {};
   let roomDoors = {};
   let repairFx = {};
   let roomScreens = {};
@@ -229,6 +230,7 @@ window.World3D = (function () {
   function buildBuilding3D(data) {
     serverLeds = [];
     ticketBeacons = {};
+    goldArrows = {};
     roomDoors = {};
     repairFx = {};
     roomScreens = {};
@@ -578,6 +580,15 @@ window.World3D = (function () {
     beacon.visible = false;
     scene.add(beacon);
     ticketBeacons[room.id] = beacon;
+
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.75, 4), arrowMat);
+    arrow.rotation.x = Math.PI;
+    arrow.position.set(rx, y + 3.25, 1.75);
+    arrow.userData.baseY = y + 3.25;
+    arrow.visible = false;
+    scene.add(arrow);
+    goldArrows[room.id] = arrow;
 
     const fxGroup = new THREE.Group();
     fxGroup.position.set(rx, y + 1.4, cz);
@@ -1179,6 +1190,16 @@ window.World3D = (function () {
       }
     });
 
+    Object.keys(goldArrows).forEach((rid) => {
+      const arr = goldArrows[rid];
+      const show = state.kingaVisionTimer > 0 && state.kingaVisionRooms && state.kingaVisionRooms.includes(rid);
+      arr.visible = show;
+      if (show) {
+        arr.rotation.y += dt * 3.5;
+        arr.position.y = arr.userData.baseY + Math.sin(timeSec * 6) * 0.18;
+      }
+    });
+
     // Spokojna, płynna animacja drzwi — blokuje kierunek otwarcia i trzyma drzwi przy przejściu przez próg!
     Object.keys(roomDoors).forEach((rid) => {
       const door = roomDoors[rid];
@@ -1216,7 +1237,7 @@ window.World3D = (function () {
     });
 
     // Pulsowanie lamp alarmowych na korytarzu przy awarii Serwerowni!
-    const srvAlert = state.tickets.some((t) => t.category === "server");
+    const srvAlert = state.crisisActive || state.tickets.some((t) => t.category === "server");
     const lampCol = srvAlert && Math.sin(timeSec * 6) > 0.2 ? 0xfca5a5 : 0xf8fafc;
     corridorLamps.forEach((l) => l.material.color.setHex(lampCol));
 

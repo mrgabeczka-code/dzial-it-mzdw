@@ -118,6 +118,11 @@ class SoundEngine {
       this._playTone(f, "sawtooth", 0.14, 0.06, i * 0.18, f * 0.96);
     });
   }
+
+  play(name) {
+    if (typeof this[name] === "function") this[name]();
+  }
 }
 
 window.SFX = new SoundEngine();
+window.AudioFX = window.SFX;

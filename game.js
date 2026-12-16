@@ -32,6 +32,11 @@
 
     serverShieldTimer: 0,
     coffeeCooldown: 0,
+    kingaVisionTimer: 0,
+    kingaVisionRooms: [],
+    crisisActive: false,
+    crisisTimer: 72,
+    cheesecakeUsed: false,
     upgrades: new Set(),
     selectedHeroId: "maciek",
 
@@ -75,6 +80,8 @@
   const eventLogEl = document.getElementById("event-log");
   const kingaBanner = document.getElementById("kinga-banner");
   const kingaBannerText = document.getElementById("kinga-banner-text");
+  const crisisBanner = document.getElementById("crisis-banner");
+  const btnOpenCrisis = document.getElementById("btn-open-crisis");
   const interactPrompt = document.getElementById("interact-prompt");
   const interactTitle = document.getElementById("interact-title");
   const interactActions = document.getElementById("interact-actions");
@@ -211,6 +218,10 @@
         cooldown: 0,
         talkCooldown: 0,
         buffTimer: 0,
+        smokeSpeedMult: 1.0,
+        smokeEffectTimer: 0,
+        busyTimer: 0,
+        busyReason: "",
         mealPrepTimer: 65,
         afk: false,
         afkReason: "",
@@ -310,6 +321,24 @@
     return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   }
 
+  function openMirekSmokeNegotiation(thenRoomId = null, thenTicketId = null) {
+    const mirek = state.heroes.find((x) => x.id === "mirek");
+    if (!mirek || !mirek.isSmoking) return;
+    state.paused = true;
+    MG.start("smoke_nego", { cheesecakeUsed: state.cheesecakeUsed }, (res) => {
+      state.paused = false;
+      mirek.isSmoking = false;
+      mirek.smokeTimer = 0;
+      mirek.nicotine = res.action === "half" ? 65 : 100;
+      mirek.smokeSpeedMult = res.speedMult || 1.0;
+      mirek.smokeEffectTimer = res.duration || 25;
+      if (res.usedCheesecake) state.cheesecakeUsed = true;
+      swagOverlay.classList.add("hidden");
+      addLog(`🚬 Negocjacje w Palarni: Mirek wraca (prędkość x${mirek.smokeSpeedMult.toFixed(2)})!`, "good");
+      if (thenRoomId) assignHeroToRoom(mirek, thenRoomId, thenTicketId);
+    });
+  }
+
   function assignHeroToRoom(hero, roomId, ticketId = null) {
     if (ticketId) {
       const t = state.tickets.find((tk) => tk.id === ticketId);
@@ -319,6 +348,11 @@
         addLog(`⛔ ${hero.name} nie ma uprawnień do "${t.title}". Wymagany: ${allowed}!`, "bad");
         return;
       }
+    }
+
+    if (hero.id === "mirek" && hero.isSmoking && roomId !== "f0_palarnia") {
+      openMirekSmokeNegotiation(roomId, ticketId);
+      return;
     }
 
     if (hero.afk) {
@@ -667,14 +701,34 @@
       addLog(`⛔ Przełącz postać (1–5) na ${allowed}, aby uruchomić mini-grę!`, "bad");
       return;
     }
+    if (activeHero.busyTimer > 0) {
+      SFX.error();
+      addLog(`📦 ${activeHero.name} jest zajęty: ${activeHero.busyReason} (${Math.ceil(activeHero.busyTimer)}s)!`, "bad");
+      return;
+    }
     state.paused = true;
+    const mgTicket = {
+      ...t,
+      onStressDelta: (delta) => {
+        state.directorStress = Math.max(0, Math.min(100, state.directorStress + delta));
+      }
+    };
     MG.start(
       t.minigame,
-      t,
-      (msg) => {
+      mgTicket,
+      (res) => {
         state.paused = false;
         state.stats.minigamesWon++;
-        addLog(`⚡ MINI-GRA: ${msg}`, "good");
+        if (res && res.energyBoost) {
+          activeHero.energy = 100;
+          addLog("🍱 Jacek uratował kurczaka z ryżem (+100% Energii)!", "good");
+        }
+        if (res && res.perfect) {
+          state.budget += 15;
+          addLog("📋 Komplet 3/3 dokumentów bez błędów (+15 pkt Budżetu bonus)!", "good");
+        }
+        const msg = typeof res === "string" ? res : (res && res.cause ? `Rozwiązano: ${res.cause}` : "Ukończono bezbłędnie!");
+        addLog(`⚡ MINI-GRA (${t.title}): ${msg}`, "good");
         completeTicket(t.id, activeHero, 1.5);
       },
       (errMsg) => {
@@ -1025,6 +1079,12 @@
     if (keysPressed.has("KeyD") || keysPressed.has("ArrowRight")) moveRight += 1;
     if (keysPressed.has("KeyA") || keysPressed.has("ArrowLeft")) moveRight -= 1;
 
+    if (h.busyTimer > 0) {
+      h.isMoving = false;
+      updateInteractionUI(h);
+      return;
+    }
+
     if (moveFwd !== 0 || moveRight !== 0) {
       if (h.isSmoking) {
         h.isSmoking = false;
@@ -1051,7 +1111,8 @@
       vx /= len;
       vz /= len;
 
-      const speed = (4.8 + h.stats.speed * 0.03) * (h.buffTimer > 0 ? 1.8 : 1.0);
+      const smokeMult = h.smokeEffectTimer > 0 ? h.smokeSpeedMult : 1.0;
+      const speed = (4.8 + h.stats.speed * 0.03) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult;
       const nx = h.x3d + vx * speed * dt;
       const nz = h.z3d + vz * speed * dt;
 
@@ -1106,7 +1167,7 @@
 
   function triggerNPCInteraction() {
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
-    if (!h) return;
+    if (!h || h.busyTimer > 0) return;
     const near = getNearbyNPC(h);
     if (!near) return;
 
@@ -1116,11 +1177,32 @@
         addLog(`💁‍♀️ Kinga: „Na razie cisza na łączach, wpadnij za ${Math.ceil(state.kingaTalkCooldown)}s!”`, "info");
         return;
       }
-      state.kingaTalkCooldown = 25;
-      SFX.kingaGossip();
-      state.directorStress = Math.max(0, state.directorStress - 4);
-      state.budget += 5;
-      addLog(`💁‍♀️ Kinga z Dużej Recepcji przekazała plotki (-4% Stresu, +5 pkt Budżetu)!`, "kinga");
+      state.paused = true;
+      MG.start("kinga_chat", {}, (res) => {
+        state.paused = false;
+        state.kingaTalkCooldown = 28;
+        if (res.hit) {
+          SFX.kingaGossip();
+          state.kingaVisionTimer = 30;
+          const upcoming = [];
+          if (state.pendingCrisis) upcoming.push(state.pendingCrisis.roomId);
+          state.tickets.forEach((tk) => upcoming.push(tk.roomId));
+          const allRoomIds = Object.keys(roomMap).filter((id) => !roomMap[id].outdoor && isFloorAccessible(roomMap[id].floor));
+          while (upcoming.length < 3 && allRoomIds.length > 0) {
+            const pick = allRoomIds[Math.floor(Math.random() * allRoomIds.length)];
+            if (!upcoming.includes(pick)) upcoming.push(pick);
+          }
+          state.kingaVisionRooms = upcoming;
+          state.directorStress = Math.max(0, state.directorStress - 4);
+          addLog(`💁‍♀️ ZŁOTY CYNK: ${res.message} (Żółte strzałki przez 30s!)`, "kinga");
+        } else {
+          SFX.error();
+          h.busyTimer = 10;
+          h.busyReason = "Niesie 4 pudła papieru";
+          W3D.showSpeech3D(h.id, "4 pudła papieru na górę? Ehh...");
+          addLog(`📦 PUDŁO U KINGI: ${res.message} (${h.name} zajęty przez 10s!)`, "bad");
+        }
+      });
       return;
     }
 
@@ -1266,6 +1348,15 @@
     if (h.cooldown > 0) h.cooldown = Math.max(0, h.cooldown - dt);
     if (h.talkCooldown > 0) h.talkCooldown = Math.max(0, h.talkCooldown - dt);
     if (h.buffTimer > 0) h.buffTimer = Math.max(0, h.buffTimer - dt);
+    if (h.smokeEffectTimer > 0) {
+      h.smokeEffectTimer = Math.max(0, h.smokeEffectTimer - dt);
+      if (h.smokeEffectTimer <= 0) h.smokeSpeedMult = 1.0;
+    }
+    if (h.busyTimer > 0) {
+      h.busyTimer = Math.max(0, h.busyTimer - dt);
+      h.isMoving = false;
+      return;
+    }
 
     if (h.isSmoking) {
       h.smokeTimer -= dt;
@@ -1320,7 +1411,8 @@
       updateInteractionUI(h);
     }
 
-    const aiSpeed = (4.2 + h.stats.speed * 0.025) * (h.buffTimer > 0 ? 1.8 : 1.0);
+    const smokeMult = h.smokeEffectTimer > 0 ? h.smokeSpeedMult : 1.0;
+    const aiSpeed = (4.2 + h.stats.speed * 0.025) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult;
     h.isMoving = false;
 
     // Płynne, bezpieczne ścieżki AI przechodzące WYŁĄCZNIE przez otwory drzwiowe!
@@ -1450,6 +1542,22 @@
 
     if (state.kingaTalkCooldown > 0) state.kingaTalkCooldown = Math.max(0, state.kingaTalkCooldown - dt);
     if (state.coffeeCooldown > 0) state.coffeeCooldown = Math.max(0, state.coffeeCooldown - dt);
+    if (state.kingaVisionTimer > 0) {
+      state.kingaVisionTimer = Math.max(0, state.kingaVisionTimer - dt);
+      if (state.kingaVisionTimer <= 0) state.kingaVisionRooms = [];
+    }
+    if (state.crisisActive) {
+      state.serverHealth = Math.max(0, state.serverHealth - dt * 0.48);
+    } else {
+      state.crisisTimer -= dt;
+      if (state.crisisTimer <= 0) {
+        state.crisisTimer = Math.max(60, 95 - state.dayIndex * 8);
+        state.crisisActive = true;
+        crisisBanner.classList.remove("hidden");
+        SFX.alarm();
+        addLog("🚨 KRYZYS PHISHING! Pani z Księgowości otworzyła Faktura_ZUS_2026.pdf.exe! Kliknij baner Sztafety!", "bad");
+      }
+    }
     if (state.accessToastTimer > 0) {
       state.accessToastTimer -= dt;
       if (state.accessToastTimer <= 0) accessToast.classList.add("hidden");
@@ -1537,7 +1645,8 @@
     state.heroes.forEach((h) => {
       const cstatus = document.getElementById(`cstatus-${h.id}`);
       if (cstatus) {
-        if (h.afk) cstatus.textContent = `AFK: ${h.afkReason}`;
+        if (h.busyTimer > 0) cstatus.textContent = `📦 ${h.busyReason} (${Math.ceil(h.busyTimer)}s)`;
+        else if (h.afk) cstatus.textContent = `AFK: ${h.afkReason}`;
         else if (h.isSmoking) cstatus.textContent = `🚬 Swag Life (Dwór)`;
         else if (h.aiPhase === "working") cstatus.textContent = `Naprawia (${Math.round(h.workProgress * 100)}%)`;
         else if (h.targetRoomId) cstatus.textContent = `Idzie → ${roomMap[h.targetRoomId]?.short}`;
@@ -1601,6 +1710,7 @@
     pauseModal.classList.add("hidden");
     repairHud.classList.add("hidden");
     swagOverlay.classList.add("hidden");
+    crisisBanner.classList.add("hidden");
     exitFullscreen();
     document.getElementById("start-modal").classList.remove("hidden");
   }
@@ -1665,6 +1775,11 @@
     state.auditTimer = 65;
     state.kingaWarningTimer = 26;
     state.coffeeCooldown = 0;
+    state.kingaVisionTimer = 0;
+    state.kingaVisionRooms = [];
+    state.crisisActive = false;
+    state.crisisTimer = Math.max(45, 72 - dayIdx * 8);
+    state.cheesecakeUsed = false;
     state.pendingCrisis = null;
     state.fridayRushDone = false;
     state.lastCardFloorNotified = -1;
@@ -1672,6 +1787,7 @@
 
     eventLogEl.innerHTML = "";
     kingaBanner.classList.add("hidden");
+    crisisBanner.classList.add("hidden");
     repairHud.classList.add("hidden");
     swagOverlay.classList.add("hidden");
     accessToast.classList.add("hidden");
@@ -1688,7 +1804,12 @@
     updateHUD();
 
     addLog(`Rozpoczęto zmianę: ${D.DAYS[dayIdx].name} (Piętra MZDW: Parter, 1, 2, 5).`, "info");
-    spawnTicket();
+    if (dayIdx === 0) {
+      const canonTpl = D.TICKETS.find((t) => t.id === "t_dok_ploter");
+      spawnTicket(canonTpl || null);
+    } else {
+      spawnTicket();
+    }
     spawnTicket();
     if (state.tickets.length >= 2) {
       const t2 = state.tickets[1];
@@ -1703,6 +1824,7 @@
     repairHud.classList.add("hidden");
     swagOverlay.classList.add("hidden");
     coffeePrompt.classList.add("hidden");
+    crisisBanner.classList.add("hidden");
     exitFullscreen();
     const modal = document.getElementById("end-modal");
     document.getElementById("end-badge").textContent = victory ? "ZMIANA UKOŃCZONA" : "KRYZYS W CENTRALI";
@@ -1753,13 +1875,25 @@
     document.getElementById("btn-exit-to-menu").addEventListener("click", exitToMainMenu);
 
     document.getElementById("btn-exit-swag").addEventListener("click", () => {
-      const mirek = state.heroes.find((x) => x.id === "mirek");
-      if (mirek) {
-        mirek.isSmoking = false;
-        mirek.smokeTimer = 0;
-        swagOverlay.classList.add("hidden");
-      }
+      openMirekSmokeNegotiation(null, null);
     });
+
+    if (btnOpenCrisis) {
+      btnOpenCrisis.addEventListener("click", () => {
+        if (!state.crisisActive) return;
+        state.paused = true;
+        MG.start("crisis_ransomware", {}, () => {
+          state.paused = false;
+          state.crisisActive = false;
+          state.stats.minigamesWon++;
+          state.budget += 40;
+          state.directorStress = Math.max(0, state.directorStress - 10);
+          state.auditScore = Math.min(100, state.auditScore + 8);
+          crisisBanner.classList.add("hidden");
+          addLog("✅ SZTAFETA KRYZYSOWA UKOŃCZONA! Infekcja Faktura_ZUS_2026.pdf.exe zatrzymana (+40 pkt Budżetu)!", "good");
+        });
+      });
+    }
 
     document.getElementById("btn-pause").addEventListener("click", () => {
       if (state.paused) resumeFromPauseMenu();
