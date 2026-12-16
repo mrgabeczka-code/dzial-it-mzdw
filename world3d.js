@@ -29,11 +29,15 @@ window.World3D = (function () {
   let repairFx = {};
   let roomScreens = {};
   let taskStations = {};
-  let serverAnim = { doorPivot: null, blade: null, baseZ: 0 };
-  let plotterAnim = { paper: null, baseZ: 0 };
+  let serverAnim = { doorPivot: null, blade: null, baseZ: 0, fan: null };
+  let plotterAnim = { paper: null, baseZ: 0, carriage: null, baseX: 0 };
   let npcList = [];
   let heroMeshes = {};
   let corridorLamps = [];
+  let hangingLamps = [];
+  let exteriorTrees = [];
+  let xmasBaubles = [];
+  let coffeeSteam = [];
   let collectibles = [];
   let xmasStar = null;
 
@@ -49,6 +53,9 @@ window.World3D = (function () {
     yaw: 0, // 0 patrzy w -Z (wgłąb budynku), -PI/2 w +X (prawo), +PI/2 w -X (lewo)
     pitch: 0,
     swagOrbitAngle: 0.35,
+    bobPhase: 0,
+    bobAmp: 0,
+    fov: 70,
     switching: false,
     switchPhase: "idle",
     switchTimer: 0,
@@ -58,6 +65,10 @@ window.World3D = (function () {
     lastX: 0,
     lastY: 0
   };
+
+  function damp(cur, target, rate, dt) {
+    return cur + (target - cur) * (1 - Math.exp(-rate * dt));
+  }
 
   const texCache = {};
   function makeSignTexture(text, bg = "#0f172a", fg = "#f8fafc", border = "#38bdf8", fontPx = 28) {
@@ -455,6 +466,7 @@ window.World3D = (function () {
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), new THREE.MeshBasicMaterial({ color: baubleCols[i % baubleCols.length] }));
       b.position.set(Math.cos(ang) * rr, by, Math.sin(ang) * rr);
       grp.add(b);
+      xmasBaubles.push(b);
     }
 
     const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
@@ -510,6 +522,10 @@ window.World3D = (function () {
     body.scale.set(widthScale, heightScale, widthScale);
 
     const legMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const shoeMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+    const skinMat = new THREE.MeshLambertMaterial({ color: heroDef.skin });
+    const shirtMat = new THREE.MeshLambertMaterial({ color: heroDef.shirt });
+
     function makeLeg(xOff) {
       const hip = new THREE.Group();
       hip.position.set(xOff, 0.78, 0);
@@ -517,9 +533,11 @@ window.World3D = (function () {
       thigh.position.set(0, -0.21, 0);
       const knee = new THREE.Group();
       knee.position.set(0, -0.40, 0);
-      const shin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.40, 0.22), legMat);
-      shin.position.set(0, -0.19, 0);
-      knee.add(shin);
+      const shin = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.36, 0.21), legMat);
+      shin.position.set(0, -0.18, 0);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.1, 0.32), shoeMat);
+      shoe.position.set(0, -0.35, 0.05);
+      knee.add(shin, shoe);
       hip.add(thigh, knee);
       return { hip, knee };
     }
@@ -527,117 +545,197 @@ window.World3D = (function () {
     const legR = makeLeg(0.16);
     body.add(legL.hip, legR.hip);
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.85, 0.38), new THREE.MeshLambertMaterial({ color: heroDef.shirt }));
-    torso.position.set(0, 1.18, 0);
-    body.add(torso);
+    // Górna część ciała obraca się wokół pasa (y = 0.78) — naturalny pochyl przy chodzeniu, pisaniu i noszeniu!
+    const torsoGroup = new THREE.Group();
+    torsoGroup.position.set(0, 0.78, 0);
+    body.add(torsoGroup);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.84, 0.38), shirtMat);
+    torso.position.set(0, 0.42, 0);
+    torsoGroup.add(torso);
 
     if (id === "daniel" || id === "jacek") {
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(id === "jacek" ? 0.33 : 0.26, 12, 10), new THREE.MeshLambertMaterial({ color: heroDef.shirt }));
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(id === "jacek" ? 0.33 : 0.26, 12, 10), shirtMat);
       belly.scale.set(1.05, 0.95, 0.85);
-      belly.position.set(0, 1.02, 0.16);
-      body.add(belly);
+      belly.position.set(0, 0.25, 0.16);
+      torsoGroup.add(belly);
     }
 
-    const armGeo = new THREE.BoxGeometry(0.2, 0.72, 0.22);
-    const armMat = new THREE.MeshLambertMaterial({ color: heroDef.shirt });
-    const leftArm = new THREE.Mesh(armGeo, armMat);
-    leftArm.position.set(-0.46, 1.18, 0);
-    const rightArm = new THREE.Mesh(armGeo, armMat);
-    rightArm.position.set(0.46, 1.18, 0);
-    body.add(leftArm, rightArm);
+    // Przegubowe ramiona + łokcie + dłonie (obrót z barku, nie ze środka!)
+    function makeArm(xOff) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(xOff, 0.76, 0);
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.36, 0.2), shirtMat);
+      upperArm.position.set(0, -0.18, 0);
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -0.34, 0);
+      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.3, 0.18), shirtMat);
+      forearm.position.set(0, -0.15, 0);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.14), skinMat);
+      hand.position.set(0, -0.31, 0.01);
+      elbow.add(forearm, hand);
+      shoulder.add(upperArm, elbow);
+      return { shoulder, elbow };
+    }
+    const armL = makeArm(-0.46);
+    const armR = makeArm(0.46);
+    torsoGroup.add(armL.shoulder, armR.shoulder);
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), new THREE.MeshLambertMaterial({ color: heroDef.skin }));
-    head.position.set(0, 1.88, 0);
-    body.add(head);
+    // Przegubowa głowa (obraca się w szyi, kiwa, rozgląda i mruga!)
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.86, 0);
+    torsoGroup.add(headGroup);
+
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.22), skinMat);
+    neck.position.set(0, 0.02, 0);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
+    head.position.set(0, 0.24, 0);
+    headGroup.add(neck, head);
 
     const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const eyelids = [];
     [-0.1, 0.1].forEach((ex) => {
       const ew = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.02), eyeWhiteMat);
-      ew.position.set(ex, 1.92, 0.242);
+      ew.position.set(ex, 0.28, 0.242);
       const ep = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.025), pupilMat);
-      ep.position.set(ex, 1.92, 0.246);
+      ep.position.set(ex, 0.28, 0.246);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.096, 0.076, 0.03), skinMat);
+      lid.position.set(ex, 0.28, 0.248);
+      lid.scale.y = 0.04;
+      eyelids.push(lid);
       const brow = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.02), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-      brow.position.set(ex, 1.99, 0.245);
-      body.add(ew, ep, brow);
+      brow.position.set(ex, 0.35, 0.245);
+      headGroup.add(ew, ep, lid, brow);
     });
     const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.05), new THREE.MeshLambertMaterial({ color: 0xe6b89c }));
-    nose.position.set(0, 1.85, 0.255);
+    nose.position.set(0, 0.21, 0.255);
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x7f1d1d }));
-    mouth.position.set(0, 1.76, 0.245);
-    body.add(nose, mouth);
+    mouth.position.set(0, 0.12, 0.245);
+    headGroup.add(nose, mouth);
 
     if (id === "daniel") {
       const gm = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-      const glL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), gm); glL.position.set(-0.1, 1.92, 0.255);
-      const glR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), gm); glR.position.set(0.1, 1.92, 0.255);
-      const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.03), gm); br.position.set(0, 1.93, 0.255);
-      body.add(glL, glR, br);
+      const glL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), gm); glL.position.set(-0.1, 0.28, 0.255);
+      const glR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), gm); glR.position.set(0.1, 0.28, 0.255);
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.03), gm); br.position.set(0, 0.29, 0.255);
+      headGroup.add(glL, glR, br);
     }
 
     const hairMat = new THREE.MeshLambertMaterial({ color: heroDef.hair });
+    let ponyGroup = null;
     if (id === "mirek") {
       const goatee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.03), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-      goatee.position.set(0, 1.69, 0.245);
-      body.add(goatee);
+      goatee.position.set(0, 0.05, 0.245);
+      headGroup.add(goatee);
     } else if (id === "maciek") {
-      const hTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.56), hairMat); hTop.position.set(0, 2.18, -0.02);
-      const hQ = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.22), hairMat); hQ.position.set(0, 2.22, 0.22);
-      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.44), hairMat); hL.position.set(-0.26, 1.98, -0.04);
-      const hR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.44), hairMat); hR.position.set(0.26, 1.98, -0.04);
-      body.add(hTop, hQ, hL, hR);
+      const hTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.56), hairMat); hTop.position.set(0, 0.54, -0.02);
+      const hQ = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.22), hairMat); hQ.position.set(0, 0.58, 0.22);
+      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.44), hairMat); hL.position.set(-0.26, 0.34, -0.04);
+      const hR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.44), hairMat); hR.position.set(0.26, 0.34, -0.04);
+      headGroup.add(hTop, hQ, hL, hR);
     } else if (id === "maciek2") {
-      const hCap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.54), hairMat); hCap.position.set(0, 2.14, -0.02);
-      const hBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.12), hairMat); hBack.position.set(0, 1.92, -0.26);
-      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.08), new THREE.MeshBasicMaterial({ color: 0x06b6d4 })); tie.position.set(0, 1.74, -0.30);
-      const pony = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.65, 0.12), hairMat); pony.position.set(0, 1.38, -0.32);
-      body.add(hCap, hBack, tie, pony);
+      const hCap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.54), hairMat); hCap.position.set(0, 0.50, -0.02);
+      const hBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.12), hairMat); hBack.position.set(0, 0.28, -0.26);
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.08), new THREE.MeshBasicMaterial({ color: 0x06b6d4 })); tie.position.set(0, 0.10, -0.30);
+      ponyGroup = new THREE.Group();
+      ponyGroup.position.set(0, 0.10, -0.32);
+      const pony = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.12), hairMat); pony.position.set(0, -0.31, 0);
+      ponyGroup.add(pony);
+      headGroup.add(hCap, hBack, tie, ponyGroup);
     } else {
-      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.52), hairMat); hair.position.set(0, 2.14, 0);
-      body.add(hair);
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.52), hairMat); hair.position.set(0, 0.50, 0);
+      headGroup.add(hair);
     }
 
+    // Stos 4 pudeł papieru (pokazuje się, gdy Kinga wręczy pudła: h.busyTimer > 0)
+    const carryBoxes = new THREE.Group();
+    carryBoxes.position.set(0, 0.28, 0.44);
+    const boxMatA = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const boxMatB = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+    for (let bi = 0; bi < 4; bi++) {
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.38), bi % 2 === 0 ? boxMatA : boxMatB);
+      bx.position.set((bi % 2 - 0.5) * 0.03, bi * 0.145, 0);
+      carryBoxes.add(bx);
+    }
+    carryBoxes.visible = false;
+    torsoGroup.add(carryBoxes);
+
+    // Smartfon do Tindera (dla Mirka w stanie AFK)
+    let phoneProp = null;
     let swagExtras = null;
     if (id === "mirek") {
+      phoneProp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.03), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+      phoneProp.position.set(0, -0.34, 0.1);
+      phoneProp.rotation.x = -Math.PI * 0.35;
+      phoneProp.visible = false;
+      armL.elbow.add(phoneProp);
+
       const cigGroup = new THREE.Group();
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.28, 6), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-      stick.rotation.x = Math.PI / 2; stick.position.set(0.46, 0.92, 0.32);
-      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-      ember.position.set(0.46, 0.92, 0.46);
+      cigGroup.position.set(0, -0.33, 0.11);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 6), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+      stick.rotation.x = Math.PI / 2;
+      const emberMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), emberMat);
+      ember.position.set(0, 0, 0.13);
       cigGroup.add(stick, ember);
+      cigGroup.visible = false;
+      armR.elbow.add(cigGroup);
+
+      const smokeGroup = new THREE.Group();
       const smokePuffs = [];
-      for (let i = 0; i < 4; i++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.08 + i * 0.03, 6, 6), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55 }));
-        cigGroup.add(puff);
+      for (let i = 0; i < 6; i++) {
+        const pMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55 });
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.07 + i * 0.025, 7, 7), pMat);
+        smokeGroup.add(puff);
         smokePuffs.push(puff);
       }
+      smokeGroup.visible = false;
+      torsoGroup.add(smokeGroup);
+
       const swagShades = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.06), new THREE.MeshBasicMaterial({ color: 0x020617 }));
-      swagShades.position.set(0, 1.92, 0.26);
+      swagShades.position.set(0, 0.28, 0.26);
       const goldChain = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 6, 12), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-      goldChain.rotation.x = Math.PI / 2.6; goldChain.position.set(0, 1.52, 0.16);
-      cigGroup.visible = false; swagShades.visible = false; goldChain.visible = false;
-      body.add(cigGroup, swagShades, goldChain);
-      swagExtras = { cigGroup, smokePuffs, swagShades, goldChain };
+      goldChain.rotation.x = Math.PI / 2.6; goldChain.position.set(0, 0.72, 0.16);
+      swagShades.visible = false; goldChain.visible = false;
+      headGroup.add(swagShades);
+      torsoGroup.add(goldChain);
+      swagExtras = { cigGroup, smokeGroup, smokePuffs, emberMat, swagShades, goldChain };
     }
 
     group.add(body);
-    return { group, body, leftLeg: legL.hip, rightLeg: legR.hip, leftKnee: legL.knee, rightKnee: legR.knee, leftArm, rightArm, heightScale, swagExtras };
+    return {
+      group, body, torsoGroup, headGroup, eyelids, ponyGroup, carryBoxes, phoneProp,
+      leftLeg: legL.hip, rightLeg: legR.hip, leftKnee: legL.knee, rightKnee: legR.knee,
+      leftArm: armL.shoulder, rightArm: armR.shoulder, leftElbow: armL.elbow, rightElbow: armR.elbow,
+      heightScale, swagExtras,
+      walkPhase: Math.random() * Math.PI * 2,
+      blinkPhase: Math.random() * 10
+    };
   }
 
-  function applySitPose(rig, yBase) {
-    rig.group.position.y = yBase - 0.31;
-    rig.leftLeg.rotation.x = -Math.PI / 2;
-    rig.rightLeg.rotation.x = -Math.PI / 2;
-    rig.leftKnee.rotation.x = Math.PI / 2;
-    rig.rightKnee.rotation.x = Math.PI / 2;
+  function applySitPose(rig, yBase, dt = 0.016) {
+    rig.group.position.y = damp(rig.group.position.y, yBase - 0.31, 10, dt);
+    rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, -Math.PI / 2, 10, dt);
+    rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, -Math.PI / 2, 10, dt);
+    rig.leftKnee.rotation.x = damp(rig.leftKnee.rotation.x, Math.PI / 2, 10, dt);
+    rig.rightKnee.rotation.x = damp(rig.rightKnee.rotation.x, Math.PI / 2, 10, dt);
   }
 
-  function applyStandPose(rig, yBase) {
-    rig.group.position.y = yBase;
-    rig.leftLeg.rotation.x = 0;
-    rig.rightLeg.rotation.x = 0;
-    rig.leftKnee.rotation.x = 0;
-    rig.rightKnee.rotation.x = 0;
+  function applyStandPose(rig, yBase, dt = 0.016) {
+    rig.group.position.y = damp(rig.group.position.y, yBase, 12, dt);
+    rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, 0, 12, dt);
+    rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, 0, 12, dt);
+    rig.leftKnee.rotation.x = damp(rig.leftKnee.rotation.x, 0, 12, dt);
+    rig.rightKnee.rotation.x = damp(rig.rightKnee.rotation.x, 0, 12, dt);
+  }
+
+  function updateBlink(rig, timeSec) {
+    const cycle = (timeSec + rig.blinkPhase) % 4.4;
+    const closed = cycle > 4.22 && cycle < 4.36 ? 1.0 : 0.04;
+    for (let i = 0; i < rig.eyelids.length; i++) {
+      rig.eyelids[i].scale.y = closed;
+    }
   }
 
   function spawnRoomNPC(roomId, name, shirt, hair, skin, x, y, z, standX, standZ, opts = {}) {
@@ -693,13 +791,17 @@ window.World3D = (function () {
     addBox(-4.02, 0, 9.55, 0.16, 1.8, 0.62, new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
     addFurnCollider(0, -4.02, 9.55, 0.25, 0.68);
 
-    // Wiszące kuliste lampy z sufitu Piętra 1
-    [[-1.8, 8.4], [1.6, 8.4], [-0.2, 6.8], [1.8, 6.5]].forEach(([lx, lz]) => {
+    // Wiszące kuliste lampy z sufitu Piętra 1 (subtelne kołysanie jak wahadło!)
+    [[-1.8, 8.4], [1.6, 8.4], [-0.2, 6.8], [1.8, 6.5]].forEach(([lx, lz], li) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(lx, 7.07, lz);
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.1), MAT.darkTrim);
-      cord.position.set(lx, 6.02, lz);
+      cord.position.set(0, -1.05, 0);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
-      bulb.position.set(lx, 4.92, lz);
-      scene.add(cord, bulb);
+      bulb.position.set(0, -2.15, 0);
+      pivot.add(cord, bulb);
+      scene.add(pivot);
+      hangingLamps.push({ pivot, phase: li * 1.4 });
     });
 
     // Frontowa fasada wejściowa (z = +10.8) + ZAMKNIĘTE skrzydła boczne Parteru (x = ±4.3 do pełnego sufitu!)
@@ -975,7 +1077,10 @@ window.World3D = (function () {
       const paper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.05, 0.8), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
       paper.position.set(cx, y + 1.15, 10.15);
       scene.add(paper);
-      plotterAnim = { paper, baseZ: 10.15 };
+      const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.28), new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
+      carriage.position.set(cx, y + 1.54, 10.42);
+      scene.add(carriage);
+      plotterAnim = { paper, baseZ: 10.15, carriage, baseX: cx };
       addFurnCollider(floor, cx, 10.6, 2.9, 1.05);
       spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", cx - 1.9, y, 8.2, cx - 2.2, 7.6, { isPrimaryWorker: false, seated: false, rotY: 0 });
       taskStations[r.id] = { type: "plotter", heroX: cx, heroZ: 8.45, rotY: 0, camDx: 1.65, camDy: 1.85, camDz: -1.4, lookDx: 0, lookDy: 1.15, lookDz: 1.1 };
@@ -1103,16 +1208,28 @@ window.World3D = (function () {
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.26, 0.8), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
     blade.position.set(rx - 1.5, y + 1.4, rz - 1.65);
     scene.add(blade);
-    serverAnim = { doorPivot, blade, baseZ: rz - 1.65 };
+    // Wirujący wentylator chłodzący w otwartej szafie rack
+    const fan = new THREE.Group();
+    fan.position.set(rx - 1.5, y + 2.05, rz - 1.45);
+    const bladeMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+    for (let fi = 0; fi < 4; fi++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.03), bladeMat);
+      fin.rotation.z = (fi * Math.PI) / 4;
+      fan.add(fin);
+    }
+    scene.add(fan);
+    serverAnim = { doorPivot, blade, baseZ: rz - 1.65, fan };
 
     addBox(rx + 1.2, y, rz - 1.8, 1.2, 2.65, 1.15, new THREE.MeshLambertMaterial({ color: 0x0f172a }));
     addFurnCollider(floor, rx + 1.2, rz - 1.8, 1.25, 1.2);
-    const led1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.06), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
-    led1.position.set(rx + 1.2, y + 2.0, rz - 1.2);
-    const led2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.06), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-    led2.position.set(rx + 1.2, y + 1.72, rz - 1.2);
-    scene.add(led1, led2);
-    serverLeds.push(led1, led2);
+    const ledCols = [0x10b981, 0x38bdf8, 0xfbbf24, 0x10b981];
+    ledCols.forEach((col, li) => {
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.09, 0.06), new THREE.MeshBasicMaterial({ color: col }));
+      led.position.set(rx + 1.2, y + 2.15 - li * 0.28, rz - 1.2);
+      led.userData.baseColor = col;
+      scene.add(led);
+      serverLeds.push(led);
+    });
 
     taskStations["f5_serwerownia"] = { type: "server", heroX: rx - 1.5, heroZ: rz - 0.55, rotY: Math.PI, camDx: 1.55, camDy: 1.75, camDz: 1.45, lookDx: 0, lookDy: 1.25, lookDz: -1.1 };
   }
@@ -1179,6 +1296,18 @@ window.World3D = (function () {
       sign.position.set(-1.47, y + 2.75, ez);
       sign.rotation.y = Math.PI / 2;
       scene.add(sign);
+      if (!isLockedFloor) {
+        const upArr = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 3), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+        upArr.position.set(-1.47, y + 2.76, ez + 0.9);
+        upArr.rotation.y = Math.PI / 2;
+        const dnArr = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 3), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+        dnArr.position.set(-1.47, y + 2.72, ez - 0.9);
+        dnArr.rotation.z = Math.PI;
+        dnArr.rotation.y = Math.PI / 2;
+        scene.add(upArr, dnArr);
+        if (!ev.arrows) ev.arrows = {};
+        ev.arrows[L] = { up: upArr, down: dnArr };
+      }
     });
 
     // Klatka schodowa po PRAWEJ stronie holu (x: +0.8..+4.8, drzwi przy x = +0.8, z = +2.15)
@@ -1264,12 +1393,16 @@ window.World3D = (function () {
       addOutdoorCollider(cx, cz, 0.25, 0.25);
     });
 
-    [[-21, 21.5], [-8, 23.5], [21, 21.5], [-31, 6], [-31, -8], [31, 6], [31, -8]].forEach(([tx, tz]) => {
+    [[-21, 21.5], [-8, 23.5], [21, 21.5], [-31, 6], [-31, -8], [31, 6], [31, -8]].forEach(([tx, tz], ti) => {
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 2.8, 8), new THREE.MeshLambertMaterial({ color: 0x5c3a21 }));
       trunk.position.set(tx, 1.3, tz);
+      const crownPivot = new THREE.Group();
+      crownPivot.position.set(tx, 2.7, tz);
       const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7, 1), new THREE.MeshLambertMaterial({ color: tx < -10 && tz > 15 ? 0x7f1d1d : 0x15803d }));
-      crown.position.set(tx, 3.5, tz);
-      scene.add(trunk, crown);
+      crown.position.y = 0.85;
+      crownPivot.add(crown);
+      scene.add(trunk, crownPivot);
+      exteriorTrees.push({ pivot: crownPivot, phase: ti * 1.15 });
       addOutdoorCollider(tx, tz, 0.6, 0.6);
     });
   }
@@ -1280,6 +1413,13 @@ window.World3D = (function () {
     addBox(COFFEE_POS.x, y5, COFFEE_POS.z, 1.1, 0.9, 0.8, new THREE.MeshLambertMaterial({ color: 0x334155 }));
     addBox(COFFEE_POS.x, y5 + 0.9, COFFEE_POS.z, 0.6, 0.65, 0.55, new THREE.MeshLambertMaterial({ color: 0x0f172a }));
     addBox(COFFEE_POS.x, y5 + 1.3, COFFEE_POS.z - 0.28, 0.2, 0.1, 0.05, new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    for (let si = 0; si < 4; si++) {
+      const stMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.4 });
+      const steam = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 7), stMat);
+      steam.position.set(COFFEE_POS.x, y5 + 1.65, COFFEE_POS.z - 0.1);
+      scene.add(steam);
+      coffeeSteam.push({ mesh: steam, phase: si * 0.25 });
+    }
     addFurnCollider(5, COFFEE_POS.x, COFFEE_POS.z, 1.2, 0.9);
 
     const spots = [
@@ -1467,8 +1607,8 @@ window.World3D = (function () {
     scene.add(sun);
 
     elevators = [
-      { id: 0, name: "Winda A (Bliska)", zCenter: 1.9, floor: 5, targetFloor: 5, phase: "idle", timer: 0, doorsClosed: false, cabMesh: null, doorL: {}, doorR: {} },
-      { id: 1, name: "Winda B (Daleka)", zCenter: -1.9, floor: 1, targetFloor: 1, phase: "idle", timer: 0, doorsClosed: false, cabMesh: null, doorL: {}, doorR: {} }
+      { id: 0, name: "Winda A (Bliska)", zCenter: 1.9, floor: 5, targetFloor: 5, phase: "idle", timer: 0, doorsClosed: false, cabMesh: null, doorL: {}, doorR: {}, arrows: {} },
+      { id: 1, name: "Winda B (Daleka)", zCenter: -1.9, floor: 1, targetFloor: 1, phase: "idle", timer: 0, doorsClosed: false, cabMesh: null, doorL: {}, doorR: {}, arrows: {} }
     ];
     serverLeds = [];
     ticketBeacons = {};
@@ -1479,6 +1619,10 @@ window.World3D = (function () {
     taskStations = {};
     npcList = [];
     corridorLamps = [];
+    hangingLamps = [];
+    exteriorTrees = [];
+    xmasBaubles = [];
+    coffeeSteam = [];
     collectibles = [];
     outdoorColliders = [];
     wallRecords = [];
@@ -1578,16 +1722,49 @@ window.World3D = (function () {
   function update(dt, state, timeSec) {
     if (!renderer || !scene || !camera) return;
 
-    if (xmasStar) xmasStar.rotation.y += dt * 1.4;
-    serverLeds.forEach((led, i) => { led.visible = Math.sin(timeSec * 5 + i * 1.7) > -0.3; });
+    if (xmasStar) {
+      xmasStar.rotation.y += dt * 1.4;
+      xmasStar.scale.setScalar(1 + Math.sin(timeSec * 3.5) * 0.08);
+    }
+    xmasBaubles.forEach((b, bi) => {
+      b.scale.setScalar(0.9 + Math.sin(timeSec * 3.0 + bi * 1.3) * 0.14);
+    });
+    hangingLamps.forEach((l) => {
+      l.pivot.rotation.z = Math.sin(timeSec * 0.85 + l.phase) * 0.025;
+      l.pivot.rotation.x = Math.cos(timeSec * 0.65 + l.phase) * 0.018;
+    });
+    exteriorTrees.forEach((t) => {
+      t.pivot.rotation.z = Math.sin(timeSec * 1.15 + t.phase) * 0.045;
+      t.pivot.rotation.x = Math.cos(timeSec * 0.8 + t.phase) * 0.03;
+    });
+    const y5Steam = 5 * FLOOR_H + 1.55;
+    coffeeSteam.forEach((s) => {
+      const age = (timeSec * 0.45 + s.phase) % 1;
+      s.mesh.position.set(
+        COFFEE_POS.x + Math.sin(timeSec * 2.2 + s.phase * 12) * 0.08,
+        y5Steam + age * 0.72,
+        COFFEE_POS.z - 0.1 + Math.cos(timeSec * 1.8 + s.phase * 9) * 0.05
+      );
+      s.mesh.scale.setScalar(0.55 + age * 1.6);
+      s.mesh.material.opacity = (1 - age) * 0.36;
+    });
+
+    const srvAlert = state.crisisActive || state.tickets.some((t) => t.category === "server");
+    serverLeds.forEach((led, i) => {
+      const blink = Math.sin(timeSec * (srvAlert ? 14 : 4.5) + i * 1.9) > -0.25;
+      led.visible = blink;
+      led.material.color.setHex(srvAlert ? (i % 2 === 0 ? 0xef4444 : 0xf97316) : (led.userData.baseColor || 0x10b981));
+    });
 
     Object.keys(ticketBeacons).forEach((rid) => {
       const b = ticketBeacons[rid];
       const t = state.tickets.find((tk) => tk.roomId === rid);
       if (t) {
+        const urgent = t.timeLeft / t.maxTime < 0.3;
         b.visible = true;
-        b.rotation.y += dt * 2.8;
-        b.material.color.setHex(t.timeLeft / t.maxTime < 0.3 ? 0xef4444 : 0xf59e0b);
+        b.rotation.y += dt * (urgent ? 4.5 : 2.8);
+        b.scale.setScalar(1 + Math.sin(timeSec * (urgent ? 9 : 4)) * (urgent ? 0.18 : 0.1));
+        b.material.color.setHex(urgent ? 0xef4444 : 0xf59e0b);
       } else b.visible = false;
     });
 
@@ -1601,7 +1778,7 @@ window.World3D = (function () {
       }
     });
 
-    // Drzwi obrotowe: gracz otwiera/zamyka ręcznie przyciskiem [E]; AI otwiera automatycznie przy przejściu!
+    // Drzwi obrotowe: gracz otwiera/zamyka ręcznie przyciskiem [E]; AI i wysłani bohaterowie otwierają automatycznie!
     Object.keys(roomDoors).forEach((rid) => {
       const d = roomDoors[rid];
       if (d.locked) { d.pivot.rotation.y = 0; return; }
@@ -1621,11 +1798,10 @@ window.World3D = (function () {
       }
       d.isOpen = !!d.manualOpen || d.aiHold > 0;
       const target = d.isOpen ? d.inwardSign * Math.PI * 0.48 : 0;
-      d.openAngle += (target - d.openAngle) * Math.min(1, dt * 11);
+      d.openAngle = damp(d.openAngle, target, d.isOpen ? 10 : 8, dt);
       d.pivot.rotation.y = d.openAngle;
     });
 
-    const srvAlert = state.crisisActive || state.tickets.some((t) => t.category === "server");
     const lampCol = srvAlert && Math.sin(timeSec * 6) > 0.2 ? 0xfca5a5 : 0xf8fafc;
     corridorLamps.forEach((l) => l.material.color.setHex(lampCol));
 
@@ -1637,11 +1813,17 @@ window.World3D = (function () {
       }
     });
 
-    // Dwie niezależne windy (A i B)
+    // Dwie niezależne windy (A i B) + strzałki kierunku + sprężyste tłumienie
     const elevStates = state.elevators || elevators;
     elevators.forEach((ev, idx) => {
       const es = elevStates[idx] || ev;
-      if (ev.cabMesh) ev.cabMesh.position.y = es.floor * FLOOR_H;
+      const moving = es.ridePhase === "moving";
+      const movingUp = moving && es.targetFloor > es.floor;
+      const movingDn = moving && es.targetFloor < es.floor;
+      if (ev.cabMesh) {
+        const bounce = es.ridePhase === "opening" ? Math.sin(timeSec * 22) * 0.015 : 0;
+        ev.cabMesh.position.y = es.floor * FLOOR_H + bounce;
+      }
       const activeFl = Math.round(es.floor);
       Object.keys(ev.doorL).forEach((flKey) => {
         const fl = Number(flKey);
@@ -1649,20 +1831,31 @@ window.World3D = (function () {
         if (!dl || !dr) return;
         const nearHero = !dl.locked && fl === activeFl && state.heroes.some((h) => h.floor === fl && h.x3d > -4.6 && h.x3d < 0.8 && Math.abs(h.z3d - ev.zCenter) < 2.25);
         const openAmt = !es.doorsClosed && nearHero ? 0.8 : 0.0;
-        dl.mesh.position.z += ((dl.baseZ - openAmt) - dl.mesh.position.z) * Math.min(1, dt * 9);
-        dr.mesh.position.z += ((dr.baseZ + openAmt) - dr.mesh.position.z) * Math.min(1, dt * 9);
+        dl.mesh.position.z = damp(dl.mesh.position.z, dl.baseZ - openAmt, 9, dt);
+        dr.mesh.position.z = damp(dr.mesh.position.z, dr.baseZ + openAmt, 9, dt);
+        if (ev.arrows && ev.arrows[fl]) {
+          ev.arrows[fl].up.material.color.setHex(movingUp ? 0x10b981 : 0x1e293b);
+          ev.arrows[fl].down.material.color.setHex(movingDn ? 0xf59e0b : 0x1e293b);
+        }
       });
     });
 
-    // Animacje Serwerowni / Plotera / Monitorów
+    // Animacje Serwerowni (drzwi szafy, serwer blade, wentylator) / Plotera (papier + głowica) / Monitorów
     const srvBusy = state.heroes.some((h) => h.aiPhase === "working" && h.roomId === "f5_serwerownia");
     if (serverAnim.doorPivot && serverAnim.blade) {
-      serverAnim.doorPivot.rotation.y += ((srvBusy ? -Math.PI * 0.52 : 0) - serverAnim.doorPivot.rotation.y) * Math.min(1, dt * 5);
-      serverAnim.blade.position.z += (((srvBusy ? serverAnim.baseZ + 0.55 : serverAnim.baseZ)) - serverAnim.blade.position.z) * Math.min(1, dt * 5);
+      serverAnim.doorPivot.rotation.y = damp(serverAnim.doorPivot.rotation.y, srvBusy ? -Math.PI * 0.52 : 0, 5.5, dt);
+      const pullOff = srvBusy ? 0.52 + Math.sin(timeSec * 2.5) * 0.06 : 0;
+      serverAnim.blade.position.z = damp(serverAnim.blade.position.z, serverAnim.baseZ + pullOff, 5.5, dt);
+    }
+    if (serverAnim.fan) {
+      serverAnim.fan.rotation.z += dt * (srvBusy ? 18 : 6);
     }
     const pltBusy = state.heroes.some((h) => h.aiPhase === "working" && h.roomId === "f5_ploter");
     if (plotterAnim.paper) {
-      plotterAnim.paper.position.z = pltBusy ? plotterAnim.baseZ - Math.abs(Math.sin(timeSec * 3.5)) * 0.35 : plotterAnim.baseZ;
+      plotterAnim.paper.position.z = pltBusy ? plotterAnim.baseZ - Math.abs(Math.sin(timeSec * 2.8)) * 0.3 : plotterAnim.baseZ;
+    }
+    if (plotterAnim.carriage) {
+      plotterAnim.carriage.position.x = plotterAnim.baseX + (pltBusy ? Math.sin(timeSec * 5.2) * 0.95 : 0);
     }
     Object.keys(roomScreens).forEach((rid) => {
       const sc = roomScreens[rid];
@@ -1676,15 +1869,22 @@ window.World3D = (function () {
       if (working) fx.gear.rotation.z += dt * 4;
     });
 
-    // NPC-e (ustępują miejsca bohaterowi przy pracy)
-    npcList.forEach((npc) => {
+    // NPC-e: oddychanie, mruganie, pisanie, rozglądanie się i REALISTYCZNY krok przy ustępowaniu miejsca!
+    const activeHero = state.heroes.find((h) => h.id === state.selectedHeroId);
+    npcList.forEach((npc, ni) => {
       const heroTakingSeat = npc.isPrimaryWorker && state.heroes.some((h) => h.aiPhase === "working" && h.roomId === npc.roomId);
       const tx = heroTakingSeat ? npc.standX : npc.seatX;
       const tz = heroTakingSeat ? npc.standZ : npc.seatZ;
-      npc.curX += (tx - npc.curX) * Math.min(1, dt * 6);
-      npc.curZ += (tz - npc.curZ) * Math.min(1, dt * 6);
-      npc.group.position.set(npc.curX, npc.y, npc.curZ);
+      const dx = tx - npc.curX;
+      const dz = tz - npc.curZ;
+      const dist = Math.hypot(dx, dz);
+      npc.curX = damp(npc.curX, tx, 5.5, dt);
+      npc.curZ = damp(npc.curZ, tz, 5.5, dt);
+      npc.group.position.x = npc.curX;
+      npc.group.position.z = npc.curZ;
       npc.group.rotation.y = npc.seatRotY;
+      updateBlink(npc, timeSec);
+
       if (npc.bubbleTimer > 0) {
         npc.bubbleTimer -= dt;
         if (npc.bubbleTimer <= 0 && npc.bubbleSprite) {
@@ -1692,83 +1892,280 @@ window.World3D = (function () {
           npc.bubbleSprite = null;
         }
       }
-      if (!heroTakingSeat && npc.isSeatedNPC) applySitPose(npc, npc.y);
-      else applyStandPose(npc, npc.y);
+
+      if (dist > 0.08) {
+        // NPC faktycznie idzie krokami, ustępując bohaterowi miejsca!
+        applyStandPose(npc, npc.y, dt);
+        npc.walkPhase += dt * 9.5;
+        const p = npc.walkPhase;
+        npc.leftLeg.rotation.x = Math.sin(p) * 0.45;
+        npc.rightLeg.rotation.x = -Math.sin(p) * 0.45;
+        npc.leftKnee.rotation.x = Math.max(0, -Math.sin(p)) * 0.55;
+        npc.rightKnee.rotation.x = Math.max(0, Math.sin(p)) * 0.55;
+        npc.leftArm.rotation.x = -Math.sin(p) * 0.35;
+        npc.rightArm.rotation.x = Math.sin(p) * 0.35;
+        npc.leftElbow.rotation.x = -0.35;
+        npc.rightElbow.rotation.x = -0.35;
+        npc.torsoGroup.rotation.x = 0.06;
+        npc.torsoGroup.position.y = 0.78 + Math.abs(Math.sin(p)) * 0.03;
+      } else if (!heroTakingSeat && npc.isSeatedNPC) {
+        applySitPose(npc, npc.y, dt);
+        const breath = Math.sin(timeSec * 1.9 + ni * 1.1);
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.78 + breath * 0.012, 8, dt);
+        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.08, 8, dt);
+        npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, 0, 8, dt);
+        const typeWave = Math.sin(timeSec * 11 + ni * 2.3);
+        npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.58 + typeWave * 0.05, 10, dt);
+        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.58 - typeWave * 0.05, 10, dt);
+        npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.95 + Math.cos(timeSec * 14 + ni) * 0.14, 12, dt);
+        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95 - Math.cos(timeSec * 14 + ni) * 0.14, 12, dt);
+        // Rozglądanie się w stronę aktywnego bohatera gdy podejdzie blisko!
+        let targetHeadY = Math.sin(timeSec * 0.7 + ni * 1.7) * 0.24;
+        if (activeHero && activeHero.floor === Math.round(npc.y / FLOOR_H) && Math.hypot(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) < 3.8) {
+          const toHero = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
+          const wrap = Math.atan2(Math.sin(toHero), Math.cos(toHero));
+          targetHeadY = Math.max(-0.75, Math.min(0.75, wrap));
+        }
+        npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, targetHeadY, 6, dt);
+        npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.08 + breath * 0.03, 6, dt);
+      } else {
+        applyStandPose(npc, npc.y, dt);
+        const breath = Math.sin(timeSec * 1.8 + ni * 0.9);
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.78 + breath * 0.012, 8, dt);
+        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0, 8, dt);
+        npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.15, 8, dt);
+        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.15, 8, dt);
+        npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.25, 8, dt);
+        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
+        npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 1.3 + ni) * 0.28, 6, dt);
+      }
     });
 
-    const activeHero = state.heroes.find((h) => h.id === state.selectedHeroId);
     const mirekHero = state.heroes.find((x) => x.id === "mirek");
     const mirekSwagCam = mirekHero && mirekHero.isSmoking && state.selectedHeroId === "mirek";
     const taskCamActive = activeHero && activeHero.aiPhase === "working" && !camState.switching;
 
-    state.heroes.forEach((h) => {
+    state.heroes.forEach((h, hi) => {
       const hm = heroMeshes[h.id];
       if (!hm) return;
-      hm.group.position.set(h.x3d, h.y3d, h.z3d);
+      hm.group.position.x = h.x3d;
+      hm.group.position.z = h.z3d;
       hm.group.rotation.y = h.rotY || 0;
       hm.group.visible = camState.switching || h.id !== state.selectedHeroId || (h.id === "mirek" && h.isSmoking) || (h.id === state.selectedHeroId && h.aiPhase === "working");
+      updateBlink(hm, timeSec);
+      hm.carryBoxes.visible = h.busyTimer > 0;
+      if (hm.phoneProp) hm.phoneProp.visible = !!h.afk;
 
       if (hm.bubbleTimer > 0) {
         hm.bubbleTimer -= dt;
         if (hm.bubbleTimer <= 0 && hm.bubbleSprite) { hm.group.remove(hm.bubbleSprite); hm.bubbleSprite = null; }
       }
 
+      // Specjalna realistyczna animacja palenia i tańca Swag Life Mirka!
       if (h.id === "mirek" && hm.swagExtras) {
         const sx = hm.swagExtras;
         sx.cigGroup.visible = !!h.isSmoking;
+        sx.smokeGroup.visible = !!h.isSmoking;
         sx.swagShades.visible = !!h.isSmoking;
         sx.goldChain.visible = !!h.isSmoking;
         if (h.isSmoking) {
-          applyStandPose(hm, h.y3d);
+          applyStandPose(hm, h.y3d, dt);
+          const puffCycle = (timeSec * 0.45) % 1; // 0..0.38 zaciąganie, 0.38..1 wypuszczanie dymu
+          const inhaling = puffCycle < 0.38;
+          const inhaleAmt = inhaling ? Math.sin((puffCycle / 0.38) * Math.PI) : 0;
+          sx.emberMat.color.setHex(inhaleAmt > 0.45 ? 0xfef08a : 0xf97316);
           sx.smokePuffs.forEach((puff, pi) => {
-            const age = (timeSec * 0.9 + pi * 0.25) % 1;
-            puff.position.set(0.46 + Math.sin(timeSec * 3 + pi) * 0.08, 1.05 + age * 1.3, 0.46);
-            puff.scale.setScalar(0.6 + age * 1.4);
+            const age = (timeSec * 0.55 + pi / sx.smokePuffs.length) % 1;
+            puff.position.set(
+              (inhaleAmt > 0.3 ? 0.08 : 0.34) + Math.sin(timeSec * 2.6 + pi * 1.4) * 0.14,
+              0.78 + age * 1.25,
+              0.38 + age * 0.25
+            );
+            puff.scale.setScalar(0.55 + age * 1.9);
+            puff.material.opacity = (1 - age) * 0.52;
           });
-          hm.body.rotation.z = Math.sin(timeSec * 5.5) * 0.12;
-          hm.leftArm.rotation.x = -1.1 + Math.sin(timeSec * 8) * 0.45;
-          hm.leftArm.rotation.z = 0.35 + Math.cos(timeSec * 5.5) * 0.2;
-          hm.rightArm.rotation.x = -1.2 + Math.cos(timeSec * 4) * 0.25;
-          hm.leftLeg.rotation.x = Math.sin(timeSec * 5.5) * 0.28;
-          hm.rightLeg.rotation.x = -Math.sin(timeSec * 5.5) * 0.28;
+          const groove = Math.sin(timeSec * 5.2);
+          hm.torsoGroup.position.y = 0.78 + Math.abs(groove) * 0.045;
+          hm.torsoGroup.rotation.z = groove * 0.1;
+          hm.torsoGroup.rotation.x = 0.06;
+          hm.torsoGroup.rotation.y = Math.cos(timeSec * 2.6) * 0.15;
+          hm.headGroup.rotation.x = -0.05 + inhaleAmt * -0.14 + Math.sin(timeSec * 5.2) * 0.06;
+          hm.headGroup.rotation.y = Math.sin(timeSec * 2.6) * 0.22;
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.55 + Math.sin(timeSec * 5.2) * 0.35, 10, dt);
+          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.28 + Math.cos(timeSec * 5.2) * 0.14, 10, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.95, 10, dt);
+          // Prawa ręka z papierosem podnosi się płynnie do ust i opada!
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.78 - inhaleAmt * 0.85, 12, dt);
+          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.12 - inhaleAmt * 0.22, 12, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.75 - inhaleAmt * 0.7, 12, dt);
+          hm.leftLeg.rotation.x = Math.sin(timeSec * 5.2) * 0.22;
+          hm.rightLeg.rotation.x = -Math.sin(timeSec * 5.2) * 0.22;
+          hm.leftKnee.rotation.x = Math.max(0, Math.sin(timeSec * 5.2)) * 0.35;
+          hm.rightKnee.rotation.x = Math.max(0, -Math.sin(timeSec * 5.2)) * 0.35;
           return;
-        } else {
-          hm.body.rotation.z = 0; hm.leftArm.rotation.z = 0;
         }
       }
 
-      if (h.aiPhase === "working") {
+      // Reset przechyłów po wyjściu z trybu fajki
+      if (h.busyTimer > 0) {
+        // Noszenie 4 pudeł papieru od Kingi
+        applyStandPose(hm, h.y3d, dt);
+        const bob = h.isMoving ? Math.abs(Math.sin(timeSec * 10)) * 0.04 : Math.sin(timeSec * 2) * 0.01;
+        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + bob, 10, dt);
+        hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, -0.07, 8, dt);
+        hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+        hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, 0, 8, dt);
+        hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.72, 10, dt);
+        hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.72, 10, dt);
+        hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.95, 10, dt);
+        hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.95, 10, dt);
+        hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.12, 8, dt);
+        hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, 0, 8, dt);
+      } else if (h.afk) {
+        // AFK: przeglądanie Tindera w telefonie!
+        applyStandPose(hm, h.y3d, dt);
+        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + Math.sin(timeSec * 1.8) * 0.01, 8, dt);
+        hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.06, 8, dt);
+        hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+        hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.78, 10, dt);
+        hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.95, 10, dt);
+        const swipe = Math.sin(timeSec * 3.8);
+        hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.82, 10, dt);
+        hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.92 + swipe * 0.14, 12, dt);
+        hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.25 + Math.max(0, swipe) * 0.18, 12, dt);
+        hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.28, 8, dt);
+        hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, 0.1 + swipe * 0.04, 8, dt);
+      } else if (h.aiPhase === "working") {
         const st = taskStations[h.roomId];
-        if (st && (st.type === "server" || st.type === "plotter" || st.type === "stand")) {
-          applyStandPose(hm, h.y3d);
-          const pull = Math.sin(timeSec * 6) * 0.3;
-          hm.leftArm.rotation.x = -1.2 + pull;
-          hm.rightArm.rotation.x = -1.2 - pull;
+        if (st && st.type === "server") {
+          // Praca w szafie rack: wysuwanie/wsuwanie serwera blade!
+          applyStandPose(hm, h.y3d, dt);
+          const pull = Math.sin(timeSec * 2.5);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.12 - pull * 0.06, 8, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + Math.sin(timeSec * 2.5) * 0.02, 8, dt);
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -1.1 + pull * 0.18, 10, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.1 - pull * 0.12, 10, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.45 + pull * 0.25, 10, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.55 - pull * 0.2, 10, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.05 + Math.sin(timeSec * 1.9) * 0.06, 8, dt);
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 1.6) * 0.15, 8, dt);
+        } else if (st && st.type === "plotter") {
+          // Delikatne wyciąganie arkusza A0 z plotera Canon!
+          applyStandPose(hm, h.y3d, dt);
+          const pull = Math.sin(timeSec * 2.8);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.1 - Math.abs(pull) * 0.1, 8, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.92 + pull * 0.14, 10, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.92 + pull * 0.14, 10, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.55 - pull * 0.22, 10, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.55 - pull * 0.22, 10, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.18, 8, dt);
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 2.0) * 0.18, 8, dt);
+        } else if (st && st.type === "stand") {
+          // Stojąca naprawa (np. skaner w 004)
+          applyStandPose(hm, h.y3d, dt);
+          const f = Math.sin(timeSec * 8);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.1, 8, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.78 + f * 0.08, 10, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.78 - f * 0.08, 10, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.7 + Math.cos(timeSec * 9) * 0.15, 10, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.7 - Math.cos(timeSec * 9) * 0.15, 10, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.15, 8, dt);
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 1.5) * 0.2, 8, dt);
         } else {
-          applySitPose(hm, h.y3d);
-          hm.leftArm.rotation.x = -0.95 + Math.sin(timeSec * 18) * 0.22;
-          hm.rightArm.rotation.x = -0.95 - Math.sin(timeSec * 18) * 0.22;
+          // Realistyczne siedzenie i szybkie pisanie na klawiaturze
+          applySitPose(hm, h.y3d, dt);
+          const typeL = Math.sin(timeSec * 19 + hi);
+          const typeR = Math.cos(timeSec * 21 + hi);
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + Math.sin(timeSec * 2.2) * 0.012, 8, dt);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.12, 8, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.64 + typeL * 0.04, 14, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.64 + typeR * 0.04, 14, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.96 + typeL * 0.18, 16, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.96 + typeR * 0.18, 16, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.12 + Math.sin(timeSec * 3.1) * 0.04, 8, dt);
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 1.7 + hi) * 0.16, 8, dt);
         }
       } else {
-        applyStandPose(hm, h.y3d);
+        applyStandPose(hm, h.y3d, dt);
         if (h.isMoving) {
-          const swing = Math.sin(timeSec * 12) * 0.55;
-          hm.leftLeg.rotation.x = swing; hm.rightLeg.rotation.x = -swing;
-          hm.leftArm.rotation.x = -swing * 0.8; hm.rightArm.rotation.x = swing * 0.8;
+          const sprinting = h.buffTimer > 0;
+          const freq = sprinting ? 14.5 : 10.2;
+          const amp = sprinting ? 0.72 : 0.56;
+          hm.walkPhase += dt * freq;
+          const p = hm.walkPhase;
+          const legSwing = Math.sin(p) * amp;
+          hm.leftLeg.rotation.x = legSwing;
+          hm.rightLeg.rotation.x = -legSwing;
+          // Kolana zginają się wyłącznie do tyłu podczas przenoszenia nogi!
+          hm.leftKnee.rotation.x = Math.max(0, -Math.sin(p)) * (sprinting ? 0.95 : 0.72);
+          hm.rightKnee.rotation.x = Math.max(0, Math.sin(p)) * (sprinting ? 0.95 : 0.72);
+          // Przeciwny wymach ramion + zgięte łokcie
+          hm.leftArm.rotation.x = -legSwing * 0.78;
+          hm.rightArm.rotation.x = legSwing * 0.78;
+          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.04, 10, dt);
+          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.04, 10, dt);
+          hm.leftElbow.rotation.x = -0.32 - Math.max(0, Math.sin(p)) * (sprinting ? 0.65 : 0.35);
+          hm.rightElbow.rotation.x = -0.32 - Math.max(0, -Math.sin(p)) * (sprinting ? 0.65 : 0.35);
+          // Sprężysty krok, pochylenie tułowia i skręt barków
+          hm.torsoGroup.position.y = 0.78 + Math.abs(Math.sin(p)) * (sprinting ? 0.075 : 0.048);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, sprinting ? 0.18 : 0.08, 10, dt);
+          hm.torsoGroup.rotation.y = -Math.sin(p) * (sprinting ? 0.12 : 0.07);
+          hm.torsoGroup.rotation.z = Math.cos(p) * 0.03;
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(p) * 0.04, 8, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, sprinting ? -0.08 : -0.03, 8, dt);
+          if (hm.ponyGroup) {
+            hm.ponyGroup.rotation.z = Math.cos(p) * 0.25;
+            hm.ponyGroup.rotation.x = 0.18 + Math.abs(Math.sin(p)) * 0.22;
+          }
         } else {
-          hm.leftArm.rotation.x = 0; hm.rightArm.rotation.x = 0;
+          // Realistyczne oddychanie, przenoszenie ciężaru i rozglądanie (zwłaszcza czekając na windę!)
+          const breath = Math.sin(timeSec * 1.9 + hi * 1.3);
+          const sway = Math.sin(timeSec * 0.7 + hi * 2.1);
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + breath * 0.015, 8, dt);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.015 * breath, 8, dt);
+          hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, sway * 0.04, 8, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, sway * 0.02, 8, dt);
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.04 + breath * 0.03, 8, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.04 - breath * 0.03, 8, dt);
+          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.06, 8, dt);
+          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.06, 8, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.18, 8, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.18, 8, dt);
+          const lookAmp = h.aiPhase === "waiting_elev" ? 0.42 : 0.22;
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 0.9 + hi) * lookAmp, 6, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, h.aiPhase === "waiting_elev" ? -0.12 : breath * 0.025, 6, dt);
+          if (hm.ponyGroup) {
+            hm.ponyGroup.rotation.z = damp(hm.ponyGroup.rotation.z, sway * 0.08, 6, dt);
+            hm.ponyGroup.rotation.x = damp(hm.ponyGroup.rotation.x, 0.04, 6, dt);
+          }
         }
       }
     });
 
     if (activeHero) {
+      // Dynamiczny lekki FOV boost podczas sprintu (kawa / Bieg z Tonerem)
+      const targetFov = (!mirekSwagCam && !taskCamActive && activeHero.isMoving && activeHero.buffTimer > 0) ? 74 : 70;
+      if (Math.abs(camState.fov - targetFov) > 0.05) {
+        camState.fov = damp(camState.fov, targetFov, 7, dt);
+        camera.fov = camState.fov;
+        camera.updateProjectionMatrix();
+      }
+
       if (mirekSwagCam && !camState.switching) {
         camState.swagOrbitAngle += dt * 0.55;
-        const dist = 3.8;
-        const target = new THREE.Vector3(activeHero.x3d, activeHero.y3d + 1.35, activeHero.z3d);
-        const camP = new THREE.Vector3(activeHero.x3d + Math.sin(camState.swagOrbitAngle) * dist, activeHero.y3d + 1.75, activeHero.z3d + Math.cos(camState.swagOrbitAngle) * dist);
-        camState.currentPos.lerp(camP, Math.min(1, dt * 6));
-        camState.currentLook.lerp(target, Math.min(1, dt * 8));
+        const dist = 3.6;
+        const target = new THREE.Vector3(activeHero.x3d, activeHero.y3d + 1.38, activeHero.z3d);
+        const camP = new THREE.Vector3(
+          activeHero.x3d + Math.sin(camState.swagOrbitAngle) * dist,
+          activeHero.y3d + 1.72 + Math.sin(timeSec * 1.4) * 0.14,
+          activeHero.z3d + Math.cos(camState.swagOrbitAngle) * dist
+        );
+        camState.currentPos.lerp(camP, 1 - Math.exp(-6 * dt));
+        camState.currentLook.lerp(target, 1 - Math.exp(-8 * dt));
         camera.position.copy(camState.currentPos);
         camera.lookAt(camState.currentLook);
         renderer.render(scene, camera);
@@ -1777,10 +2174,12 @@ window.World3D = (function () {
 
       if (taskCamActive) {
         const st = taskStations[activeHero.roomId] || { camDx: 1.5, camDy: 1.72, camDz: -1.4, lookDx: 0, lookDy: 1.05, lookDz: 0.45 };
-        const desiredPos = new THREE.Vector3(activeHero.x3d + st.camDx, activeHero.y3d + st.camDy, activeHero.z3d + st.camDz);
+        const driftX = Math.sin(timeSec * 0.9) * 0.04;
+        const driftY = Math.cos(timeSec * 1.3) * 0.025;
+        const desiredPos = new THREE.Vector3(activeHero.x3d + st.camDx + driftX, activeHero.y3d + st.camDy + driftY, activeHero.z3d + st.camDz);
         const desiredLook = new THREE.Vector3(activeHero.x3d + st.lookDx, activeHero.y3d + st.lookDy, activeHero.z3d + st.lookDz);
-        camState.currentPos.lerp(desiredPos, Math.min(1, dt * 8));
-        camState.currentLook.lerp(desiredLook, Math.min(1, dt * 10));
+        camState.currentPos.lerp(desiredPos, 1 - Math.exp(-7 * dt));
+        camState.currentLook.lerp(desiredLook, 1 - Math.exp(-9 * dt));
         const hmActive = heroMeshes[activeHero.id];
         if (hmActive) {
           const headCenter = new THREE.Vector3(activeHero.x3d, activeHero.y3d + 1.5, activeHero.z3d);
@@ -1792,8 +2191,17 @@ window.World3D = (function () {
         return;
       }
 
+      // Realistyczne kołysanie kamery FPP (head-bob przy chodzeniu + subtelny oddech na postoju!)
+      const bobTarget = activeHero.isMoving ? (activeHero.buffTimer > 0 ? 1.45 : 1.0) : 0.0;
+      camState.bobAmp = damp(camState.bobAmp, bobTarget, 10, dt);
+      if (activeHero.isMoving) camState.bobPhase += dt * (activeHero.buffTimer > 0 ? 14.5 : 10.2);
+      const bobY = Math.sin(camState.bobPhase * 2) * 0.03 * camState.bobAmp + Math.sin(timeSec * 1.9) * 0.008;
+      const rightX = Math.cos(camState.yaw);
+      const rightZ = -Math.sin(camState.yaw);
+      const bobSide = Math.cos(camState.bobPhase) * 0.016 * camState.bobAmp;
+
       const eyeH = activeHero.id === "maciek2" ? 1.92 : 1.65;
-      const eyePos = new THREE.Vector3(activeHero.x3d, activeHero.y3d + eyeH, activeHero.z3d);
+      const eyePos = new THREE.Vector3(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY, activeHero.z3d + rightZ * bobSide);
       const lookDir = new THREE.Vector3(
         -Math.sin(camState.yaw) * Math.cos(camState.pitch),
         Math.sin(camState.pitch),
