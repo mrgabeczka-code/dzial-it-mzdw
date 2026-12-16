@@ -152,8 +152,13 @@ window.MZDW_DATA = {
     { id: "t_proj_vpn", title: "Biuro Projektów (203): Portal unijny odrzuca VPN", category: "tech", roomId: "f2_projekty", duration: 52, workTime: 7, minigame: "patchpanel", penalty: { stress: 10, server: 3, audit: 0 }, reward: { stress: -3, server: 2, audit: 2, budget: 10 }, best: ["maciek", "jacek"] },
 
     // PARTER (0) — Tylko Hol Tylny / Kancelaria przy drugich drzwiach wejściowych!
-    { id: "t_kanc_toner", title: "Wymiana tonera i „KARTKA W MYSZCE” w Holu Tylnym (004)", category: "trivial", roomId: "f0_kancelaria", duration: 64, workTime: 5, minigame: "spot_absurd", penalty: { stress: 6, server: 0, audit: 0 }, reward: { stress: -1, server: 0, audit: 0, budget: 6 }, best: ["maciek2", "maciek"] },
-    { id: "t_kanc_skaner", title: "Skaner przy drugich drzwiach (004) nie wysyła na maila", category: "tech", roomId: "f0_kancelaria", duration: 58, workTime: 7, minigame: null, penalty: { stress: 9, server: 0, audit: 2 }, reward: { stress: -2, server: 0, audit: 2, budget: 7 }, best: ["maciek", "maciek2"] }
+    { id: "t_kanc_toner", title: "Wymiana tonera i „KARTKA W MYSZCE” w Holu Tylnym (004)", category: "trivial", roomId: "f0_kancelaria", duration: 54, workTime: 4, minigame: "spot_absurd", penalty: { stress: 8, server: 0, audit: 0 }, reward: { stress: -2, server: 0, audit: 0, budget: 7 }, best: ["maciek2", "maciek"] },
+    { id: "t_kanc_skaner", title: "Skaner przy drugich drzwiach (004) nie wysyła na maila", category: "tech", roomId: "f0_kancelaria", duration: 52, workTime: 6, minigame: null, penalty: { stress: 10, server: 0, audit: 2 }, reward: { stress: -2, server: 0, audit: 2, budget: 8 }, best: ["maciek2", "maciek"] },
+
+    // Dodatkowe zgłoszenia dla Maćka 2 (żeby świeżak stale miał robotę!)
+    { id: "t_fin_kabel", title: "Księgowość (201): „KOMPUTER PADŁ!” (wypięty kabel HDMI)", category: "trivial", roomId: "f2_finanse", duration: 50, workTime: 4, minigame: "spot_absurd", penalty: { stress: 9, server: 0, audit: 0 }, reward: { stress: -2, server: 0, audit: 0, budget: 8 }, best: ["maciek2"] },
+    { id: "t_proj_skrot", title: "Projekty (203): „Zniknął Internet!” (usunięta ikona Chrome)", category: "trivial", roomId: "f2_projekty", duration: 50, workTime: 4, minigame: "spot_absurd", penalty: { stress: 8, server: 0, audit: 0 }, reward: { stress: -2, server: 0, audit: 0, budget: 8 }, best: ["maciek2"] },
+    { id: "t_dyr_tusz", title: "Sekretariat (105): Wymiana tonera przed wydrukiem dla Dyrektora!", category: "trivial", roomId: "f1_dyrektor", duration: 48, workTime: 4, minigame: "spot_absurd", penalty: { stress: 13, server: 0, audit: 0 }, reward: { stress: -5, server: 0, audit: 0, budget: 10 }, best: ["maciek2", "maciek"] }
   ],
 
   SHOP_ITEMS: [

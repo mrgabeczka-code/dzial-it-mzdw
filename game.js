@@ -13,8 +13,8 @@
   const FLOOR_H = W3D.FLOOR_H;
   const SHIFT_START_MIN = 7 * 60 + 30;
   const SHIFT_END_MIN = 15 * 60 + 30;
-  const GAME_MIN_PER_REAL_SEC = 0.9;
-  const TICKET_DURATION_MULT = 2.4;
+  const GAME_MIN_PER_REAL_SEC = 1.25;
+  const TICKET_DURATION_MULT = 1.35;
 
   const keysPressed = new Set();
 
@@ -42,8 +42,8 @@
 
     tickets: [],
     nextTicketId: 1,
-    spawnTimer: 18.0,
-    auditTimer: 65,
+    spawnTimer: 10.0,
+    auditTimer: 50,
     kingaWarningTimer: 26,
     kingaTalkCooldown: 0,
     pendingCrisis: null,
@@ -52,10 +52,11 @@
     lastCardFloorNotified: -1,
 
     elevators: [
-      { floor: 5, targetFloor: 5, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null },
-      { floor: 1, targetFloor: 1, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null }
+      { floor: 5, targetFloor: 5, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null, stage: "idle", queue: [] },
+      { floor: 1, targetFloor: 1, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null, stage: "idle", queue: [] }
     ],
     activeElevatorIdx: 0,
+    elevPanelDismissedIdx: -1,
 
     activeChallenge: null,
     heroes: [],
@@ -97,6 +98,8 @@
   const btnTalkHero = document.getElementById("btn-talk-hero");
   const coffeePrompt = document.getElementById("coffee-prompt");
   const btnDrinkCoffee = document.getElementById("btn-drink-coffee");
+  const doorPrompt = document.getElementById("door-prompt");
+  const btnDoorAction = document.getElementById("btn-door-action");
 
   const roomMap = {};
   D.FLOORS.forEach((f) => {
@@ -211,6 +214,7 @@
         targetRoomId: null,
         targetTicketId: null,
         waypoints: [],
+        assignedElevIdx: null,
         aiPhase: "idle",
         workingTicketId: null,
         workProgress: 0,
@@ -288,7 +292,7 @@
     if (state.selectedHeroId !== heroId) {
       state.selectedHeroId = heroId;
       state.activeChallenge = null;
-      if (!hero.isSmoking) {
+      if (!hero.isSmoking && hero.aiPhase !== "riding_elev" && hero.aiPhase !== "waiting_elev") {
         hero.aiPhase = hero.workingTicketId ? "working" : "idle";
         hero.targetRoomId = null;
       }
@@ -340,9 +344,58 @@
     });
   }
 
+  function cancelHeroElevatorRequests(heroId) {
+    state.elevators.forEach((el) => {
+      el.queue = el.queue.filter((req) => req.heroId !== heroId);
+    });
+  }
+
+  function dispatchElevator(heroId, fromFloor, toFloor, preferredEvIdx = null) {
+    cancelHeroElevatorRequests(heroId);
+    let evIdx = preferredEvIdx;
+    if (evIdx === null || evIdx === undefined) {
+      const scores = state.elevators.map((el, idx) => {
+        const busy = el.ridePhase === "idle" ? 0 : 1;
+        const load = el.queue.length + busy;
+        const dist = Math.abs(el.floor - fromFloor);
+        return { idx, load, dist };
+      });
+      scores.sort((a, b) => (a.load - b.load) || (a.dist - b.dist));
+      evIdx = scores[0].idx;
+    }
+    const el = state.elevators[evIdx];
+    el.queue.push({ heroId, fromFloor, toFloor, isPlayerCall: false });
+    return evIdx;
+  }
+
   function buildWaypointsForHero(hero, destRoom, ticketId) {
     const pts = [];
     let cx = hero.x3d, cz = hero.z3d, curFl = hero.floor;
+    const elevMeta = W3D.getElevatorsMeta();
+    const curRoom = detectCurrentRoom(cx, cz, curFl);
+
+    // 0a. Jeśli cel to Palarnia na dworze i bohater JUŻ jest na froncie na zewnątrz -> idź prosto po dziedzińcu (zero cofania do budynku!)
+    if (destRoom.outdoor && curFl === 0 && cz > 10.8) {
+      cancelHeroElevatorRequests(hero.id);
+      hero.assignedElevIdx = null;
+      if (Math.hypot(cx - 12.5, cz - 22.8) < 4.5) {
+        return [{ x: cx, z: cz, action: "arrive" }];
+      }
+      if (cz <= 19.5 && cx < 6.5) pts.push({ x: 0.2, z: 22.8 });
+      else if (cz <= 19.5 && cx > 23.0) pts.push({ x: 24.5, z: 22.8 });
+      pts.push({ x: 12.5, z: 22.8, action: "arrive" });
+      return pts;
+    }
+
+    // 0b. Jeśli bohater JUŻ jest w docelowym pokoju -> podejdź prosto do stanowiska (nie wychodź na korytarz!)
+    if (!destRoom.outdoor && curFl === destRoom.floor && curRoom && curRoom.id === destRoom.id) {
+      cancelHeroElevatorRequests(hero.id);
+      hero.assignedElevIdx = null;
+      const st = W3D.getTaskStation(destRoom.id);
+      const tx = ticketId && st ? st.heroX : cx;
+      const tz = ticketId && st ? st.heroZ : cz;
+      return [{ x: tx, z: tz, action: "arrive" }];
+    }
 
     // 1. Wyjdź z aktualnej strefy do przedniego korytarza (z=4.8) lub holu wind (-0.2, 1.9)
     if (curFl === 0 && cz > 10.8) {
@@ -351,11 +404,11 @@
       pts.push({ x: 0.2, z: 4.8 });
       cx = 0.2; cz = 4.8;
     } else if (curFl === 0 && cz < -3.8) {
+      if (cz < -10.8) pts.push({ x: 0.0, z: -10.8 });
       pts.push({ x: 0.0, z: -4.8 });
       pts.push({ x: 0.0, z: -2.0 });
       cx = 0.0; cz = -2.0;
     } else {
-      const curRoom = detectCurrentRoom(cx, cz, curFl);
       if (curRoom && !curRoom.outdoor) {
         if (curRoom.id === "f1_recepcja_kinga") {
           pts.push({ x: 0.0, z: -4.8 });
@@ -376,13 +429,19 @@
       }
     }
 
-    // 2. Przejazd windą A (po lewej w holu wind: -1.6, +1.9) jeśli zmiana piętra
+    // 2. Kolejkowany przyjazd i przejazd windą A lub B (FIFO — zero teleportacji!)
     if (destRoom.floor !== curFl) {
+      const evIdx = dispatchElevator(hero.id, curFl, destRoom.floor);
+      hero.assignedElevIdx = evIdx;
+      const ez = elevMeta[evIdx].zCenter;
       if (Math.abs(cz - 4.8) < 1.5 || cz > 3.8) pts.push({ x: -0.2, z: 4.8 });
-      pts.push({ x: -0.2, z: 1.9 });
-      pts.push({ x: -2.8, z: 1.9, action: "elevate", targetFloor: destRoom.floor });
-      pts.push({ x: -0.2, z: 1.9 });
-      cx = -0.2; cz = 1.9;
+      pts.push({ x: -0.2, z: ez });
+      pts.push({ x: -0.65, z: ez, action: "wait_elevator", evIdx, targetFloor: destRoom.floor });
+      pts.push({ x: -0.2, z: ez });
+      cx = -0.2; cz = ez;
+    } else {
+      cancelHeroElevatorRequests(hero.id);
+      hero.assignedElevIdx = null;
     }
 
     // 3. Dojście do pokoju docelowego na piętrze docelowym
@@ -432,6 +491,11 @@
       return;
     }
 
+    if (hero.aiPhase === "riding_elev") {
+      addLog(`🛗 ${hero.name} jedzie właśnie windą — poczekaj aż wysiądzie!`, "info");
+      return;
+    }
+
     if (hero.afk) {
       hero.afk = false;
       hero.nicotine = Math.max(hero.nicotine, 60);
@@ -468,10 +532,29 @@
     } else if (hero.id === "mirek") {
       const adTickets = state.tickets.filter((t) => t.category === "ad");
       adTickets.forEach((t) => completeTicket(t.id, hero, 1.2));
-      addLog(`Mirek zrobił Szybki Reset w AD (${adTickets.length} tickety) i leci na dwór zapalić!`, "good");
       hero.nicotine = 100;
-      state.stats.smokes++;
-      assignHeroToRoom(hero, "f0_palarnia", null);
+      const atShelter = hero.floor === 0 && Math.hypot(hero.x3d - 12.5, hero.z3d - 22.8) < 4.5;
+      const alreadyOut = hero.floor === 0 && hero.z3d > 10.8;
+      if (atShelter) {
+        if (!hero.isSmoking) state.stats.smokes++;
+        hero.isSmoking = true;
+        hero.smokeTimer = 18;
+        hero.aiPhase = "idle";
+        hero.roomId = "f0_palarnia";
+        if (state.selectedHeroId === "mirek") SFX.swagBeat();
+        addLog(`Mirek zrobił Szybki Reset w AD (${adTickets.length} tickety) i dalej pali w Palarni!`, "good");
+      } else if (hero.aiPhase === "riding_elev") {
+        addLog(`Mirek zrobił Szybki Reset w AD zdalnie z windy (${adTickets.length} tickety)!`, "good");
+      } else {
+        state.stats.smokes++;
+        addLog(
+          alreadyOut
+            ? `Mirek zrobił Szybki Reset w AD (${adTickets.length} tickety) i idzie prosto do Palarni!`
+            : `Mirek zrobił Szybki Reset w AD (${adTickets.length} tickety) i leci na dwór zapalić!`,
+          "good"
+        );
+        assignHeroToRoom(hero, "f0_palarnia", null);
+      }
     } else if (hero.id === "jacek") {
       state.serverHealth = Math.min(100, state.serverHealth + 25);
       state.serverShieldTimer = 30;
@@ -493,7 +576,7 @@
   // TICKETY I 3 ZRÓŻNICOWANE WYZWANIA ZADAŃ (TERMINAL / SEKWENCJA / TRIAGE)
   // --------------------------------------------------------------------------
   function spawnTicket(forcedTemplate = null) {
-    if (state.tickets.length >= 4) return;
+    if (state.tickets.length >= 6) return;
     const dayCfg = D.DAYS[state.dayIndex];
     const pool = D.TICKETS;
     const tpl = forcedTemplate || pool[Math.floor(Math.random() * pool.length)];
@@ -909,16 +992,15 @@
     return false;
   }
 
-  // Zależność separacji postaci: gwarantuje, że dwie postacie NIGDY nie stoją w sobie!
+  // Zależność separacji postaci + płynne omijanie (składowa styczna zapobiega czołowym blokadom!)
   function resolveCharacterSeparation() {
-    const minSep = 0.85;
+    const minSep = 0.88;
     for (let i = 0; i < state.heroes.length; i++) {
       const a = state.heroes[i];
-      if (a.aiPhase === "working") continue;
-      // Oddziel od innych bohaterów
+      if (a.aiPhase === "working" || a.aiPhase === "riding_elev") continue;
       for (let j = i + 1; j < state.heroes.length; j++) {
         const b = state.heroes[j];
-        if (b.aiPhase === "working") continue;
+        if (b.aiPhase === "working" || b.aiPhase === "riding_elev") continue;
         if (a.floor !== b.floor) continue;
         const dx = a.x3d - b.x3d;
         const dz = a.z3d - b.z3d;
@@ -926,18 +1008,28 @@
         if (d < minSep) {
           const nx = d > 0.01 ? dx / d : 1;
           const nz = d > 0.01 ? dz / d : 0;
-          const push = (minSep - d) * 0.55;
-          if (canStandAt(a.x3d + nx * push, a.z3d + nz * push, a, true)) {
+          // Styczna (reguła prawej ręki) pozwala płynnie się minąć zamiast odpychać czołowo!
+          const tx = -nz;
+          const tz = nx;
+          const push = (minSep - d) * 0.6;
+          const pax = (nx * 0.72 + tx * 0.58) * push;
+          const paz = (nz * 0.72 + tz * 0.58) * push;
+          if (canStandAt(a.x3d + pax, a.z3d + paz, a, true)) {
+            a.x3d += pax;
+            a.z3d += paz;
+          } else if (canStandAt(a.x3d + nx * push, a.z3d + nz * push, a, true)) {
             a.x3d += nx * push;
             a.z3d += nz * push;
           }
-          if (canStandAt(b.x3d - nx * push, b.z3d - nz * push, b, true)) {
+          if (canStandAt(b.x3d - pax, b.z3d - paz, b, true)) {
+            b.x3d -= pax;
+            b.z3d -= paz;
+          } else if (canStandAt(b.x3d - nx * push, b.z3d - nz * push, b, true)) {
             b.x3d -= nx * push;
             b.z3d -= nz * push;
           }
         }
       }
-      // Oddziel od NPC-ów (żeby żaden bohater nie stał wewnątrz NPC-a!)
       for (const npc of W3D.getNPCs()) {
         if (Math.round(npc.y / FLOOR_H) !== a.floor) continue;
         const dx = a.x3d - npc.curX;
@@ -973,19 +1065,145 @@
       return;
     }
     const el = state.elevators[state.activeElevatorIdx] || state.elevators[0];
-    if (newFloor === h.floor || el.ridePhase !== "idle") return;
+    if (newFloor === h.floor) return;
+    if (el.ridePhase !== "idle") {
+      showAccessToast("🛗 Winda właśnie obsługuje kurs — chwilkę!", true);
+      return;
+    }
 
     SFX.cardBeep(true);
+    cancelHeroElevatorRequests(h.id);
+    state.elevPanelDismissedIdx = state.activeElevatorIdx;
+    elevatorPanel.classList.add("hidden");
     el.targetFloor = newFloor;
     el.ridingHeroId = h.id;
+    el.stage = "deliver";
     el.doorsClosed = true;
     el.ridePhase = "closing";
     el.rideTimer = 0.4;
   }
 
+  function callElevatorToFloor(evIdx, targetFloor) {
+    if (!isFloorAccessible(targetFloor)) return;
+    const el = state.elevators[evIdx];
+    const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
+    if (!el || !activeHero) return;
+    if (el.ridePhase === "idle" && Math.round(el.floor) === targetFloor && el.queue.length === 0) return;
+    if (el.queue.some((q) => q.isPlayerCall && q.fromFloor === targetFloor)) return;
+    SFX.click();
+    el.queue.push({ heroId: activeHero.id, fromFloor: targetFloor, toFloor: targetFloor, isPlayerCall: true });
+    const pos = el.queue.length;
+    addLog(`🛗 Przywołano ${evIdx === 0 ? "Windę A" : "Windę B"} na ${targetFloor === 0 ? "Parter" : "P" + targetFloor} (kolejka #${pos}).`, "info");
+  }
+
+  function getElevatorCallCandidate(h) {
+    if (!isFloorAccessible(h.floor)) return null;
+    const elevMeta = W3D.getElevatorsMeta();
+    // Ciasna strefa dokładnie przed drzwiami windy (nie nachodzi na drzwi klatki schodowej x=0.8!)
+    const idx = elevMeta.findIndex((ev) => h.x3d >= -1.75 && h.x3d <= -0.35 && Math.abs(h.z3d - ev.zCenter) < 0.95);
+    if (idx === -1) return null;
+    const el = state.elevators[idx];
+    if (el.ridePhase === "idle" && Math.round(el.floor) === h.floor && el.queue.length === 0) return null;
+    const qPos = el.queue.findIndex((q) => q.isPlayerCall && q.fromFloor === h.floor);
+    return { idx, name: elevMeta[idx].name, el, qPos };
+  }
+
+  function getActiveEAction(h) {
+    if (h.aiPhase === "working" || h.aiPhase === "riding_elev") return null;
+    const elevMeta = W3D.getElevatorsMeta();
+    const insideEv = elevMeta.some((ev) => h.x3d >= -4.65 && h.x3d <= -1.75 && Math.abs(h.z3d - ev.zCenter) < 1.55);
+    if (insideEv) return null;
+    const call = getElevatorCallCandidate(h);
+    if (call) return { type: "elev_call", call };
+    const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
+    const hasFixableTicket = curRoom && state.tickets.some((t) => t.roomId === curRoom.id && t.best.includes(h.id));
+    const doorMaxDist = hasFixableTicket ? 1.5 : 1.85;
+    const door = W3D.getNearestDoor(h, doorMaxDist);
+    if (door) return { type: "door", door };
+    if (hasFixableTicket) return { type: "fix" };
+    return null;
+  }
+
+  function handleDoorOrElevatorCall(h) {
+    const act = getActiveEAction(h);
+    if (!act || act.type === "fix") return false;
+    if (act.type === "elev_call") {
+      if (act.call.qPos === -1) callElevatorToFloor(act.call.idx, h.floor);
+      return true;
+    }
+    const res = W3D.toggleDoor(act.door.id);
+    if (res.locked) {
+      SFX.cardBeep(false);
+      showAccessToast("🔒 Drzwi zamknięte (brak dostępu)!", true);
+    } else if (res.ok) {
+      SFX.click();
+    }
+    return true;
+  }
+
   function updateElevatorSystem(dt) {
-    state.elevators.forEach((el) => {
-      if (el.ridePhase === "idle") return;
+    const elevMeta = W3D.getElevatorsMeta();
+    state.elevators.forEach((el, idx) => {
+      const ez = elevMeta[idx].zCenter;
+
+      if (el.ridePhase === "idle") {
+        // Usuń przeterminowane zgłoszenia z przodu kolejki FIFO
+        while (el.queue.length > 0) {
+          const req = el.queue[0];
+          if (req.isPlayerCall) break;
+          const h = state.heroes.find((x) => x.id === req.heroId);
+          if (!h || (h.aiPhase !== "waiting_elev" && h.aiPhase !== "walking")) {
+            el.queue.shift();
+          } else {
+            break;
+          }
+        }
+        if (el.queue.length === 0) return;
+
+        const req = el.queue[0];
+        const curFl = Math.round(el.floor);
+
+        if (req.isPlayerCall) {
+          if (curFl === req.fromFloor) {
+            el.doorsClosed = false;
+            el.queue.shift();
+            SFX.elevatorDing();
+          } else {
+            el.targetFloor = req.fromFloor;
+            el.ridingHeroId = null;
+            el.stage = "pickup";
+            el.doorsClosed = true;
+            el.ridePhase = "closing";
+            el.rideTimer = 0.25;
+          }
+          return;
+        }
+
+        const hero = state.heroes.find((x) => x.id === req.heroId);
+        if (curFl !== req.fromFloor) {
+          // Jedź po pierwszego czekającego w kolejce!
+          el.targetFloor = req.fromFloor;
+          el.ridingHeroId = null;
+          el.stage = "pickup";
+          el.doorsClosed = true;
+          el.ridePhase = "closing";
+          el.rideTimer = 0.25;
+        } else if (hero && hero.aiPhase === "waiting_elev") {
+          // Bohater wsiada fizycznie do kabiny i rusza na piętro docelowe!
+          hero.x3d = -2.9;
+          hero.z3d = ez;
+          hero.rotY = Math.PI / 2;
+          hero.aiPhase = "riding_elev";
+          el.ridingHeroId = hero.id;
+          el.targetFloor = req.toFloor;
+          el.stage = "deliver";
+          el.doorsClosed = true;
+          el.ridePhase = "closing";
+          el.rideTimer = 0.35;
+        }
+        return;
+      }
+
       const rider = state.heroes.find((x) => x.id === el.ridingHeroId);
       if (el.ridePhase === "closing") {
         el.rideTimer -= dt;
@@ -1011,6 +1229,21 @@
       } else if (el.ridePhase === "opening") {
         el.rideTimer -= dt;
         if (el.rideTimer <= 0) {
+          if (el.stage === "deliver") {
+            if (rider && rider.aiPhase === "riding_elev") {
+              // AI wysiada płynnie z windy do holu wind i idzie dalej!
+              rider.x3d = -0.2;
+              rider.z3d = ez;
+              rider.assignedElevIdx = null;
+              rider.aiPhase = (rider.waypoints && rider.waypoints.length > 0) ? "walking" : "idle";
+            }
+            if (el.queue.length > 0 && el.ridingHeroId && el.queue[0].heroId === el.ridingHeroId && !el.queue[0].isPlayerCall) {
+              el.queue.shift();
+            }
+          } else if (el.stage === "pickup" && el.queue.length > 0 && el.queue[0].isPlayerCall) {
+            el.queue.shift();
+          }
+          el.stage = "idle";
           el.ridePhase = "idle";
           el.ridingHeroId = null;
         }
@@ -1105,17 +1338,530 @@
     addLog(`☕ ${h.name} wypił Espresso z ekspresu w Bazie IT (+35% Energii, Szybkość x1.4)!`, "good");
   }
 
+  const dialogueBags = {};
+  const dialogueLast = {};
+  function pickFresh(key, arr) {
+    if (!arr || arr.length === 0) return "...";
+    if (arr.length === 1) return arr[0];
+    if (!dialogueBags[key] || dialogueBags[key].length === 0) {
+      const pool = arr.slice();
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      if (dialogueLast[key] && pool[0] === dialogueLast[key]) {
+        [pool[0], pool[pool.length - 1]] = [pool[pool.length - 1], pool[0]];
+      }
+      dialogueBags[key] = pool;
+    }
+    const line = dialogueBags[key].shift();
+    dialogueLast[key] = line;
+    return line;
+  }
+
+  function getHeroContextLine(target) {
+    const id = target.id;
+    const elName = target.assignedElevIdx === 1 ? "Windę B" : "Windę A";
+
+    if (target.afk) {
+      if (id === "mirek") {
+        return pickFresh("mirek_afk", [
+          "Już zamykam Tindera, bez nerwów — miłość poczeka!",
+          "Dobra, dobra, kończę swipowanie w prawo!",
+          "Ech, akurat wpadł fajny match pod tęczową flagą!",
+          "Złapałeś mnie na pauzie społecznej, już wracam!",
+          "Spokojnie, profil już zminimalizowany — otwieram AD!",
+          "To nie lenistwo, to networking prywatny!",
+          "Okej, koniec czatu — prawa pracownika to też obowiązki!",
+          "Miał super opis o ekologii i rowerach, szkoda!",
+          "No już, już — serce w prawo, myszka do Active Directory!",
+          "Znowu szefostwo zagląda na ekran? Klasyka!",
+          "Każdy potrzebuje chwili na romantyczny restart!"
+        ]);
+      }
+      return pickFresh(`${id}_afk`, [
+        "Już wracam do roboty, bez nerwów!",
+        "Tylko chwilę zerknąłem w telefon, już działam!",
+        "Dobra, obudzony — daj temat!",
+        "Oj, zamyśliłem się na moment, już lecę!"
+      ]);
+    }
+
+    if (target.busyTimer > 0) {
+      const sec = Math.ceil(target.busyTimer);
+      return pickFresh(`${id}_busy`, [
+        `Zajęty! ${target.busyReason} (${sec}s).`,
+        `Ręce pełne — ${target.busyReason} (${sec}s).`,
+        `Nie pogadamy teraz, ${target.busyReason} (${sec}s)!`,
+        `Kinga mnie wrobiła (${sec}s), zaraz będę wolny!`
+      ]);
+    }
+
+    if (target.isSmoking) {
+      if (id === "mirek") {
+        return pickFresh("mirek_smoke", [
+          "Na fajce — równość i 35h tydzień pracy!",
+          "Kapitalizm ciśnie, przerwa należy się każdemu!",
+          "Przerwa na fajkę i prawa pracownika!",
+          "Solidarność, miłość i dobra fajka na dworze!",
+          "Mój związek zawodowy w 100% popiera tę przerwę.",
+          "Na świecie klimat płonie, ja tylko papierosa!",
+          "Przerwa dla zdrowia psychicznego i godności pracy!",
+          "Zero wstydu, pełna duma i szybki dymek!",
+          "Po tej fajce odblokuję konta wszystkim równo!",
+          "Korpo-tempo nie ze mną, daj mi 4 sekundy!",
+          "Miłość ponad zysk, fajka ponad deadline!",
+          "Oddycham powietrzem wolności i nikotyny!",
+          "Gdybym był w zarządzie, tu byłaby kanapa i rośliny!",
+          "Tęczowa czapka grzeje, fajka odstresowuje!",
+          "To przerwa na refleksję nad redystrybucją ticketów!",
+          "Nie mów Danielowi, ale w Palarni najlepsze pomysły!",
+          "Wolę sojowe cappuccino, ale na mrozie dymek też ratuje!",
+          "Protestuję tu przeciwko nadgodzinom bez sernika!",
+          "Równe przerwy dla każdego, kto resetuje hasła w AD!",
+          "Zaraz gaszę i lecę — demokracja w dziale IT!"
+        ]);
+      }
+      return pickFresh(`${id}_smoke`, [
+        "Chwilę odpoczywam na zewnątrz.",
+        "Szybki reset przed budynkiem i wracam!",
+        "Łapię świeże powietrze, zaraz idę na górę."
+      ]);
+    }
+
+    if (target.aiPhase === "waiting_elev") {
+      const el = state.elevators[target.assignedElevIdx || 0];
+      const pos = el ? Math.max(1, el.queue.findIndex((q) => q.heroId === target.id) + 1) : 1;
+      const dest = target.targetRoomId && roomMap[target.targetRoomId] ? roomMap[target.targetRoomId].short : "górę";
+      const lines = [
+        `Czekam na ${elName} (#${pos}), lecę do: ${dest}!`,
+        `Stoję w kolejce (#${pos}) do ${elName} -> ${dest}.`,
+        `No gdzie ta winda?! (#${pos}) Czekają w ${dest}!`,
+        `${elName} gdzieś się wlecze... kierunek ${dest}!`,
+        `Jak nie przyjedzie ${elName}, to idę do ${dest} pieszo!`,
+        `Wciskam guzik ${elName} (#${pos}) i nic, lecę do ${dest}!`,
+        `W kolejce #${pos} — oby ${dest} jeszcze stało!`,
+        `Ktoś trzyma ${elName}? Czekam (#${pos}) na kurs do ${dest}!`,
+        `Chwila postoju przy windzie (#${pos}) -> cel: ${dest}!`
+      ];
+      if (id === "mirek") {
+        lines.push(
+          `Równy dostęp do ${elName} dla wszystkich (#${pos})!`,
+          `W kolejce (#${pos}) jak po sojowe latte — cel: ${dest}!`
+        );
+      }
+      return pickFresh(`${id}_wait`, lines);
+    }
+
+    if (target.aiPhase === "riding_elev") {
+      const dest = target.targetRoomId && roomMap[target.targetRoomId] ? roomMap[target.targetRoomId].short : "piętro";
+      return pickFresh(`${id}_ride`, [
+        `Jadę windą — kierunek ${dest}!`,
+        `Prawie na miejscu, wysiadam i biegnę do ${dest}!`,
+        `Winda leci, zaraz ogarniam ${dest}!`,
+        `Chwila w windzie i wchodzę do ${dest}.`
+      ]);
+    }
+
+    if (target.aiPhase === "walking") {
+      const dest = target.targetRoomId && roomMap[target.targetRoomId] ? roomMap[target.targetRoomId].short : "zadania";
+      if (id === "mirek" && target.targetRoomId === "f0_palarnia") {
+        return pickFresh("mirek_to_smoke", [
+          "Idę na fajkę — walka z systemem męczy!",
+          "Schodzę do Palarni, trzeba zresetować energię!",
+          "Pora na manifestacyjny spacer przed budynek!",
+          "Nawet aktywista AD potrzebuje dymka na dworze!",
+          "Idę na dół pogadać o równości i życiu!",
+          "Fajka to moje prawo człowieka, zaraz wracam!"
+        ]);
+      }
+      const walkLines = [
+        `Jestem zajęty! Idę do: ${dest}!`,
+        `Nie zatrzymuj, biegnę do ${dest}!`,
+        `Pilne zgłoszenie w ${dest} — pogadamy później!`,
+        `W drodze do ${dest}, oby nic więcej nie padło!`,
+        `Szybkim krokiem na ${dest}, gasić pożar!`,
+        `Akurat idę ogarniać ${dest}!`,
+        `Ledwo żyję, a już lecę do ${dest}!`,
+        `Kierunek ${dest} — bez odbioru na minutkę!`,
+        `Trzymaj kciuki, wchodzę ratować ${dest}!`,
+        `Kolejny sprint w stronę ${dest}!`,
+        `Zaraz w ${dest} zrobię porządek!`
+      ];
+      if (id === "mirek") {
+        walkLines.push(
+          `Solidarnie ruszam do ${dest}, potem kawa!`,
+          `Niosę równość i reset haseł do ${dest}!`
+        );
+      } else if (id === "jacek") {
+        walkLines.push(`Biegnę do ${dest} — kondycja z roweru działa!`);
+      } else if (id === "maciek2") {
+        walkLines.push(`Już lecę do ${dest}, mam nadzieję że to kabel!`);
+      }
+      return pickFresh(`${id}_walk`, walkLines);
+    }
+
+    if (target.aiPhase === "working") {
+      const tk = state.tickets.find((x) => x.id === target.workingTicketId);
+      const rm = tk && roomMap[tk.roomId] ? roomMap[tk.roomId].short : "pokoju";
+      const pct = Math.round(target.workProgress * 100);
+      return pickFresh(`${id}_work`, [
+        `Zajęty w ${rm} — ${pct}% gotowe!`,
+        `Nie przeszkadzaj, siedzę w ${rm} (${pct}%)!`,
+        `Grzebię przy temacie w ${rm}, już ${pct}%!`,
+        `Prawie koniec w ${rm} (${pct}%), trzymaj kciuki!`,
+        `Logi w ${rm} lecą, stan: ${pct}%!`,
+        `Jeszcze chwilka w ${rm} — pasek na ${pct}%!`,
+        `Skupienie 100% w ${rm}, robota na ${pct}%!`,
+        `Tu naprawdę był bałagan w ${rm}... (${pct}%)!`,
+        `Nie dzwońcie teraz, kończę ${rm} (${pct}%)!`
+      ]);
+    }
+
+    // Stan bezczynny (idle) — ogromna pula unikalnych tekstów!
+    const idleLines = {
+      maciek: [
+        "Chilluję na razie, w razie czego mam USB!",
+        "Chwilowy luz — daj znać, jak coś wybuchnie.",
+        "Sprawdziłem logi, wszystko żyje... chyba.",
+        "Ciekawe, czy Canon znowu zatnie papier A0.",
+        "Mam pendrive'a gotowego pod każdą akcję!",
+        "Chwila spokoju, aż podejrzanie cicho w MZDW.",
+        "Zastanawiam się, czy nie strzelić espresso w 501.",
+        "Gdyby nie restarty, byłbym bezrobotny!",
+        "MikroTik mruga na zielono — znaczy dobrze.",
+        "Zobaczymy, kto zaraz zadzwoni z Rejonu.",
+        "Windows 11 znowu coś aktualizuje w tle...",
+        "Jak coś padnie, najpierw pytaj o listwę pod biurkiem!",
+        "Kable w racku czekają na lepsze czasy.",
+        "Gdyby każdy czytał komunikaty błędów, miałbym urlop.",
+        "Spokój jak w piątek o 07:31 — zaraz się skończy!",
+        "Mój autounattend.xml już się nudzi na pendrivie.",
+        "Wczoraj naprawiłem 3 drukarki samą obecnością.",
+        "Kto znowu wrzucił ikonę Chrome do kosza?",
+        "TeamViewer gotowy, Rejon Ciechanów niech się boi!",
+        "Oby dziś nikt nie otwierał Faktura_PILNE.pdf.exe!",
+        "Chwila ciszy — idę mentalnie przygotować śrubokręt.",
+        "Niby chilluję, a jednym okiem patrzę na Zabbixa!"
+      ],
+      mirek: [
+        "Chilluję — miłość to miłość, zero stresu!",
+        "Piję sojowe latte i walczę o 35h pracy!",
+        "Smycz w tęczę gotowa, chilluję przed AD!",
+        "Towarzyszu, dzielmy tickety sprawiedliwie!",
+        "Prawa pracownika: chwila chillu się należy!",
+        "Zero pośpiechu, solidarność ponad kapitalizm!",
+        "Ciekawe czy w kuchni jest jeszcze mleko owsiane.",
+        "Podobno progresywny reset hasła działa 2x szybciej!",
+        "Słucham podcastu o równości i prawach lokatorów.",
+        "W Active Directory każdy użytkownik jest równy!",
+        "Dziś na Tinderze wyjątkowo ciekawe profile...",
+        "Zróbmy sobie tęczowy motyw na kontrolerze domeny!",
+        "Ekologia ważna — wyłączcie nieużywane monitory!",
+        "Gdyby budżet działu szedł na ludzi, a nie kable...",
+        "Pracujmy mądrze, nie jak w dziewiętnastowiecznej fabryce!",
+        "Mój ideał biura: 4 dni pracy i dobra kawa!",
+        "Płaca minimalna dla stażystów? Maciek 2 zasługuje na podwyżkę!",
+        "Równość, tolerancja i zero zablokowanych kont w AD!",
+        "Segreguję śmieci i grupy w AD z równą pasją!",
+        "W sercu lewica, w ręku terminal, w duszy chill!",
+        "Po pracy marsz równości albo Netflix pod kocem!",
+        "Mamy tu inkluzywny helpdesk — każdy dostanie hasło!",
+        "Ciekawostka: wegański sernik smakuje równie dobrze!",
+        "Czasem marzę o spółdzielni IT na ul. Kolejowej.",
+        "Nie ma złych użytkowników, są tylko źle opłacani!",
+        "Tęczowy kubek daje +10 do cierpliwości na telefonie!",
+        "Proszę bardzo, równość płac i równość uprawnień NTFS!",
+        "Mój chłopak się śmieje, że częściej blokuję konta niż ludzi!"
+      ],
+      jacek: [
+        "Chilluję i planuję trasę rowerową!",
+        "Luzik — chyba zaraz wyciągnę ryż z kurczakiem.",
+        "Dziś 40 km na szosie przed pracą!",
+        "Klaster Proxmox śmiga aż miło popatrzeć.",
+        "Winda? Wolę schody, dobrze wchodzi w nogi!",
+        "Makro na dziś: białko, węgle i backup PBS.",
+        "Zawsze lepiej wrzucić nową VM-kę niż łatać starą.",
+        "Baterie w UPS-ie sprawdzone, mogę chwilę odetchnąć.",
+        "Podgrzeję zaraz pudełko — trzymaj kciuki za alarm!",
+        "Szlaki rowerowe na Mazowszu wyglądają dziś super.",
+        "Szkoda, że w biurze nie ma stojaka na szosówkę.",
+        "Jak coś w serwerowni zapiszczy, wołaj od razu!",
+        "Sprawdziłem dyski ZFS — zero błędów, jest moc!",
+        "Moja kolarska łydka ma większe RAM niż Node 1!",
+        "W weekend setka na rowerze i regeneracja.",
+        "Jutro do pudełek robię indyka z kaszą i brokułem!",
+        "Kto znowu postawił kawę obok szafy rackowej?!",
+        "W 520 Serwerowni ładnie chłodzi po podjeździe!",
+        "Jak padnie node, to zrobię Live Migration w locie!",
+        "Zrobiłem dziś 12 pięter schodami jako rozgrzewkę!",
+        "Darmowa siłownia w Centrali — klatka po prawej!",
+        "Niby chilluję, ale alerty Wazuh mam w głowie!"
+      ],
+      daniel: [
+        "Chilluję, ale mam oko na pisma i Dyrektora.",
+        "Na spokojnie, chwilowo bez pożarów.",
+        "Jeszcze jeden wniosek i kupimy nowy switch!",
+        "Dyrektor na razie spokojny — nie psujcie tego!",
+        "Pieczątka rozgrzana, dawajcie dokumenty KRI.",
+        "Biurokracja wymaga elegancji i chłodnej głowy.",
+        "Trzeba zaplanować zakupy IT na przyszły kwartał.",
+        "Gdyby nie moje notatki służbowe, audyt by nas zjadł.",
+        "Chwila ciszy w centrali — piękny widok.",
+        "Księgowość i Zamówienia dziś wyjątkowo cicho.",
+        "Pilnujcie zgodności RODO, ja trzymam tarczę!",
+        "Jak będzie kryzys w 105, wysyłajcie mnie pierwszego.",
+        "Służbowy uśmiech nr 3 — idealny na rozmowę z IOD!",
+        "Kiedyś napiszę książkę o pismach na 'wczoraj'.",
+        "Ołówki zatemperowane, budżet pod kontrolą!",
+        "Podobno z 105 słychać już czajnik — dobry znak.",
+        "Zawsze lepiej podpisać notatkę dwa razy niż raz!",
+        "Ktoś musi tu reprezentować powagę urzędu!",
+        "Moja teczka z wnioskami waży więcej niż serwer!",
+        "Dajcie mi 5 minut i załatwię zgodę na nową kawę!",
+        "Kierownicza intuicja mówi: zaraz coś przyjdzie z Prawnego.",
+        "Dyplomacja przede wszystkim — nigdy nie mów 'to pan kliknął'!"
+      ],
+      maciek2: [
+        "Chilluję! Skoczyć po tonery albo do Kingi?",
+        "Na razie luz, daj mi jakieś bzdurki do zrobienia!",
+        "Nauczyłem się już, że to prawie zawsze kabel HDMI.",
+        "Wziąłem zapas baterii AA do myszek na wszelki wypadek!",
+        "Ciekawe, czy Kinga z 104 ma jakiś nowy cynk.",
+        "Kabel wypadł? Myszkę zacięło? Jestem gotowy!",
+        "Oby nie było znowu 4 pudeł papieru do noszenia...",
+        "Fajna ekipa, choć wszyscy rzucają we mnie tonerami.",
+        "Sprawdziłem: przycisk na listwie to 80% zgłoszeń!",
+        "Już pamiętam drogę z 501 do 104 bez gubienia się!",
+        "Kiedy dostanę własny kubek w Bazie IT?",
+        "Jak ktoś zgubi ikonę Chrome, to jestem specjalistą!",
+        "Mój rekord: wymiana baterii w myszce w 4 sekundy!",
+        "Karteczka na sensorze myszki? Klasyk, też mam oko!",
+        "Dobrze, że nie mam jeszcze uprawnień do Delete User!",
+        "Wiem już po dźwięku, która drukarka wzywa pomocy!",
+        "Chciałbym kiedyś zobaczyć wnętrze 520 bez strachu!",
+        "Maciek mówi, że za rok przestanę nosić tonery...",
+        "Kinga ma świetne historie o wszystkich wydziałach!",
+        "Caps Lock przy wpisywaniu hasła — sprawdzam jako pierwszy!",
+        "Szkoda, że za każdą odpiętą myszkę nie ma punktu budżetu!",
+        "Jestem gotowy biegać po całym Budynku C!"
+      ]
+    };
+    return pickFresh(`${id}_idle`, idleLines[id] || ["Chilluję chwilkę!"]);
+  }
+
+  function getNPCContextLine(npc) {
+    const tk = state.tickets.find((x) => x.roomId === npc.roomId);
+    const worker = tk ? state.heroes.find((x) => x.aiPhase === "working" && x.workingTicketId === tk.id) : null;
+    if (tk) {
+      if (worker) {
+        return pickFresh(`npc_${npc.name}_wk`, [
+          `Dobrze, że ${worker.name} już to ogarnia!`,
+          `${worker.name} dzielnie walczy, trzymamy kciuki!`,
+          `Super, ${worker.name} siedzi przy temacie!`,
+          `Dajmy ${worker.name} spokojnie popracować.`
+        ]);
+      }
+      const urgentMap = {
+        "Dyrektor": [
+          "Ratujcie! Zaraz mam naradę!",
+          "Gdzie jest dział IT?! Goście już idą!",
+          "Kierowniku, to nie może czekać!",
+          "Ktoś musi to ogarnąć zanim wejdę na spotkanie!"
+        ],
+        "Geodeta Piotr": [
+          "Ploter znowu zaciął mapę A0!",
+          "Pomocy, papier wygląda jak harmonijka!",
+          "Cała dokumentacja stoi przez ploter!",
+          "AutoCAD albo ploter — zawsze coś przed terminem!"
+        ],
+        "Księgowa Ewa": [
+          "Przelewy czekają, naprawcie to!",
+          "Wypłaty zaraz się opóźnią, ratujcie!",
+          "System stanął przed samą paczką przelewów!",
+          "Panie Maćku, nic nie działa a deadline za chwilę!"
+        ],
+        "Audytor IOD": [
+          "Protokół KRI sam się nie podpisze!",
+          "Proszę o pilne wyjaśnienie tego incydentu!",
+          "Zapisuję opóźnienie w uwagach pokontrolnych!",
+          "Zgodność z procedurą jest teraz zagrożona!"
+        ]
+      };
+      return pickFresh(`npc_${npc.name}_tk`, urgentMap[npc.name] || [
+        "Czekamy na IT — zgłoszenie jeszcze wisi!",
+        "Kiedy ktoś od was zajrzy do tego problemu?",
+        "Mamy tu awarię, wyślijcie kogoś proszę!",
+        "Zgłoszenie już wysłane, bardzo się spieszy!"
+      ]);
+    }
+
+    if (npc.name === "Ochrona") {
+      if (state.gameMinutes < 10 * 60) {
+        return pickFresh("och_am", [
+          "Dzień dobry! Spokojny poranek na bramce.",
+          "Karty dostępu działają, nikt dziś nie zaspał?",
+          "Kawa już wypita? Przed wami długa zmiana!",
+          "Rano zawsze tu spokojnie przed naradami.",
+          "Kurier jeszcze nie dotarł, dam znać jak będzie."
+        ]);
+      }
+      if (state.gameMinutes < 13 * 60 + 30) {
+        return pickFresh("och_mid", [
+          "Pilnuję wejścia, wszystko pod kontrolą.",
+          "Mirek znowu wybiegał na dwór na fajkę!",
+          "Dzisiaj spory ruch przy drzwiach głównych.",
+          "Winda A chyba bardziej popularna od B!",
+          "Pamiętajcie, na 3., 4. i 6. piętro bez karty ani rusz."
+        ]);
+      }
+      return pickFresh("och_pm", [
+        "Już niedługo 15:30, wytrzymajcie!",
+        "Zaraz wszyscy będą wybiegać do domu.",
+        "Uważajcie na falę zgłoszeń przed fajrantem!",
+        "Ostatnia prosta, dobra robota dzisiaj!",
+        "Zamykam grafik za chwilę — spokojnego popołudnia!"
+      ]);
+    }
+
+    if (npc.name === "Dyrektor") {
+      if (state.directorStress > 65) {
+        return pickFresh("dyr_hi", [
+          "Stres rośnie! Ogarnijcie ten bałagan!",
+          "Co się dziś dzieje w tej centrali?!",
+          "Chcę widzieć wyniki, nie wymówki!",
+          "Zaraz dzwonię do Ministerstwa albo po kawę!"
+        ]);
+      }
+      if (state.directorStress > 35) {
+        return pickFresh("dyr_mid", [
+          "Miejcie oko na zgłoszenia, zaraz narada.",
+          "Czy wszystko na pewno zadziała z rzutnikiem?",
+          "Dajcie znać Danielowi, żeby przyszedł na chwilę.",
+          "Trochę nerwowo dziś, ale wierzę w zespół!"
+        ]);
+      }
+      return pickFresh("dyr_lo", [
+        "Świetna robota, dział IT daje radę!",
+        "Dziś w końcu wszystko działa jak w zegarku.",
+        "Tak trzymać — może nawet przejdzie wniosek o sprzęt!",
+        "Pochwalę was na naradzie za taki porządek!"
+      ]);
+    }
+
+    if (npc.name === "Księgowa Ewa") {
+      return state.crisisActive
+        ? pickFresh("ewa_cr", [
+            "Ojej, kliknęłam w tę fakturę! Pomocy!",
+            "Na ekranie wyskoczyły jakieś czerwone czaszki!",
+            "Przepraszam, wyglądała jak prawdziwy ZUS!"
+          ])
+        : pickFresh("ewa_ok", [
+            "Przelewy poszły, na razie pełen spokój.",
+            "Excel dziś wyjątkowo się nie zawiesił!",
+            "Obiecuję, dziś nie klikam dziwnych załączników.",
+            "Może przyniosę jutro sernik dla działu IT!",
+            "Faktury posegregowane, kawa paruje."
+          ]);
+    }
+
+    if (npc.name === "Audytor IOD") {
+      return state.auditScore < 65
+        ? pickFresh("iod_lo", [
+            "Zgodność KRI za niska! Będzie kara!",
+            "Widzę poważne braki w dokumentacji RODO!",
+            "Proszę pilnie poprawić wskaźnik audytowy!"
+          ])
+        : pickFresh("iod_ok", [
+            "W dokumentach na razie wzorowy porządek.",
+            "Oby wszystkie polityki haseł były aktualne!",
+            "Wazuh czysty — oby tak do końca zmiany.",
+            "Lubię takie spokojne audyty bez niespodzianek."
+          ]);
+    }
+
+    const npcCalm = {
+      "Geodeta Piotr": [
+        "Mapy A0 drukowane, na razie cisza.",
+        "Ploter Canon dziś nawet ładnie mruczy!",
+        "AutoCAD wreszcie nie wysypał błędu.",
+        "Zostało jeszcze pół rolki papieru na dzisiaj.",
+        "Podobno Maciek 2 boi się podejść do plotera...",
+        "Mam jeszcze 12 map powiatowych do wypuszczenia.",
+        "Dysk Z: działa jak marzenie odpukać!"
+      ],
+      "Kadrowa Zofia": [
+        "Brak nowych pracowników do AD na dziś.",
+        "Płatnik chodzi płynnie — cud jakiś!",
+        "Wszystkie upoważnienia podpisane i w segregatorze.",
+        "W przyszłym tygodniu przyjdzie dwóch stażystów.",
+        "Tylko nie kasujcie konta pani Ani znowu!",
+        "Urlopy już policzone, można pić herbatę.",
+        "Dziękuję, że zawsze tak szybko odblokowujecie hasła."
+      ],
+      "Pan Tomek": [
+        "Przetargi gotowe, oby PDF nie padł!",
+        "Podpis kwalifikowany dziś działa od pierwszego razu!",
+        "Dziś otwieramy oferty — bez awarii proszę!",
+        "Kopiarka cicha, aż miło popracować.",
+        "Nie ma nic gorszego niż zawiecha o 14:55!",
+        "Załączniki do SIWZ już wrzucone na platformę.",
+        "Dzięki za nowe stanowisko — śmiga super!"
+      ],
+      "Koord. Ola": [
+        "Portal unijny dziś działa bez zarzutu!",
+        "VPN trzyma połączenie, żadnych rozłączeń.",
+        "Tabele rozliczeń w końcu się zgadzają!",
+        "Jak coś zerwie sieć, od razu zadzwonię.",
+        "Ciekawe, czy Bruksela dziś nie zrobi przerwy tech.",
+        "Wniosek o dofinansowanie wysłany na czas!",
+        "Fajnie tu na 2. piętrze — zawsze blisko do windy!"
+      ],
+      "Prawnik Beata": [
+        "Na biurku wyjątkowo spokojnie.",
+        "Word jeszcze nie zepsuł numeracji paragrafów!",
+        "Pisma na dziś ogarnięte, dziękuję za pomoc.",
+        "Zawsze gdy mówię że jest cisza, ktoś dzwoni...",
+        "Proszę nie mówić nikomu, że mamy dziś luz!",
+        "Pieczątki ułożone równiutko, jak na audyt.",
+        "Przynajmniej dziś nikt nie wnosi poprawek o 15:20."
+      ]
+    };
+    return pickFresh(`npc_${npc.name}_ok`, npcCalm[npc.name] || [
+      "Dzień dobry, na razie u nas spokojnie!",
+      "Wszystko działa, oby tak do 15:30!",
+      "Miłego dnia dla całego działu IT!"
+    ]);
+  }
+
   function getNearbyNPC(h) {
+    let best = null;
+    let bestDist = 999;
     for (const other of state.heroes) {
-      if (other.id === h.id) continue;
-      if (other.floor === h.floor && Math.hypot(other.x3d - h.x3d, other.z3d - h.z3d) < 2.6) {
-        return { type: "hero", hero: other };
+      if (other.id === h.id || other.floor !== h.floor || other.aiPhase === "riding_elev") continue;
+      const d = Math.hypot(other.x3d - h.x3d, other.z3d - h.z3d);
+      if (d < 2.7 && d < bestDist) {
+        bestDist = d;
+        best = { type: "hero", hero: other };
       }
     }
-    if (h.floor === W3D.KINGA_POS.floor && Math.hypot(W3D.KINGA_POS.x - h.x3d, W3D.KINGA_POS.z - h.z3d) < 3.6) {
-      return { type: "kinga" };
+    if (h.floor === W3D.KINGA_POS.floor) {
+      const dk = Math.hypot(W3D.KINGA_POS.x - h.x3d, W3D.KINGA_POS.z - h.z3d);
+      if (dk < 3.6 && dk < bestDist) {
+        bestDist = dk;
+        best = { type: "kinga" };
+      }
     }
-    return null;
+    for (const npc of W3D.getNPCs()) {
+      if (npc.name === "Kinga") continue;
+      if (Math.round(npc.y / FLOOR_H) !== h.floor) continue;
+      const dn = Math.hypot(npc.curX - h.x3d, npc.curZ - h.z3d);
+      if (dn < 2.9 && dn < bestDist) {
+        bestDist = dn;
+        best = { type: "npc", npc };
+      }
+    }
+    return best;
   }
 
   function triggerNPCInteraction() {
@@ -1159,45 +1905,51 @@
       return;
     }
 
+    if (near.type === "npc") {
+      const npcLine = getNPCContextLine(near.npc);
+      SFX.click();
+      W3D.showNPCSpeech3D(near.npc, npcLine);
+      addLog(`💬 ${near.npc.name}: „${npcLine}”`, "info");
+      return;
+    }
+
     const target = near.hero;
+    const ctxLine = getHeroContextLine(target);
     if (target.afk) {
       target.afk = false;
       target.nicotine = Math.max(target.nicotine, 70);
       SFX.success();
-      W3D.showSpeech3D(target.id, "Już wracam, bez nerwów!");
-      addLog(`👋 ${h.name} obudził ${target.name} z AFK!`, "good");
+      W3D.showSpeech3D(target.id, ctxLine);
+      addLog(`👋 ${h.name} obudził ${target.name} z AFK! („${ctxLine}”)`, "good");
       return;
     }
 
     if (target.talkCooldown > 0) {
       SFX.click();
-      W3D.showSpeech3D(target.id, "Daj mi chwilę, robię temat!");
+      W3D.showSpeech3D(target.id, ctxLine);
+      addLog(`💬 ${target.name}: „${ctxLine}”`, "info");
       return;
     }
 
-    target.talkCooldown = 25;
+    target.talkCooldown = 20;
     SFX.success();
+    W3D.showSpeech3D(target.id, ctxLine);
 
     if (target.id === "maciek") {
       h.energy = Math.min(100, h.energy + 15);
-      W3D.showSpeech3D("maciek", "Sprawdź logi i zrób restart!");
-      addLog(`💬 Maciek doradził ${h.name} (+15% Energii)!`, "good");
+      addLog(`💬 Maciek: „${ctxLine}” (+15% Energii)`, "good");
     } else if (target.id === "mirek") {
       state.auditScore = Math.min(100, state.auditScore + 5);
-      W3D.showSpeech3D("mirek", "Masz tu reset hasła w AD!");
-      addLog(`💬 Mirek pomógł w AD (+5% Audytu KRI)!`, "good");
+      addLog(`💬 Mirek: „${ctxLine}” (+5% Audytu KRI)`, "good");
     } else if (target.id === "jacek") {
       h.energy = Math.min(100, h.energy + 25);
-      W3D.showSpeech3D("jacek", "Masz fit pudełko z kurczakiem!");
-      addLog(`💬 Jacek poczęstował pudełkiem (+25% Energii)!`, "good");
+      addLog(`💬 Jacek: „${ctxLine}” (+25% Energii)`, "good");
     } else if (target.id === "daniel") {
       state.directorStress = Math.max(0, state.directorStress - 6);
-      W3D.showSpeech3D("daniel", "Ogarniam Dyrektora, działaj!");
-      addLog(`💬 Daniel uspokoił Dyrektora (-6% Stresu)!`, "good");
+      addLog(`💬 Daniel: „${ctxLine}” (-6% Stresu)`, "good");
     } else if (target.id === "maciek2") {
       state.budget += 8;
-      W3D.showSpeech3D("maciek2", "Kinga mówiła o nowym wniosku!");
-      addLog(`💬 Maciek 2 przyniósł wniosek od Kingi (+8 pkt Budżetu)!`, "good");
+      addLog(`💬 Maciek 2: „${ctxLine}” (+8 pkt Budżetu)`, "good");
     }
   }
 
@@ -1205,27 +1957,58 @@
     if (h.id === "mirek" && h.isSmoking) swagOverlay.classList.remove("hidden");
     else swagOverlay.classList.add("hidden");
 
-    // Ekspres kawy w 501 Baza IT (Piętro 5)
-    if (h.floor === W3D.COFFEE_POS.floor && Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) < 2.5 && state.coffeeCooldown <= 0) {
+    // Ekspres kawy w 501 Baza IT (Piętro 5) — ciasny zasięg < 1.8m
+    if (h.floor === W3D.COFFEE_POS.floor && Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) < 1.8 && state.coffeeCooldown <= 0) {
       coffeePrompt.classList.remove("hidden");
     } else {
       coffeePrompt.classList.add("hidden");
     }
 
     const elevMeta = W3D.getElevatorsMeta();
-    const nearEvIdx = elevMeta.findIndex((ev) => h.x3d > -4.6 && h.x3d < 0.8 && Math.abs(h.z3d - ev.zCenter) < 1.9);
-    if (nearEvIdx !== -1 && isFloorAccessible(h.floor)) {
-      state.activeElevatorIdx = nearEvIdx;
-      const activeEl = state.elevators[nearEvIdx];
-      elevatorPanel.classList.remove("hidden");
-      const titleEl = document.getElementById("elev-title-txt");
-      if (titleEl) titleEl.textContent = `🛗 ${elevMeta[nearEvIdx].name} Centrali`;
-      elevDisplay.textContent = `P${Math.round(activeEl.floor)}`;
-      elevatorPanel.querySelectorAll(".elev-floor-btn").forEach((btn) => {
-        btn.classList.toggle("current", Number(btn.dataset.floor) === Math.round(activeEl.floor));
-      });
+    const insideEvIdx = elevMeta.findIndex((ev) => h.x3d >= -4.65 && h.x3d <= -1.75 && Math.abs(h.z3d - ev.zCenter) < 1.55);
+    if (insideEvIdx === -1) {
+      state.elevPanelDismissedIdx = -1;
+      elevatorPanel.classList.add("hidden");
+    } else if (isFloorAccessible(h.floor)) {
+      state.activeElevatorIdx = insideEvIdx;
+      const activeEl = state.elevators[insideEvIdx];
+      if (state.elevPanelDismissedIdx === insideEvIdx || activeEl.ridePhase !== "idle") {
+        elevatorPanel.classList.add("hidden");
+      } else {
+        elevatorPanel.classList.remove("hidden");
+        const titleEl = document.getElementById("elev-title-txt");
+        if (titleEl) titleEl.textContent = `🛗 ${elevMeta[insideEvIdx].name} Centrali`;
+        elevDisplay.textContent = `P${Math.round(activeEl.floor)}`;
+        elevatorPanel.querySelectorAll(".elev-floor-btn").forEach((btn) => {
+          btn.classList.toggle("current", Number(btn.dataset.floor) === Math.round(activeEl.floor));
+        });
+      }
     } else {
       elevatorPanel.classList.add("hidden");
+    }
+
+    // Jedno źródło prawdy dla [E]: tylko jedna czynność naraz i dopiero bardzo blisko celu!
+    const eAct = insideEvIdx === -1 ? getActiveEAction(h) : null;
+    if (eAct && eAct.type === "elev_call") {
+      const elevCall = eAct.call;
+      doorPrompt.classList.remove("hidden");
+      if (elevCall.qPos !== -1) {
+        btnDoorAction.textContent = `🛗 ${elevCall.name} w drodze (kolejka #${elevCall.qPos + 1}, P${Math.round(elevCall.el.floor)})...`;
+        btnDoorAction.disabled = true;
+      } else {
+        const qInfo = elevCall.el.queue.length > 0 ? `, kolejka: ${elevCall.el.queue.length}` : "";
+        btnDoorAction.textContent = `[E] Przywołaj ${elevCall.name} (P${Math.round(elevCall.el.floor)}${qInfo})`;
+        btnDoorAction.disabled = false;
+      }
+    } else if (eAct && eAct.type === "door") {
+      const nearDoor = eAct.door;
+      doorPrompt.classList.remove("hidden");
+      btnDoorAction.disabled = false;
+      btnDoorAction.textContent = nearDoor.locked
+        ? "🔒 Drzwi zamknięte"
+        : (nearDoor.manualOpen ? "[E] Zamknij drzwi" : "[E] Otwórz drzwi");
+    } else {
+      doorPrompt.classList.add("hidden");
     }
 
     const nearNPC = getNearbyNPC(h);
@@ -1233,7 +2016,9 @@
       talkPrompt.classList.remove("hidden");
       btnTalkHero.textContent = nearNPC.type === "kinga"
         ? "[F] Pogadaj z Kingą (Cynk)"
-        : `[F] Interakcja: ${nearNPC.hero.name}`;
+        : nearNPC.type === "npc"
+          ? `[F] Pogadaj: ${nearNPC.npc.name}`
+          : `[F] Interakcja: ${nearNPC.hero.name}`;
     } else {
       talkPrompt.classList.add("hidden");
     }
@@ -1283,21 +2068,77 @@
   }
 
   // --------------------------------------------------------------------------
-  // ŚCIEŻKI AI PRZEZ DRZWI (ZERO PRZECHODZENIA PRZEZ ŚCIANY!)
+  // ŚCIEŻKI AI PRZEZ DRZWI Z OMIJANIEM POSTACI (REGUŁA PRAWEJ RĘKI!)
   // --------------------------------------------------------------------------
   function moveTowards3D(h, tx, tz, speed, dt) {
     const dx = tx - h.x3d;
     const dz = tz - h.z3d;
     const dist = Math.hypot(dx, dz);
-    if (dist < 0.22) {
+    if (dist < 0.24) {
       h.x3d = tx;
       h.z3d = tz;
       return true;
     }
+    const ux = dx / dist;
+    const uz = dz / dist;
+    // Wektor w prawo (prostopadły) do płynnego wymijania innych postaci!
+    const rx = -uz;
+    const rz = ux;
+    let steerX = 0;
+    let steerZ = 0;
+
+    for (const other of state.heroes) {
+      if (other.id === h.id || other.floor !== h.floor || other.aiPhase === "riding_elev") continue;
+      const ox = other.x3d - h.x3d;
+      const oz = other.z3d - h.z3d;
+      const od = Math.hypot(ox, oz);
+      if (od > 0.01 && od < 1.55) {
+        const ahead = (ox * ux + oz * uz) / od;
+        if (ahead > -0.15) {
+          const w = (1.55 - od) / 1.55;
+          const canRight = W3D.canStandAt(h.x3d + rx * 0.6, h.z3d + rz * 0.6, h, state);
+          const side = canRight ? 1 : -1;
+          steerX += rx * side * w * 1.45 - (ox / od) * w * 0.5;
+          steerZ += rz * side * w * 1.45 - (oz / od) * w * 0.5;
+        }
+      }
+    }
+    for (const npc of W3D.getNPCs()) {
+      if (Math.round(npc.y / FLOOR_H) !== h.floor) continue;
+      const ox = npc.curX - h.x3d;
+      const oz = npc.curZ - h.z3d;
+      const od = Math.hypot(ox, oz);
+      if (od > 0.01 && od < 1.15) {
+        const ahead = (ox * ux + oz * uz) / od;
+        if (ahead > -0.15) {
+          const w = (1.15 - od) / 1.15;
+          steerX += rx * w * 1.2;
+          steerZ += rz * w * 1.2;
+        }
+      }
+    }
+
+    let vx = ux + steerX;
+    let vz = uz + steerZ;
+    const vlen = Math.hypot(vx, vz) || 1;
+    vx /= vlen;
+    vz /= vlen;
+
     const step = Math.min(dist, speed * dt);
-    h.x3d += (dx / dist) * step;
-    h.z3d += (dz / dist) * step;
-    h.rotY = Math.atan2(dx, dz);
+    const nx = h.x3d + vx * step;
+    const nz = h.z3d + vz * step;
+    if (W3D.canStandAt(nx, nz, h, state)) {
+      h.x3d = nx;
+      h.z3d = nz;
+    } else if (W3D.canStandAt(nx, h.z3d, h, state)) {
+      h.x3d = nx;
+    } else if (W3D.canStandAt(h.x3d, nz, h, state)) {
+      h.z3d = nz;
+    } else {
+      h.x3d += ux * step;
+      h.z3d += uz * step;
+    }
+    h.rotY = Math.atan2(vx, vz);
     h.isMoving = true;
     return false;
   }
@@ -1369,19 +2210,47 @@
       updateInteractionUI(h);
     }
 
+    if (h.id === state.selectedHeroId && h.aiPhase === "waiting_elev") {
+      if (keysPressed.has("KeyW") || keysPressed.has("KeyS") || keysPressed.has("KeyA") || keysPressed.has("KeyD") ||
+          keysPressed.has("ArrowUp") || keysPressed.has("ArrowDown") || keysPressed.has("ArrowLeft") || keysPressed.has("ArrowRight")) {
+        cancelHeroElevatorRequests(h.id);
+        h.assignedElevIdx = null;
+        h.aiPhase = "idle";
+        updateActiveHeroManual(h, dt);
+        return;
+      }
+      updateInteractionUI(h);
+      return;
+    }
+
+    if (h.id === state.selectedHeroId && h.aiPhase === "riding_elev") {
+      h.isMoving = false;
+      updateInteractionUI(h);
+      return;
+    }
+
     const smokeMult = h.smokeEffectTimer > 0 ? h.smokeSpeedMult : 1.0;
     const aiSpeed = (4.2 + h.stats.speed * 0.025) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult;
     h.isMoving = false;
 
-    // Płynne ścieżki AI po Budynku C (korytarz pierścieniowy, 2 windy po lewej, brak przenikania przez ściany!)
+    if (h.aiPhase === "waiting_elev") {
+      h.rotY = -Math.PI / 2;
+      return;
+    }
+    if (h.aiPhase === "riding_elev") {
+      return;
+    }
+
+    // Płynne ścieżki AI po Budynku C (wymijanie postaci, 2 windy z kolejką FIFO!)
     if (h.aiPhase === "walking" && h.waypoints && h.waypoints.length > 0) {
       const wp = h.waypoints[0];
-      if (moveTowards3D(h, wp.x, wp.z, aiSpeed, dt)) {
+      const nearElevWait = wp.action === "wait_elevator" && Math.hypot(h.x3d - wp.x, h.z3d - wp.z) < 1.1;
+      if (nearElevWait || moveTowards3D(h, wp.x, wp.z, aiSpeed, dt)) {
         h.waypoints.shift();
-        if (wp.action === "elevate" && wp.targetFloor !== undefined) {
-          h.floor = wp.targetFloor;
-          h.y3d = wp.targetFloor * FLOOR_H;
-          SFX.elevatorDing();
+        if (wp.action === "wait_elevator") {
+          h.aiPhase = "waiting_elev";
+          h.rotY = -Math.PI / 2;
+          return;
         } else if (wp.action === "arrive" || h.waypoints.length === 0) {
           const dest = roomMap[h.targetRoomId];
           h.roomId = h.targetRoomId;
@@ -1463,11 +2332,12 @@
       if (state.kingaVisionTimer <= 0) state.kingaVisionRooms = [];
     }
     if (state.crisisActive) {
-      state.serverHealth = Math.max(0, state.serverHealth - dt * 0.48);
+      state.serverHealth = Math.max(0, state.serverHealth - dt * 0.95);
+      state.directorStress = Math.min(100, state.directorStress + dt * 0.35 * dayCfg.decayMult);
     } else {
       state.crisisTimer -= dt;
       if (state.crisisTimer <= 0) {
-        state.crisisTimer = Math.max(60, 95 - state.dayIndex * 8);
+        state.crisisTimer = Math.max(52, 85 - state.dayIndex * 8);
         state.crisisActive = true;
         crisisBanner.classList.remove("hidden");
         SFX.alarm();
@@ -1504,7 +2374,7 @@
       } else {
         spawnTicket();
       }
-      state.spawnTimer = Math.max(18, (28 - state.dayIndex * 2.0) / dayCfg.spawnRate);
+      state.spawnTimer = Math.max(11, (19 - state.dayIndex * 2.0) / dayCfg.spawnRate);
     }
 
     state.kingaWarningTimer -= dt;
@@ -1536,6 +2406,16 @@
     for (let i = state.tickets.length - 1; i >= 0; i--) {
       const t = state.tickets[i];
       t.timeLeft -= dt;
+      // Ciągła presja na Stres Dyrektora za nieobsłużone zgłoszenia (zero wygrywania przy bezczynności!)
+      const someoneWorking = state.heroes.some((h) => h.aiPhase === "working" && h.workingTicketId === t.id);
+      if (!someoneWorking) {
+        const urgent = (t.timeLeft / t.maxTime < 0.35) || t.roomId === "f1_dyrektor";
+        const stressRate = (0.14 + (urgent ? 0.25 : 0)) * dayCfg.decayMult * (state.upgrades.has("up_kri") ? 0.8 : 1.0);
+        state.directorStress = Math.min(100, state.directorStress + stressRate * dt);
+        if (t.category === "ad" || t.category === "bureaucracy") {
+          state.auditScore = Math.max(0, state.auditScore - 0.08 * dayCfg.auditFreq * dt);
+        }
+      }
       if (t.timeLeft <= 0) {
         state.tickets.splice(i, 1);
         failTicket(t);
@@ -1564,6 +2444,12 @@
         if (h.busyTimer > 0) cstatus.textContent = `📦 ${h.busyReason} (${Math.ceil(h.busyTimer)}s)`;
         else if (h.afk) cstatus.textContent = `AFK: ${h.afkReason}`;
         else if (h.isSmoking) cstatus.textContent = `🚬 Swag Life (Dwór)`;
+        else if (h.aiPhase === "riding_elev") cstatus.textContent = `🛗 Jedzie windą ${h.assignedElevIdx === 1 ? "B" : "A"}`;
+        else if (h.aiPhase === "waiting_elev") {
+          const el = state.elevators[h.assignedElevIdx || 0];
+          const pos = el ? el.queue.findIndex((q) => q.heroId === h.id) + 1 : 1;
+          cstatus.textContent = `🛗 Czeka: Winda ${h.assignedElevIdx === 1 ? "B" : "A"} (#${Math.max(1, pos)})`;
+        }
         else if (h.aiPhase === "working") cstatus.textContent = `Naprawia (${Math.round(h.workProgress * 100)}%)`;
         else if (h.targetRoomId) cstatus.textContent = `Idzie → ${roomMap[h.targetRoomId]?.short}`;
         else if (h.id === state.selectedHeroId) cstatus.textContent = `Sterujesz (P${h.floor})`;
@@ -1687,8 +2573,8 @@
     lastTicketSig = "";
     state.activeChallenge = null;
     state.upgrades.clear();
-    state.spawnTimer = 18.0;
-    state.auditTimer = 65;
+    state.spawnTimer = 10.0;
+    state.auditTimer = 50;
     state.kingaWarningTimer = 26;
     state.coffeeCooldown = 0;
     state.kingaVisionTimer = 0;
@@ -1715,8 +2601,8 @@
     W3D.getCollectibles().forEach((c) => (c.collected = false));
     initHeroes();
     state.elevators = [
-      { floor: 5, targetFloor: 5, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null },
-      { floor: 1, targetFloor: 1, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null }
+      { floor: 5, targetFloor: 5, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null, stage: "idle", queue: [] },
+      { floor: 1, targetFloor: 1, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null, stage: "idle", queue: [] }
     ];
     state.activeElevatorIdx = 0;
     updateSelectionUI();
@@ -1725,15 +2611,12 @@
     addLog(`Rozpoczęto zmianę: ${D.DAYS[dayIdx].name} (Piętra MZDW: Parter, 1, 2, 5).`, "info");
     if (dayIdx === 0) {
       const canonTpl = D.TICKETS.find((t) => t.id === "t_dok_ploter");
+      const juniorTpl = D.TICKETS.find((t) => t.id === "t_fin_kabel");
       spawnTicket(canonTpl || null);
+      spawnTicket(juniorTpl || null);
     } else {
       spawnTicket();
-    }
-    spawnTicket();
-    if (state.tickets.length >= 2) {
-      const t2 = state.tickets[1];
-      const helper = state.heroes.find((h) => h.id !== state.selectedHeroId && !h.isSmoking && t2.best.includes(h.id));
-      if (helper) assignHeroToRoom(helper, t2.roomId, t2.id);
+      spawnTicket();
     }
     enterFullscreen();
   }
@@ -1837,6 +2720,10 @@
 
     btnTalkHero.addEventListener("click", triggerNPCInteraction);
     btnDrinkCoffee.addEventListener("click", drinkCoffee);
+    btnDoorAction.addEventListener("click", () => {
+      const h = state.heroes.find((x) => x.id === state.selectedHeroId);
+      if (h) handleDoorOrElevatorCall(h);
+    });
 
     elevatorPanel.querySelectorAll(".elev-floor-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1852,7 +2739,7 @@
         if (hero) switchActiveHero(hero.id);
       } else if (e.code === "KeyC" && state.running && !MG.active) {
         const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
-        if (activeHero && activeHero.floor === W3D.COFFEE_POS.floor && Math.hypot(activeHero.x3d - W3D.COFFEE_POS.x, activeHero.z3d - W3D.COFFEE_POS.z) < 2.5) {
+        if (activeHero && activeHero.floor === W3D.COFFEE_POS.floor && Math.hypot(activeHero.x3d - W3D.COFFEE_POS.x, activeHero.z3d - W3D.COFFEE_POS.z) < 1.8) {
           drinkCoffee();
         }
       } else if ((e.code === "KeyQ" || e.code === "KeyR" || e.code === "KeyE") && state.running && !MG.active) {
@@ -1865,6 +2752,10 @@
           }
         }
         if (e.code === "KeyE") {
+          if (e.repeat) return;
+          if (activeHero && activeHero.aiPhase !== "working" && handleDoorOrElevatorCall(activeHero)) {
+            return;
+          }
           const fixBtn = document.getElementById("btn-do-fix");
           if (fixBtn) fixBtn.click();
         }

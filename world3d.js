@@ -18,7 +18,7 @@ window.World3D = (function () {
   const ACCESSIBLE_FLOORS = [0, 1, 2, 5];
 
   const COFFEE_POS = { floor: 5, x: -24.2, z: 10.6 };
-  const KINGA_POS = { floor: 1, x: 3.45, z: -8.0 };
+  const KINGA_POS = { floor: 1, x: 2.45, z: -8.15 };
 
   let scene, camera, renderer, container;
   let elevators = [];
@@ -130,11 +130,17 @@ window.World3D = (function () {
     ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 5;
     ctx.strokeRect(12, 10, 488, 86);
     ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 24px Segoe UI, sans-serif";
+    ctx.font = "bold 23px Segoe UI, sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(text.slice(0, 38), 256, 53);
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
-    spr.scale.set(3.4, 0.72, 1);
+    ctx.fillText(text.slice(0, 62), 256, 53, 468);
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(c),
+      transparent: true,
+      depthTest: false,
+      depthWrite: false
+    }));
+    spr.renderOrder = 999;
+    spr.scale.set(2.9, 0.62, 1);
     return spr;
   }
 
@@ -146,7 +152,7 @@ window.World3D = (function () {
     MAT.wingExt = new THREE.MeshLambertMaterial({ color: 0xd6d5d2 });      // jasnoszary tynk skrzydeł
     MAT.crownExt = new THREE.MeshLambertMaterial({ color: 0x4b4e54 });     // ciemna korona P6
     MAT.darkTrim = new THREE.MeshLambertMaterial({ color: 0x26292e });
-    MAT.baseboard = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    MAT.baseboard = new THREE.MeshLambertMaterial({ color: 0x334155, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     MAT.floorCorr = new THREE.MeshLambertMaterial({ color: 0x4f5664 });
     MAT.floorOffice = new THREE.MeshLambertMaterial({ color: 0x5e6a7a });
     MAT.floorLobby = new THREE.MeshLambertMaterial({ color: 0x3c4048 });
@@ -183,18 +189,19 @@ window.World3D = (function () {
   function addSolidWallX(floor, zPos, x1, x2, mat = MAT.wallInt, fullH = false) {
     const len = x2 - x1;
     if (len <= 0.02) return;
-    const h = fullH ? FLOOR_H : WALL_H;
+    // Zawsze WALL_H (3.46m), bez coplanarności narożników i listew między ścianami X i Z!
+    const h = WALL_H;
     addBox((x1 + x2) / 2, floor * FLOOR_H, zPos, len, h, WALL_T, mat);
-    addBox((x1 + x2) / 2, floor * FLOOR_H, zPos, len, 0.1, WALL_T + 0.03, MAT.baseboard);
+    addBox((x1 + x2) / 2, floor * FLOOR_H, zPos, len + 0.04, 0.1, WALL_T + 0.044, MAT.baseboard);
     wallRecords.push({ floor, x1, z1: zPos, x2, z2: zPos });
   }
 
   function addSolidWallZ(floor, xPos, z1, z2, mat = MAT.wallInt, fullH = false) {
     const len = z2 - z1;
     if (len <= 0.02) return;
-    const h = fullH ? FLOOR_H : WALL_H;
-    addBox(xPos, floor * FLOOR_H, (z1 + z2) / 2, WALL_T, h, len, mat);
-    addBox(xPos, floor * FLOOR_H, (z1 + z2) / 2, WALL_T + 0.03, 0.1, len, MAT.baseboard);
+    const h = WALL_H;
+    addBox(xPos, floor * FLOOR_H, (z1 + z2) / 2, WALL_T - 0.006, h, len, mat);
+    addBox(xPos, floor * FLOOR_H, (z1 + z2) / 2, WALL_T + 0.048, 0.102, len + 0.04, MAT.baseboard);
     wallRecords.push({ floor, x1: xPos, z1, x2: xPos, z2 });
   }
 
@@ -275,7 +282,9 @@ window.World3D = (function () {
     pivot.add(leaf, handle);
     scene.add(pivot);
 
-    roomDoors[doorId] = { floor, x: doorX, y, z: zPos, pivot, rotated: false, isOpen: false, swingSign: 1, openAngle: 0, hold: 0, locked };
+    // labelFacesPosZ=true -> korytarz/zewnątrz jest po +Z, wnętrze po -Z -> +PI/2 obraca skrzydło (+X) w stronę -Z (do wewnątrz!)
+    const inwardSign = labelFacesPosZ ? 1 : -1;
+    roomDoors[doorId] = { floor, x: doorX, y, z: zPos, openW, pivot, rotated: false, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
     if (label) {
       const sign = new THREE.Mesh(
@@ -289,6 +298,7 @@ window.World3D = (function () {
 
     if (!locked) {
       doorBridgesByFloor[floor].push({
+        doorId,
         minX: doorX - openW / 2 + 0.25,
         maxX: doorX + openW / 2 - 0.25,
         minZ: zPos - 0.72,
@@ -320,7 +330,9 @@ window.World3D = (function () {
     pivot.add(leaf, handle);
     scene.add(pivot);
 
-    roomDoors[doorId] = { floor, x: xPos, y, z: doorZ, pivot, rotated: true, isOpen: false, swingSign: 1, openAngle: 0, hold: 0, locked };
+    // labelFacesPosX=true -> korytarz jest po +X, wnętrze po -X -> -PI/2 obraca skrzydło (+Z) w stronę -X (do wewnątrz!)
+    const inwardSign = labelFacesPosX ? -1 : 1;
+    roomDoors[doorId] = { floor, x: xPos, y, z: doorZ, openW, pivot, rotated: true, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
     if (label) {
       const sign = new THREE.Mesh(
@@ -334,6 +346,7 @@ window.World3D = (function () {
 
     if (!locked) {
       doorBridgesByFloor[floor].push({
+        doorId,
         minX: xPos - 0.72,
         maxX: xPos + 0.72,
         minZ: doorZ - openW / 2 + 0.25,
@@ -346,8 +359,8 @@ window.World3D = (function () {
     const y = floor * FLOOR_H;
     if (openX1 - x1 > 0.02) addSolidWallX(floor, zPos, x1, openX1, mat, true);
     if (x2 - openX2 > 0.02) addSolidWallX(floor, zPos, openX2, x2, mat, true);
-    if (openH < FLOOR_H - 0.02) {
-      addBox((openX1 + openX2) / 2, y + openH, zPos, openX2 - openX1, FLOOR_H - openH, WALL_T, mat);
+    if (openH < WALL_H - 0.02) {
+      addBox((openX1 + openX2) / 2, y + openH, zPos, openX2 - openX1, WALL_H - openH, WALL_T, mat);
     }
     doorBridgesByFloor[floor].push({
       minX: openX1 + 0.2,
@@ -636,11 +649,12 @@ window.World3D = (function () {
     npc.group.add(lbl);
     scene.add(npc.group);
     npcList.push({
-      ...npc, roomId,
+      ...npc, name, roomId,
       isPrimaryWorker: !!opts.isPrimaryWorker,
       isSeatedNPC: opts.seated !== false,
       seatRotY: opts.rotY !== undefined ? opts.rotY : 0,
-      seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z
+      seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z,
+      bubbleSprite: null, bubbleTimer: 0
     });
   }
 
@@ -696,9 +710,9 @@ window.World3D = (function () {
     // Ściany boczne lobby PEŁNE do z = +3.8 (zero uciętej ściany!) z ZABLOKOWANYMI drzwiami do obcych firm
     addDoorWallZ("f0_lock_w", 0, -4.3, 3.8, 10.8, 6.8, MAT.wallInt, true, 1.45, 2.3, "🔒 Obca Firma", true, true);
     addDoorWallZ("f0_lock_e", 0, 4.3, 3.8, 10.8, 6.8, MAT.wallInt, true, 1.45, 2.3, "🔒 Obca Firma", false, true);
-    // Dopełnienie nad ścianami bocznymi (y=3.46..3.60) żeby nie było szpary ze stropem Piętra 1
-    addBox(-4.3, WALL_H, 7.3, WALL_T, SLAB_T, 7.0, MAT.wallInt);
-    addBox(4.3, WALL_H, 7.3, WALL_T, SLAB_T, 7.0, MAT.wallInt);
+    // Dopełnienie nad ścianami bocznymi (poniżej płyty stropowej P1 żeby nie było Z-fightingu)
+    addBox(-4.3, WALL_H, 8.3, WALL_T, SLAB_T - 0.005, 5.0, MAT.wallInt);
+    addBox(4.3, WALL_H, 8.3, WALL_T, SLAB_T - 0.005, 5.0, MAT.wallInt);
 
     // Elewacja zewnętrzna skrzydeł Parteru (zamknięta bryła z zewnątrz pod nawisem Pięter 1..5)
     addWindowWallX(0, 10.8, -25.0, -4.3, MAT.darkTrim, 7, MAT.glassDark);
@@ -708,7 +722,9 @@ window.World3D = (function () {
     addWindowWallZ(0, -25.0, -10.8, 10.8, MAT.darkTrim, 7, MAT.glassDark);
     addWindowWallZ(0, 25.0, -10.8, 10.8, MAT.darkTrim, 7, MAT.glassDark);
     addSlab(0, -25.0, -4.3, -10.8, 10.8, MAT.floorOffice);
-    addSlab(0, 4.3, 25.0, -10.8, 10.8, MAT.floorOffice);
+    addSlab(0, 4.8, 25.0, -10.8, 10.8, MAT.floorOffice);
+    addSlab(0, 4.3, 4.8, 3.8, 10.8, MAT.floorOffice);
+    addSlab(0, 4.3, 4.8, -10.8, 1.3, MAT.floorOffice);
 
     // Centralny Hol Wind (2 windy po LEWEJ) + Klatka Schodowa (po PRAWEJ) na Parterze — szczelnie zamknięte przed WC!
     buildCentralElevatorAndStairsCore(0, true);
@@ -721,14 +737,12 @@ window.World3D = (function () {
     addWindowWallX(0, -10.8, -4.3, -1.2, MAT.darkTrim, 1, MAT.glassDark);
     addWindowWallX(0, -10.8, 1.2, 4.3, MAT.darkTrim, 1, MAT.glassDark);
     addDoorWallX("f0_exit_rear", 0, -10.8, -1.2, 1.2, 0, MAT.darkTrim, true, 2.1, 2.5, "DRUGIE WEJŚCIE", false, false);
-    addDeskAndPC("f0_kancelaria", 0, 2.65, -7.8, true, true);
-    spawnRoomNPC("f0_kancelaria", "Pani Halina", "#65a30d", "#92400e", "#fbd3b6", 2.65, 0, -7.08, 3.6, -6.9, { isPrimaryWorker: true, rotY: Math.PI });
-    taskStations["f0_kancelaria"] = { type: "pc", heroX: 2.65, heroZ: -7.08, rotY: Math.PI, camDx: -1.4, camDy: 1.72, camDz: -1.35, lookDx: 0.1, lookDy: 1.05, lookDz: -0.65 };
+    taskStations["f0_kancelaria"] = { type: "stand", heroX: 1.8, heroZ: -7.5, rotY: Math.PI, camDx: -1.4, camDy: 1.72, camDz: 1.3, lookDx: 0, lookDy: 1.25, lookDz: -0.6 };
 
     // Słupy zewnętrzne pod nawisem skrzydeł
     [-25.4, -17.5, -10.5, -4.7, 4.7, 10.5, 17.5, 25.4].forEach((px) => {
-      addBox(px, 0, 11.45, 0.34, FLOOR_H, 0.34, MAT.wingExt);
-      addBox(px, 0, -11.45, 0.34, FLOOR_H, 0.34, MAT.wingExt);
+      addBox(px, 0, 11.45, 0.34, WALL_H, 0.34, MAT.wingExt);
+      addBox(px, 0, -11.45, 0.34, WALL_H, 0.34, MAT.wingExt);
     });
   }
 
@@ -742,37 +756,60 @@ window.World3D = (function () {
     const y = L * FLOOR_H;
 
     if (L === 1) {
-      addSlab(1, -26.0, -4.3, 10.8, 12.0, extMat);
-      addSlab(1, 4.3, 26.0, 10.8, 12.0, extMat);
-      addSlab(1, -26.0, -4.3, -12.0, -10.8, extMat);
-      addSlab(1, 4.3, 26.0, -12.0, -10.8, extMat);
-      addSlab(1, -26.0, -25.0, -10.8, 10.8, extMat);
-      addSlab(1, 25.0, 26.0, -10.8, 10.8, extMat);
+      // Podbitka pod nawisem Piętra 1 (1.5cm POD spodem płyty 3.46m -> ZERO Z-fightingu w pokojach!)
+      const sy = FLOOR_H - SLAB_T - 0.015;
+      addBox(-15.15, sy, 11.4, 21.7, 0.015, 1.2, extMat);
+      addBox(15.15, sy, 11.4, 21.7, 0.015, 1.2, extMat);
+      addBox(-15.15, sy, -11.4, 21.7, 0.015, 1.2, extMat);
+      addBox(15.15, sy, -11.4, 21.7, 0.015, 1.2, extMat);
+      addBox(-25.5, sy, 0.0, 1.0, 0.015, 21.6, extMat);
+      addBox(25.5, sy, 0.0, 1.0, 0.015, 21.6, extMat);
     }
 
-    // Zewnętrzna bryła piętra zawsze zbudowana (żeby z zewnątrz budynek był kompletny!)
-    addWindowWallX(L, 12.0, -26.0, -4.3, extMat, 9, MAT.glass, isCrown);
-    addWindowWallX(L, 12.0, 4.3, 26.0, extMat, 9, MAT.glass, isCrown);
-    addWindowWallX(L, -12.0, -26.0, -4.3, extMat, 9, MAT.glass, isCrown);
-    addWindowWallX(L, -12.0, 4.3, 26.0, extMat, 9, MAT.glass, isCrown);
+    // Okna dzielone DOKŁADNIE per pokój (żadna ścianka działowa x=±16.2, ±10.25 nie przecina okna!)
+    const xBays = [[-26.0, -16.2, 3], [-16.2, -10.25, 2], [-10.25, -4.3, 2], [4.3, 10.25, 2], [10.25, 16.2, 2], [16.2, 26.0, 3]];
+    xBays.forEach(([x1, x2, wc]) => {
+      addWindowWallX(L, 12.0, x1, x2, extMat, wc, MAT.glass, isCrown);
+      addWindowWallX(L, -12.0, x1, x2, extMat, wc, MAT.glass, isCrown);
+    });
+    // Zewnętrzne pasy międzykondygnacyjne (zakrywają krawędź stropu 0.14m na elewacji)
+    addBox(-15.15, y + WALL_H, 12.0, 21.7, SLAB_T, WALL_T + 0.02, extMat);
+    addBox(15.15, y + WALL_H, 12.0, 21.7, SLAB_T, WALL_T + 0.02, extMat);
+    addBox(-15.15, y + WALL_H, -12.0, 21.7, SLAB_T, WALL_T + 0.02, extMat);
+    addBox(15.15, y + WALL_H, -12.0, 21.7, SLAB_T, WALL_T + 0.02, extMat);
     addWindowWallZ(L, -26.0, -12.0, 12.0, extMat, 8, MAT.glass, isCrown);
     addWindowWallZ(L, 26.0, -12.0, 12.0, extMat, 8, MAT.glass, isCrown);
+    addBox(-26.0, y + WALL_H, 0, WALL_T + 0.02, SLAB_T, 24.0, extMat);
+    addBox(26.0, y + WALL_H, 0, WALL_T + 0.02, SLAB_T, 24.0, extMat);
 
+    // Wnęka frontowa i tylna (x: ±4.3, z: 10.8 / -10.8) + ciemny pas stropowy żeby nie było szarych pasków
     addSolidWallZ(L, -4.3, 5.8, 12.0, MAT.wallAtrium, true);
     addSolidWallZ(L, 4.3, 5.8, 12.0, MAT.wallAtrium, true);
     addSolidWallZ(L, -4.3, -12.0, -5.8, MAT.wallAtrium, true);
     addSolidWallZ(L, 4.3, -12.0, -5.8, MAT.wallAtrium, true);
+    addBox(0, y + WALL_H, 10.8, 8.6, SLAB_T, WALL_T + 0.04, MAT.darkTrim);
+    addBox(0, y + WALL_H, -10.8, 8.6, SLAB_T, WALL_T + 0.04, MAT.darkTrim);
 
     if (lockedFloor) {
-      // Zamknięte piętra 3, 4, 6 (tylko Hol Wind + drzwi zablokowane na korytarz & schody!)
-      addSlab(L, -26.0, 26.0, -12.0, -5.8, MAT.floorOffice);
-      addSlab(L, -26.0, 26.0, 5.8, 12.0, MAT.floorOffice);
+      // Zamknięte piętra 3, 4, 6 — płyty rozdzielone wokół wnęki z=±10.8 (NIC nie wystaje do z=±12!) i bez nachodzenia na schody!
+      addSlab(L, -26.0, -4.3, -12.0, -5.8, MAT.floorOffice);
+      addSlab(L, 4.3, 26.0, -12.0, -5.8, MAT.floorOffice);
+      addSlab(L, -4.3, 4.3, -10.8, -5.8, MAT.floorOffice);
+      addSlab(L, -26.0, -4.3, 5.8, 12.0, MAT.floorOffice);
+      addSlab(L, 4.3, 26.0, 5.8, 12.0, MAT.floorOffice);
+      addSlab(L, -4.3, 4.3, 5.8, 10.8, MAT.floorOffice);
       addSlab(L, -26.0, -4.3, -5.8, 5.8, MAT.floorOffice);
-      addSlab(L, 4.3, 26.0, -5.8, 5.8, MAT.floorOffice);
+      addSlab(L, 4.8, 26.0, -5.8, 5.8, MAT.floorOffice);
+      addSlab(L, -4.3, 4.8, -5.8, -3.8, MAT.floorCorr);
+      addSlab(L, -4.3, 4.8, 3.8, 5.8, MAT.floorCorr);
       addWindowWallX(L, 10.8, -4.3, 4.3, MAT.darkTrim, 3, MAT.glassDark, isCrown);
       addWindowWallX(L, -10.8, -4.3, 4.3, MAT.darkTrim, 3, MAT.glassDark, isCrown);
       buildCentralElevatorAndStairsCore(L, true, true);
-      if (L === NUM_FLOORS - 1) addSlab(NUM_FLOORS, -26.1, 26.1, -12.1, 12.1, MAT.crownExt);
+      if (L === NUM_FLOORS - 1) {
+        addSlab(NUM_FLOORS, -26.1, -4.2, -12.1, 12.1, MAT.crownExt);
+        addSlab(NUM_FLOORS, 4.2, 26.1, -12.1, 12.1, MAT.crownExt);
+        addSlab(NUM_FLOORS, -4.2, 4.2, -10.9, 10.9, MAT.crownExt);
+      }
       return;
     }
 
@@ -781,10 +818,13 @@ window.World3D = (function () {
 
     // --- PRZÓD CENTRUM (+Z: +5.8..+10.8, x: -4.3..+4.3) ---
     if (L === 1) {
-      // Antresola / szklana barierka Piętra 1 nad Holu Parteru!
+      // Antresola / szklana barierka Piętra 1 + szklana fasada z pionowymi szprosami zgodnymi z oknami wyżej!
       addBox(0, y, 5.8, 8.6, 1.12, 0.08, MAT.glass);
       addBox(0, y + 1.12, 5.8, 8.6, 0.05, 0.1, MAT.steel);
-      addBox(0, y, 10.8, 8.6, FLOOR_H, 0.12, MAT.glassDark);
+      addBox(0, y, 10.8, 8.6, WALL_H, 0.08, MAT.glassDark);
+      addBox(0, y, 10.8, 8.6, 0.1, WALL_T, MAT.darkTrim);
+      addBox(-1.43, y, 10.8, 0.12, WALL_H, WALL_T, MAT.darkTrim);
+      addBox(1.43, y, 10.8, 0.12, WALL_H, WALL_T, MAT.darkTrim);
       wallRecords.push({ floor: 1, x1: -4.3, z1: 5.8, x2: 4.3, z2: 5.8 });
     } else {
       addSlab(L, -4.3, 4.3, 5.8, 10.8, MAT.floorOffice);
@@ -811,26 +851,32 @@ window.World3D = (function () {
       sign104.position.set(0, y + 3.05, -5.8);
       scene.add(sign104);
 
-      // Stół w literę L: prawe ramię przy prawej ścianie (odsuniete ~1.2m żeby Kinga siedziała za nim przodem do pokoju!) + zawija do okien (-Z)
-      // Ramię prawe (z: -9.6 .. -6.4, x: 2.35 .. 3.0)
-      addBox(2.68, y, -8.0, 0.65, 0.92, 3.2, MAT.deskBody);
-      addBox(2.68, y + 0.92, -8.0, 0.72, 0.06, 3.28, MAT.deskTop);
-      addFurnCollider(1, 2.68, -8.0, 0.7, 3.24);
-      // Ramię przy oknach (-Z = -9.55, x: 0.3 .. 3.0)
-      addBox(1.65, y, -9.55, 2.7, 0.92, 0.65, MAT.deskBody);
-      addBox(1.65, y + 0.92, -9.55, 2.76, 0.06, 0.72, MAT.deskTop);
-      addFurnCollider(1, 1.65, -9.55, 2.74, 0.7);
+      // Stół w literę L (wg szkicu): frontowe ramię od prawej ściany (x=4.18) w lewo (x=0.35),
+      // lewe ramię zawija do okien (-Z: -10.45..-7.00). Kinga siedzi ZA ladą przodem do wyjścia (+Z)!
+      // Frontowe ramię (x: 0.35 .. 4.18, z: -7.65 .. -7.00)
+      addBox(2.265, y + 0.14, -7.325, 3.83, 0.78, 0.65, MAT.deskBody);
+      addBox(2.265, y + 0.92, -7.325, 3.9, 0.06, 0.72, MAT.deskTop);
+      addBox(0.55, y, -7.325, 0.38, 0.14, 0.62, MAT.darkTrim);
+      addBox(3.85, y, -7.325, 0.62, 0.14, 0.62, MAT.darkTrim);
+      addFurnCollider(1, 2.265, -7.325, 3.83, 0.65);
 
-      // Monitor na biurku Kingi
-      addBox(2.68, y + 0.98, -8.0, 0.08, 0.42, 0.68, MAT.darkTrim);
-      // Krzesło i Kinga siedząca ZA stołem L patrząc w stronę wyjścia z windy (-X)!
-      addBox(3.48, y, -8.0, 0.5, 0.44, 0.5, MAT.darkTrim);
-      spawnRoomNPC("f1_recepcja_kinga", "Kinga", "#ec4899", "#fde047", "#fbd3b6", 3.45, y, -8.0, 3.45, -6.5, { seated: true, isPrimaryWorker: false, rotY: -Math.PI / 2, badgeColor: "#ec4899" });
+      // Lewe ramię idące do okien (x: 0.35 .. 1.00, z: -10.45 .. -7.00)
+      addBox(0.675, y + 0.14, -8.725, 0.65, 0.78, 3.45, MAT.deskBody);
+      addBox(0.675, y + 0.92, -8.725, 0.72, 0.06, 3.52, MAT.deskTop);
+      addBox(0.675, y, -10.22, 0.62, 0.14, 0.42, MAT.darkTrim);
+      addFurnCollider(1, 0.675, -8.725, 0.65, 3.45);
+
+      // Monitor na biurku Kingi (ekran od strony Kingi -Z)
+      addBox(2.45, y + 0.98, -7.32, 0.68, 0.42, 0.08, MAT.darkTrim);
+      // Krzesło i Kinga siedząca ZA frontową ladą patrząca na wyjście z windy (+Z)!
+      addBox(2.45, y, -8.18, 0.5, 0.44, 0.5, MAT.darkTrim);
+      addBox(2.45, y + 0.44, -8.38, 0.5, 0.52, 0.08, MAT.darkTrim);
+      spawnRoomNPC("f1_recepcja_kinga", "Kinga", "#ec4899", "#fde047", "#fbd3b6", 2.45, y, -8.15, 3.45, -9.15, { seated: true, isPrimaryWorker: false, rotY: 0, badgeColor: "#ec4899" });
 
       // Choinka w LEWYM TYLNYM ROGU (x = -3.25, z = -9.75)!
       buildChristmasTree(1, -3.25, -9.75);
 
-      taskStations["f1_recepcja_kinga"] = { type: "pc", heroX: 1.5, heroZ: -8.0, rotY: Math.PI / 2, camDx: -1.6, camDy: 1.72, camDz: 1.5, lookDx: 0.8, lookDy: 1.05, lookDz: 0 };
+      taskStations["f1_recepcja_kinga"] = { type: "pc", heroX: 2.2, heroZ: -6.3, rotY: Math.PI, camDx: -1.5, camDy: 1.72, camDz: 1.4, lookDx: 0.25, lookDy: 1.1, lookDz: -1.35 };
       addRoomMarkers("f1_recepcja_kinga", 0, y, -5.2);
     } else {
       registerWalkBox(L, -4.3, 4.3, -10.8, -5.8, null, `P${L} • Sala Konferencyjna (Tył)`);
@@ -923,16 +969,16 @@ window.World3D = (function () {
       addDeskAndPC(null, floor, -23.5, 9.2, false, false);
       taskStations[r.id] = { type: "pc", heroX: -20.5, heroZ: 8.5, rotY: 0, camDx: 1.5, camDy: 1.72, camDz: -1.45, lookDx: -0.1, lookDy: 1.05, lookDz: 0.45 };
     } else if (r.theme === "plotter") {
-      // 502 Ploter Canon TX-3100
-      const body = addBox(cx, y + 0.85, 10.2, 2.8, 0.72, 0.95, new THREE.MeshLambertMaterial({ color: 0x334155 }));
-      addBox(cx, y, 10.2, 2.4, 0.85, 0.75, MAT.darkTrim);
+      // 502 Ploter Canon TX-3100 (odsunięty pod okno, żeby nikt nie blokował się w ploterze ani papierze!)
+      addBox(cx, y + 0.85, 10.6, 2.8, 0.72, 0.95, new THREE.MeshLambertMaterial({ color: 0x334155 }));
+      addBox(cx, y, 10.6, 2.4, 0.85, 0.75, MAT.darkTrim);
       const paper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.05, 0.8), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-      paper.position.set(cx, y + 1.15, 9.65);
+      paper.position.set(cx, y + 1.15, 10.15);
       scene.add(paper);
-      plotterAnim = { paper, baseZ: 9.65 };
-      addFurnCollider(floor, cx, 10.2, 2.9, 1.05);
-      spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", cx - 1.9, y, 9.2, cx - 2.2, 8.2, { isPrimaryWorker: false, seated: false, rotY: 0 });
-      taskStations[r.id] = { type: "plotter", heroX: cx, heroZ: 8.95, rotY: 0, camDx: 1.65, camDy: 1.85, camDz: -1.4, lookDx: 0, lookDy: 1.15, lookDz: 0.85 };
+      plotterAnim = { paper, baseZ: 10.15 };
+      addFurnCollider(floor, cx, 10.6, 2.9, 1.05);
+      spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", cx - 1.9, y, 8.2, cx - 2.2, 7.6, { isPrimaryWorker: false, seated: false, rotY: 0 });
+      taskStations[r.id] = { type: "plotter", heroX: cx, heroZ: 8.45, rotY: 0, camDx: 1.65, camDy: 1.85, camDz: -1.4, lookDx: 0, lookDy: 1.15, lookDz: 1.1 };
     } else if (r.theme === "director") {
       // 105 Gabinet Dyrektora (Piętro 1!)
       addDeskAndPC(r.id, floor, cx, 9.5, true, false);
@@ -1116,7 +1162,7 @@ window.World3D = (function () {
 
     elevators.forEach((ev) => {
       const ez = ev.zCenter;
-      addBox(-1.6, y + 2.35, ez, WALL_T, FLOOR_H - 2.35, 1.7, MAT.wallCore);
+      addBox(-1.6, y + 2.35, ez, WALL_T, WALL_H - 2.35, 1.7, MAT.wallCore);
       const dMat = new THREE.MeshLambertMaterial({ color: isLockedFloor ? 0x450a0a : 0x64748b });
       const dL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.35, 0.85), dMat);
       dL.position.set(-1.6, y + 1.175, ez - 0.425);
@@ -1143,7 +1189,7 @@ window.World3D = (function () {
       buildZStairFlight(1.8, y, y + FLOOR_H / 2, 1.3, -1.5, 1.85);
       addBox(2.8, y + FLOOR_H / 2 - SLAB_T, -2.65, 4.0, SLAB_T, 2.3, MAT.floorCore);
       buildZStairFlight(3.8, y + FLOOR_H / 2, y + FLOOR_H, -1.5, 1.3, 1.85);
-      addBox(2.8, y, -0.1, 0.16, FLOOR_H, 2.6, MAT.wallCore);
+      addBox(2.8, y, -0.1, 0.16, WALL_H, 2.6, MAT.wallCore);
     }
   }
 
@@ -1274,10 +1320,8 @@ window.World3D = (function () {
       for (const oc of outdoorColliders) {
         if (nx >= oc.minX && nx <= oc.maxX && nz >= oc.minZ && nz <= oc.maxZ) return false;
       }
-      if (nz > 10.8 && nz <= 34.0 && nx >= -32.0 && nx <= 32.0) return true;
-      if (nz < -10.8 && nz >= -22.0 && nx >= -28.0 && nx <= 28.0) return true;
-      if (nz >= 10.0 && nz <= 11.6 && Math.abs(nx) <= 0.85) return true;
-      if (nz >= -11.6 && nz <= -10.0 && Math.abs(nx) <= 0.8) return true;
+      if (nz > 11.16 && nz <= 34.0 && nx >= -32.0 && nx <= 32.0) return true;
+      if (nz < -11.16 && nz >= -22.0 && nx >= -28.0 && nx <= 28.0) return true;
     }
 
     // Klatka schodowa po PRAWEJ (x: +0.8..+4.8, z: -3.8..+3.8)
@@ -1322,11 +1366,35 @@ window.World3D = (function () {
       }
     }
 
+    // Zamknięte drzwi są FIZYCZNIE nieprzekraczalne tylko przy ręcznym sterowaniu WASD (AI i wysłani bohaterowie otwierają sami!)
+    const isPlayerHero = !state || !h || (h.id === state.selectedHeroId && h.aiPhase !== "walking");
+    if (isPlayerHero) {
+      for (const d of doorBridgesByFloor[fl]) {
+        if (!d.doorId) continue;
+        const rd = roomDoors[d.doorId];
+        if (!rd || rd.isOpen) continue;
+        const pad = PLAYER_RADIUS + 0.08;
+        if (!rd.rotated) {
+          if (Math.abs(nx - rd.x) < rd.openW / 2 + 0.18 && Math.abs(nz - rd.z) < pad) {
+            if (Math.abs(nz - rd.z) <= Math.abs(h.z3d - rd.z) + 0.001) return false;
+          }
+        } else {
+          if (Math.abs(nz - rd.z) < rd.openW / 2 + 0.18 && Math.abs(nx - rd.x) < pad) {
+            if (Math.abs(nx - rd.x) <= Math.abs(h.x3d - rd.x) + 0.001) return false;
+          }
+        }
+      }
+    }
+
     for (const b of walkBoxesByFloor[fl]) {
       if (nx >= b.minX && nx <= b.maxX && nz >= b.minZ && nz <= b.maxZ) return true;
     }
     for (const d of doorBridgesByFloor[fl]) {
-      if (nx >= d.minX && nx <= d.maxX && nz >= d.minZ && nz <= d.maxZ) return true;
+      if (nx >= d.minX && nx <= d.maxX && nz >= d.minZ && nz <= d.maxZ) {
+        if (!d.doorId || !isPlayerHero) return true;
+        const rd = roomDoors[d.doorId];
+        if (rd && rd.isOpen) return true;
+      }
     }
     return false;
   }
@@ -1436,18 +1504,43 @@ window.World3D = (function () {
       renderer.setSize(cw, ch);
     });
 
-    renderer.domElement.addEventListener("mousedown", (e) => {
+    const canvas = renderer.domElement;
+    const stopDrag = () => {
+      camState.isDragging = false;
+      document.body.classList.remove("camera-dragging");
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+    };
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
       camState.isDragging = true;
       camState.lastX = e.clientX;
       camState.lastY = e.clientY;
+      document.body.classList.add("camera-dragging");
+      if (canvas.requestPointerLock) {
+        try {
+          const p = canvas.requestPointerLock();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (_) {}
+      }
     });
-    window.addEventListener("mouseup", () => { camState.isDragging = false; });
+    window.addEventListener("mouseup", stopDrag);
+    window.addEventListener("blur", stopDrag);
+    document.addEventListener("pointerlockchange", () => {
+      if (document.pointerLockElement !== canvas) {
+        camState.isDragging = false;
+        document.body.classList.remove("camera-dragging");
+      }
+    });
     window.addEventListener("mousemove", (e) => {
-      if (!camState.isDragging) return;
-      const dx = e.clientX - camState.lastX;
-      const dy = e.clientY - camState.lastY;
+      const locked = document.pointerLockElement === canvas;
+      if (!locked && !camState.isDragging) return;
+      const dx = locked ? (e.movementX || 0) : (e.clientX - camState.lastX);
+      const dy = locked ? (e.movementY || 0) : (e.clientY - camState.lastY);
       camState.lastX = e.clientX;
       camState.lastY = e.clientY;
+      if (locked && (Math.abs(dx) > 180 || Math.abs(dy) > 180)) return;
       camState.yaw -= dx * 0.0042;
       camState.pitch = Math.max(-1.15, Math.min(1.15, camState.pitch - dy * 0.0036));
     });
@@ -1466,10 +1559,20 @@ window.World3D = (function () {
     if (!hm) return;
     if (hm.bubbleSprite) hm.group.remove(hm.bubbleSprite);
     const spr = makeBubbleSprite(text);
-    spr.position.set(0, 3.25 * hm.heightScale, 0);
+    spr.position.set(0, 1.32 * hm.heightScale, 0);
     hm.group.add(spr);
     hm.bubbleSprite = spr;
-    hm.bubbleTimer = 3.2;
+    hm.bubbleTimer = 3.8;
+  }
+
+  function showNPCSpeech3D(npcRef, text) {
+    if (!npcRef || !npcRef.group) return;
+    if (npcRef.bubbleSprite) npcRef.group.remove(npcRef.bubbleSprite);
+    const spr = makeBubbleSprite(text);
+    spr.position.set(0, 1.32 * (npcRef.heightScale || 1), 0);
+    npcRef.group.add(spr);
+    npcRef.bubbleSprite = spr;
+    npcRef.bubbleTimer = 3.8;
   }
 
   function update(dt, state, timeSec) {
@@ -1498,26 +1601,27 @@ window.World3D = (function () {
       }
     });
 
-    // Drzwi obrotowe
+    // Drzwi obrotowe: gracz otwiera/zamyka ręcznie przyciskiem [E]; AI otwiera automatycznie przy przejściu!
     Object.keys(roomDoors).forEach((rid) => {
       const d = roomDoors[rid];
       if (d.locked) { d.pivot.rotation.y = 0; return; }
-      let nearest = null, best = 999;
+      let aiNear = null, best = 999;
       state.heroes.forEach((h) => {
+        if (h.id === state.selectedHeroId && h.aiPhase !== "walking") return;
         if (Math.abs(h.y3d - d.y) < 1.4) {
           const dist = Math.hypot(h.x3d - d.x, h.z3d - d.z);
-          if (dist < best) { best = dist; nearest = h; }
+          if (dist < best) { best = dist; aiNear = h; }
         }
       });
-      const openR = d.isOpen ? 2.4 : 1.85;
-      if (nearest && best < openR) {
-        if (!d.isOpen) d.swingSign = d.rotated ? (nearest.x3d < d.x ? 1 : -1) : (nearest.z3d < d.z ? -1 : 1);
-        d.isOpen = true;
-        d.hold = 0.65;
-      } else if (d.hold > 0) d.hold -= dt;
-      else d.isOpen = false;
-      const target = d.isOpen ? d.swingSign * Math.PI * 0.46 : 0;
-      d.openAngle += (target - d.openAngle) * Math.min(1, dt * 6);
+      if (aiNear && best < 2.55) {
+        d.swingSign = d.inwardSign;
+        d.aiHold = 0.85;
+      } else if (d.aiHold > 0) {
+        d.aiHold = Math.max(0, d.aiHold - dt);
+      }
+      d.isOpen = !!d.manualOpen || d.aiHold > 0;
+      const target = d.isOpen ? d.inwardSign * Math.PI * 0.48 : 0;
+      d.openAngle += (target - d.openAngle) * Math.min(1, dt * 11);
       d.pivot.rotation.y = d.openAngle;
     });
 
@@ -1581,6 +1685,13 @@ window.World3D = (function () {
       npc.curZ += (tz - npc.curZ) * Math.min(1, dt * 6);
       npc.group.position.set(npc.curX, npc.y, npc.curZ);
       npc.group.rotation.y = npc.seatRotY;
+      if (npc.bubbleTimer > 0) {
+        npc.bubbleTimer -= dt;
+        if (npc.bubbleTimer <= 0 && npc.bubbleSprite) {
+          npc.group.remove(npc.bubbleSprite);
+          npc.bubbleSprite = null;
+        }
+      }
       if (!heroTakingSeat && npc.isSeatedNPC) applySitPose(npc, npc.y);
       else applyStandPose(npc, npc.y);
     });
@@ -1628,7 +1739,7 @@ window.World3D = (function () {
 
       if (h.aiPhase === "working") {
         const st = taskStations[h.roomId];
-        if (st && (st.type === "server" || st.type === "plotter")) {
+        if (st && (st.type === "server" || st.type === "plotter" || st.type === "stand")) {
           applyStandPose(hm, h.y3d);
           const pull = Math.sin(timeSec * 6) * 0.3;
           hm.leftArm.rotation.x = -1.2 + pull;
@@ -1715,12 +1826,48 @@ window.World3D = (function () {
     renderer.render(scene, camera);
   }
 
+  function getNearestDoor(h, maxDist = 1.85) {
+    const fwdX = -Math.sin(camState.yaw);
+    const fwdZ = -Math.cos(camState.yaw);
+    let best = null, bestScore = 999;
+    Object.keys(roomDoors).forEach((id) => {
+      const d = roomDoors[id];
+      if (Math.abs(h.y3d - d.y) >= 1.4) return;
+      const dx = d.x - h.x3d;
+      const dz = d.z - h.z3d;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= maxDist) return;
+      const dot = dist > 0.05 ? (dx * fwdX + dz * fwdZ) / dist : 1;
+      if (dot < -0.15) return; // Nie pokazuj drzwi stojących za plecami!
+      const score = dist - dot * 0.9;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { id, isOpen: d.isOpen, manualOpen: d.manualOpen, locked: d.locked, dist };
+      }
+    });
+    return best;
+  }
+
+  function toggleDoor(doorId) {
+    const d = roomDoors[doorId];
+    if (!d) return { ok: false, locked: false };
+    if (d.locked) return { ok: false, locked: true };
+    const willOpen = !d.manualOpen;
+    d.swingSign = d.inwardSign;
+    d.manualOpen = willOpen;
+    d.isOpen = willOpen || d.aiHold > 0;
+    return { ok: true, isOpen: d.isOpen, locked: false };
+  }
+
   return {
     init,
     update,
     triggerGTASwitch,
     showSpeech3D,
+    showNPCSpeech3D,
     getTaskStation: (rid) => taskStations[rid] || null,
+    getNearestDoor,
+    toggleDoor,
     canStandAt,
     updateStairHeight,
     getRoomAt,
