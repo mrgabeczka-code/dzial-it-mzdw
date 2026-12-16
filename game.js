@@ -51,14 +51,11 @@
     accessToastTimer: 0,
     lastCardFloorNotified: -1,
 
-    elevator: {
-      floor: 1,
-      targetFloor: 1,
-      doorsClosed: false,
-      ridePhase: "idle",
-      rideTimer: 0,
-      ridingHeroId: null
-    },
+    elevators: [
+      { floor: 5, targetFloor: 5, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null },
+      { floor: 1, targetFloor: 1, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null }
+    ],
+    activeElevatorIdx: 0,
 
     activeChallenge: null,
     heroes: [],
@@ -167,11 +164,11 @@
 
   function initHeroes() {
     const startPools = {
-      maciek: ["f1_baza", "f2_zamowienia", "f1_kadry"],
-      mirek: ["f0_palarnia", "f1_kadry", "f1_baza"],
-      jacek: ["f1_serwerownia", "f5_drogi_prawne", "f2_projekty"],
-      daniel: ["f5_dyrektor_audyt", "f2_finanse", "f1_baza"],
-      maciek2: ["f0_recepcja", "f0_kancelaria", "f2_zamowienia"]
+      maciek: ["f5_baza", "f2_zamowienia", "f1_kadry"],
+      mirek: ["f0_palarnia", "f1_kadry", "f5_baza"],
+      jacek: ["f5_serwerownia", "f5_drogi_prawne", "f2_projekty"],
+      daniel: ["f1_dyrektor", "f2_finanse", "f1_audyt"],
+      maciek2: ["f1_recepcja_kinga", "f0_kancelaria", "f2_zamowienia"]
     };
 
     const usedSpots = [];
@@ -181,15 +178,18 @@
       const room = roomMap[startRoomId] || roomMap[def.homeRoom];
       const smokingStart = def.id === "mirek" && startRoomId === "f0_palarnia";
 
-      // Bezpieczna pozycja w przedpokoju pokoju (z = 3.5..4.1), z dala od biurek i innych postaci!
-      let sx = room.x + (room.outdoor ? 0 : (idx - 2) * 0.9);
-      let sz = room.outdoor ? room.z : 3.6;
+      let sx = room.outdoor ? 12.5 : (room.id === "f1_recepcja_kinga" ? -0.8 : (room.doorX !== undefined ? room.doorX : room.x));
+      let sz = room.outdoor ? 22.8 : (room.id === "f1_recepcja_kinga" ? -7.4 : (room.side === "core" ? 1.8 : room.side === "rear_lobby" ? -7.4 : room.side === "lobby" ? 9.5 : 7.6));
+
       if (!room.outdoor) {
-        for (let tryN = 0; tryN < 8; tryN++) {
-          const candX = room.x + ((tryN % 3) - 1) * 1.15;
-          const candZ = 3.4 + Math.floor(tryN / 3) * 0.9;
+        const baseZ = sz;
+        const stepZ = room.side === "core" ? -0.9 : 0.85;
+        for (let tryN = 0; tryN < 9; tryN++) {
+          const candX = sx + ((tryN % 3) - 1) * 1.1;
+          const candZ = baseZ + Math.floor(tryN / 3) * stepZ;
+          const fakeHero = { floor: room.floor, y3d: room.floor * FLOOR_H, activeFlightBase: null, halfFloor: null };
           const clash = usedSpots.some((u) => u.fl === room.floor && Math.hypot(u.x - candX, u.z - candZ) < 0.9);
-          if (!clash && !W3D.hitsObjectCollider(room.floor, candX, candZ)) {
+          if (!clash && W3D.canStandAt(candX, candZ, fakeHero, state)) {
             sx = candX;
             sz = candZ;
             break;
@@ -210,6 +210,7 @@
         roomId: room.id,
         targetRoomId: null,
         targetTicketId: null,
+        waypoints: [],
         aiPhase: "idle",
         workingTicketId: null,
         workProgress: 0,
@@ -226,7 +227,7 @@
         afk: false,
         afkReason: "",
         isSmoking: smokingStart,
-        smokeTimer: smokingStart ? 16 : 0,
+        smokeTimer: smokingStart ? 18 : 0,
         idleTimer: 0,
         isMoving: false
       };
@@ -339,6 +340,82 @@
     });
   }
 
+  function buildWaypointsForHero(hero, destRoom, ticketId) {
+    const pts = [];
+    let cx = hero.x3d, cz = hero.z3d, curFl = hero.floor;
+
+    // 1. Wyjdź z aktualnej strefy do przedniego korytarza (z=4.8) lub holu wind (-0.2, 1.9)
+    if (curFl === 0 && cz > 10.8) {
+      if (cx > 4.0) pts.push({ x: 0.2, z: Math.max(22.0, cz) });
+      pts.push({ x: 0.2, z: 10.8 });
+      pts.push({ x: 0.2, z: 4.8 });
+      cx = 0.2; cz = 4.8;
+    } else if (curFl === 0 && cz < -3.8) {
+      pts.push({ x: 0.0, z: -4.8 });
+      pts.push({ x: 0.0, z: -2.0 });
+      cx = 0.0; cz = -2.0;
+    } else {
+      const curRoom = detectCurrentRoom(cx, cz, curFl);
+      if (curRoom && !curRoom.outdoor) {
+        if (curRoom.id === "f1_recepcja_kinga") {
+          pts.push({ x: 0.0, z: -4.8 });
+          pts.push({ x: -0.2, z: -1.9 });
+          cx = -0.2; cz = -1.9;
+        } else if (curRoom.id === "f0_recepcja") {
+          pts.push({ x: 0.2, z: 4.8 });
+          cx = 0.2; cz = 4.8;
+        } else {
+          pts.push({ x: curRoom.doorX, z: curRoom.doorZ });
+          pts.push({ x: curRoom.doorX, z: 4.8 });
+          cx = curRoom.doorX; cz = 4.8;
+        }
+      } else if (curFl > 0 && cz < -3.8) {
+        pts.push({ x: -0.2, z: -4.8 });
+        pts.push({ x: -0.2, z: -1.9 });
+        cx = -0.2; cz = -1.9;
+      }
+    }
+
+    // 2. Przejazd windą A (po lewej w holu wind: -1.6, +1.9) jeśli zmiana piętra
+    if (destRoom.floor !== curFl) {
+      if (Math.abs(cz - 4.8) < 1.5 || cz > 3.8) pts.push({ x: -0.2, z: 4.8 });
+      pts.push({ x: -0.2, z: 1.9 });
+      pts.push({ x: -2.8, z: 1.9, action: "elevate", targetFloor: destRoom.floor });
+      pts.push({ x: -0.2, z: 1.9 });
+      cx = -0.2; cz = 1.9;
+    }
+
+    // 3. Dojście do pokoju docelowego na piętrze docelowym
+    if (destRoom.outdoor) {
+      pts.push({ x: 0.2, z: 4.8 });
+      pts.push({ x: 0.2, z: 10.8 });
+      pts.push({ x: 0.2, z: 13.0 });
+      pts.push({ x: 0.2, z: 22.8 });
+      pts.push({ x: 12.5, z: 22.8, action: "arrive" });
+    } else if (destRoom.id === "f0_recepcja") {
+      pts.push({ x: 0.2, z: 4.8 });
+      pts.push({ x: 0.2, z: 8.5, action: "arrive" });
+    } else if (destRoom.id === "f0_kancelaria") {
+      pts.push({ x: -0.2, z: -2.0 });
+      pts.push({ x: -0.2, z: -4.8 });
+      const st = W3D.getTaskStation("f0_kancelaria");
+      pts.push({ x: ticketId && st ? st.heroX : 0.0, z: ticketId && st ? st.heroZ : -7.2, action: "arrive" });
+    } else if (destRoom.id === "f1_recepcja_kinga") {
+      pts.push({ x: -0.2, z: -4.8 });
+      const st = W3D.getTaskStation("f1_recepcja_kinga");
+      pts.push({ x: ticketId && st ? st.heroX : 0.0, z: ticketId && st ? st.heroZ : -7.6, action: "arrive" });
+    } else {
+      if (cz < 3.6) pts.push({ x: -0.2, z: 4.8 });
+      pts.push({ x: destRoom.doorX, z: 4.8 });
+      pts.push({ x: destRoom.doorX, z: destRoom.doorZ });
+      const st = W3D.getTaskStation(destRoom.id);
+      const tx = ticketId && st ? st.heroX : destRoom.doorX;
+      const tz = ticketId && st ? st.heroZ : (destRoom.side === "core" ? 1.8 : 7.8);
+      pts.push({ x: tx, z: tz, action: "arrive" });
+    }
+    return pts;
+  }
+
   function assignHeroToRoom(hero, roomId, ticketId = null) {
     if (ticketId) {
       const t = state.tickets.find((tk) => tk.id === ticketId);
@@ -368,10 +445,8 @@
     hero.idleTimer = 0;
     if (hero.id === state.selectedHeroId) state.activeChallenge = null;
 
-    if (hero.z3d > 2.2) hero.aiPhase = "to_corridor";
-    else if (hero.z3d < -2.2) hero.aiPhase = "to_corridor_from_yard";
-    else if (hero.floor !== roomMap[roomId].floor) hero.aiPhase = "to_elev_approach";
-    else hero.aiPhase = "to_door";
+    hero.waypoints = buildWaypointsForHero(hero, roomMap[roomId], ticketId);
+    hero.aiPhase = "walking";
   }
 
   function triggerHeroSkill(heroId) {
@@ -655,7 +730,7 @@
     let budgetDelta = Math.round(t.reward.budget * bonusMult);
 
     if (hero && hero.id === "mirek" && t.category === "ad") auditDelta += 10;
-    if (hero && hero.id === "daniel" && roomMap[t.roomId].floor === 5) stressDelta -= 6;
+    if (hero && hero.id === "daniel" && roomMap[t.roomId].floor === 1) stressDelta -= 6;
 
     state.directorStress = Math.max(0, Math.min(100, state.directorStress + stressDelta));
     state.auditScore = Math.max(0, Math.min(100, state.auditScore + auditDelta));
@@ -811,19 +886,8 @@
   // KOLIZJE Z POSTACIAMI, SEPARACJA, OBIEKTY, SCHODY I WINDA
   // --------------------------------------------------------------------------
   function detectCurrentRoom(x, z, floor) {
-    if (floor === 0 && z < -3.5 && Math.hypot(x - 6.5, z + 5.8) < 3.5) {
-      return roomMap["f0_palarnia"];
-    }
-    if (z < 2.2) return null;
-    for (const rid of Object.keys(roomMap)) {
-      const r = roomMap[rid];
-      if (r.outdoor) continue;
-      const halfW = (r.width || 11.1) / 2;
-      if (r.floor === floor && Math.abs(x - r.x) <= halfW) {
-        return r;
-      }
-    }
-    return null;
+    const rid = W3D.getRoomAt(x, z, floor);
+    return rid ? roomMap[rid] || null : null;
   }
 
   function hitsCharacterCollider(selfHero, nx, nz) {
@@ -894,123 +958,12 @@
 
   function canStandAt(nx, nz, h, ignoreCharCheck = false) {
     const onMainFloor = h.activeFlightBase === null && h.halfFloor === null && Math.abs(h.y3d - h.floor * FLOOR_H) < 0.7;
-
-    if (onMainFloor && W3D.hitsObjectCollider(h.floor, nx, nz)) return false;
     if (!ignoreCharCheck && onMainFloor && hitsCharacterCollider(h, nx, nz)) return false;
-
-    if (h.floor === 0 && onMainFloor) {
-      if (nz <= -2.0 && nz >= -2.7 && nx >= -7.2 && nx <= -4.8) return true;
-      if (nz < -2.7 && nz >= -25.0 && nx >= -24.0 && nx <= 24.0) return true;
-    }
-
-    if (isFloorAccessible(h.floor) && nz >= -2.0 && nz <= 1.95 && nx >= -18.0 && nx <= 18.2 && onMainFloor) {
-      return true;
-    }
-
-    if (isFloorAccessible(h.floor) && Math.abs(nx) < 1.2 && nz >= -4.6 && nz < -2.0 && onMainFloor && !state.elevator.doorsClosed) {
-      return true;
-    }
-
-    if (isFloorAccessible(h.floor) && nz > 1.95 && nz < 2.55 && onMainFloor) {
-      if (h.floor === 0) {
-        if (Math.abs(nx + 6) < 0.85 || Math.abs(nx - 12) < 0.85) return true;
-      } else {
-        if (Math.abs(nx + 12) < 0.85 || Math.abs(nx) < 0.85 || Math.abs(nx - 12) < 0.85) return true;
-      }
-      return false;
-    }
-
-    if (isFloorAccessible(h.floor) && nz >= 2.55 && nz <= 11.1 && onMainFloor) {
-      if (h.floor === 0) {
-        const inBigRec = nx >= -17.0 && nx <= 5.0;
-        const inKanc = nx >= 6.7 && nx <= 17.3;
-        return inBigRec || inKanc;
-      } else {
-        const inLeft = nx >= -17.3 && nx <= -6.7;
-        const inMid = nx >= -5.3 && nx <= 5.3;
-        const inRight = nx >= 6.7 && nx <= 17.3;
-        return inLeft || inMid || inRight;
-      }
-    }
-
-    if (nx >= 18.2 && nx <= 19.0 && nz >= -1.0 && nz <= 1.0 && onMainFloor) {
-      if (!isFloorAccessible(h.floor)) {
-        if (state.accessToastTimer <= 0 && h.id === state.selectedHeroId) {
-          SFX.cardBeep(false);
-          showAccessToast(`⛔ Piętro ${h.floor}: Obca firma! Brak dostępu kartą MZDW.`, true);
-        }
-        return false;
-      }
-      if (h.floor > 0 && state.lastCardFloorNotified !== h.floor && h.id === state.selectedHeroId) {
-        state.lastCardFloorNotified = h.floor;
-        SFX.cardBeep(true);
-        showAccessToast(`💳 Karta Dostępu MZDW: Otwarto Piętro ${h.floor}`, false);
-      }
-      return true;
-    }
-
-    if (nx >= 18.7 && nx <= 20.6 && nz >= -2.2 && nz <= 2.9 && (onMainFloor || h.activeFlightBase !== null)) {
-      return true;
-    }
-
-    if (nx >= 20.55 && nx <= 23.35) {
-      if (nz >= 0.45 && nz <= 2.95) {
-        if (onMainFloor && h.floor < 6) return true;
-        if (h.halfFloor !== null) return true;
-        if (h.activeFlightBase !== null && Math.abs(h.y3d - (h.activeFlightBase * FLOOR_H + ((nx - 20.55) / 2.75) * (FLOOR_H / 2))) < 1.5) return true;
-      }
-      if (nz >= -2.2 && nz <= -0.1) {
-        if (onMainFloor && h.floor > 0) return true;
-        if (h.halfFloor !== null) return true;
-        if (h.activeFlightBase !== null && Math.abs(h.y3d - ((h.activeFlightBase + 0.5) * FLOOR_H + ((23.3 - nx) / 2.75) * (FLOOR_H / 2))) < 1.5) return true;
-      }
-    }
-
-    if (nx >= 23.25 && nx <= 24.75 && nz >= -2.2 && nz <= 2.9 && (h.halfFloor !== null || h.activeFlightBase !== null)) {
-      return true;
-    }
-
-    return false;
+    return W3D.canStandAt(nx, nz, h, state);
   }
 
   function updateStairHeight(h) {
-    if (h.x3d < 20.55) {
-      if (h.activeFlightBase !== null) {
-        h.floor = Math.max(0, Math.min(6, Math.round(h.y3d / FLOOR_H)));
-        h.activeFlightBase = null;
-      }
-      h.halfFloor = null;
-      h.y3d = h.floor * FLOOR_H;
-      if (state.elevator.ridePhase === "idle" && isFloorAccessible(h.floor)) {
-        state.elevator.floor = h.floor;
-        state.elevator.targetFloor = h.floor;
-      }
-    } else if (h.x3d > 23.3) {
-      if (h.activeFlightBase !== null) {
-        h.halfFloor = h.activeFlightBase;
-        h.activeFlightBase = null;
-      }
-      if (h.halfFloor !== null) {
-        h.y3d = (h.halfFloor + 0.5) * FLOOR_H;
-      }
-    } else {
-      if (h.z3d >= 0.45) {
-        if (h.activeFlightBase === null) {
-          h.activeFlightBase = h.halfFloor !== null ? h.halfFloor : h.floor;
-          h.halfFloor = null;
-        }
-        const t = Math.max(0, Math.min(1, (h.x3d - 20.55) / 2.75));
-        h.y3d = h.activeFlightBase * FLOOR_H + t * (FLOOR_H / 2);
-      } else if (h.z3d <= -0.1) {
-        if (h.activeFlightBase === null) {
-          h.activeFlightBase = h.halfFloor !== null ? h.halfFloor : Math.max(0, h.floor - 1);
-          h.halfFloor = null;
-        }
-        const t = Math.max(0, Math.min(1, (23.3 - h.x3d) / 2.75));
-        h.y3d = (h.activeFlightBase + 0.5) * FLOOR_H + t * (FLOOR_H / 2);
-      }
-      h.floor = Math.max(0, Math.min(6, Math.round(h.y3d / FLOOR_H)));
-    }
+    W3D.updateStairHeight(h);
   }
 
   function startElevatorRide(h, newFloor) {
@@ -1019,54 +972,54 @@
       showAccessToast(`⛔ Piętro ${newFloor}: Obca firma! Brak dostępu.`, true);
       return;
     }
-    if (newFloor === h.floor || state.elevator.ridePhase !== "idle") return;
+    const el = state.elevators[state.activeElevatorIdx] || state.elevators[0];
+    if (newFloor === h.floor || el.ridePhase !== "idle") return;
 
     SFX.cardBeep(true);
-    state.elevator.targetFloor = newFloor;
-    state.elevator.ridingHeroId = h.id;
-    state.elevator.doorsClosed = true;
-    state.elevator.ridePhase = "closing";
-    state.elevator.rideTimer = 0.45;
+    el.targetFloor = newFloor;
+    el.ridingHeroId = h.id;
+    el.doorsClosed = true;
+    el.ridePhase = "closing";
+    el.rideTimer = 0.4;
   }
 
   function updateElevatorSystem(dt) {
-    const el = state.elevator;
-    if (el.ridePhase === "idle") return;
-
-    const rider = state.heroes.find((x) => x.id === el.ridingHeroId);
-    if (el.ridePhase === "closing") {
-      el.rideTimer -= dt;
-      if (el.rideTimer <= 0) el.ridePhase = "moving";
-    } else if (el.ridePhase === "moving") {
-      const diff = el.targetFloor - el.floor;
-      const step = Math.sign(diff) * Math.min(Math.abs(diff), dt * 3.0);
-      el.floor += step;
-      if (rider) {
-        rider.y3d = el.floor * FLOOR_H;
-        rider.floor = Math.round(el.floor);
-      }
-      if (Math.abs(el.targetFloor - el.floor) < 0.02) {
-        el.floor = el.targetFloor;
+    state.elevators.forEach((el) => {
+      if (el.ridePhase === "idle") return;
+      const rider = state.heroes.find((x) => x.id === el.ridingHeroId);
+      if (el.ridePhase === "closing") {
+        el.rideTimer -= dt;
+        if (el.rideTimer <= 0) el.ridePhase = "moving";
+      } else if (el.ridePhase === "moving") {
+        const diff = el.targetFloor - el.floor;
+        el.floor += Math.sign(diff) * Math.min(Math.abs(diff), dt * 3.0);
         if (rider) {
-          rider.floor = el.targetFloor;
-          rider.y3d = el.targetFloor * FLOOR_H;
+          rider.y3d = el.floor * FLOOR_H;
+          rider.floor = Math.round(el.floor);
         }
-        el.doorsClosed = false;
-        el.ridePhase = "opening";
-        el.rideTimer = 0.45;
-        SFX.elevatorDing();
+        if (Math.abs(el.targetFloor - el.floor) < 0.02) {
+          el.floor = el.targetFloor;
+          if (rider) {
+            rider.floor = el.targetFloor;
+            rider.y3d = el.targetFloor * FLOOR_H;
+          }
+          el.doorsClosed = false;
+          el.ridePhase = "opening";
+          el.rideTimer = 0.4;
+          SFX.elevatorDing();
+        }
+      } else if (el.ridePhase === "opening") {
+        el.rideTimer -= dt;
+        if (el.rideTimer <= 0) {
+          el.ridePhase = "idle";
+          el.ridingHeroId = null;
+        }
       }
-    } else if (el.ridePhase === "opening") {
-      el.rideTimer -= dt;
-      if (el.rideTimer <= 0) {
-        el.ridePhase = "idle";
-        el.ridingHeroId = null;
-      }
-    }
+    });
   }
 
   function updateActiveHeroManual(h, dt) {
-    if (state.elevator.ridePhase !== "idle" && state.elevator.ridingHeroId === h.id) {
+    if (state.elevators.some((el) => el.ridePhase !== "idle" && el.ridingHeroId === h.id)) {
       h.isMoving = false;
       updateInteractionUI(h);
       return;
@@ -1101,9 +1054,9 @@
 
       const yaw = W3D.getCameraYaw();
       const fwdX = -Math.sin(yaw);
-      const fwdZ = Math.cos(yaw);
-      const rightX = -fwdZ;
-      const rightZ = fwdX;
+      const fwdZ = -Math.cos(yaw);
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
 
       let vx = fwdX * moveFwd + rightX * moveRight;
       let vz = fwdZ * moveFwd + rightZ * moveRight;
@@ -1159,7 +1112,7 @@
         return { type: "hero", hero: other };
       }
     }
-    if (h.floor === 0 && Math.hypot(-6.0 - h.x3d, 6.2 - h.z3d) < 3.5) {
+    if (h.floor === W3D.KINGA_POS.floor && Math.hypot(W3D.KINGA_POS.x - h.x3d, W3D.KINGA_POS.z - h.z3d) < 3.6) {
       return { type: "kinga" };
     }
     return null;
@@ -1252,19 +1205,24 @@
     if (h.id === "mirek" && h.isSmoking) swagOverlay.classList.remove("hidden");
     else swagOverlay.classList.add("hidden");
 
-    // Ekspres kawy w 101 Baza IT (-16.4, 10.2, P1)
-    if (h.floor === 1 && Math.hypot(h.x3d + 16.4, h.z3d - 10.2) < 2.3 && state.coffeeCooldown <= 0) {
+    // Ekspres kawy w 501 Baza IT (Piętro 5)
+    if (h.floor === W3D.COFFEE_POS.floor && Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) < 2.5 && state.coffeeCooldown <= 0) {
       coffeePrompt.classList.remove("hidden");
     } else {
       coffeePrompt.classList.add("hidden");
     }
 
-    const inElev = Math.abs(h.x3d) < 1.3 && h.z3d < -2.0 && h.z3d > -4.8;
-    if (inElev) {
+    const elevMeta = W3D.getElevatorsMeta();
+    const nearEvIdx = elevMeta.findIndex((ev) => h.x3d > -4.6 && h.x3d < 0.8 && Math.abs(h.z3d - ev.zCenter) < 1.9);
+    if (nearEvIdx !== -1 && isFloorAccessible(h.floor)) {
+      state.activeElevatorIdx = nearEvIdx;
+      const activeEl = state.elevators[nearEvIdx];
       elevatorPanel.classList.remove("hidden");
-      elevDisplay.textContent = `P${Math.round(state.elevator.floor)}`;
+      const titleEl = document.getElementById("elev-title-txt");
+      if (titleEl) titleEl.textContent = `🛗 ${elevMeta[nearEvIdx].name} Centrali`;
+      elevDisplay.textContent = `P${Math.round(activeEl.floor)}`;
       elevatorPanel.querySelectorAll(".elev-floor-btn").forEach((btn) => {
-        btn.classList.toggle("current", Number(btn.dataset.floor) === Math.round(state.elevator.floor));
+        btn.classList.toggle("current", Number(btn.dataset.floor) === Math.round(activeEl.floor));
       });
     } else {
       elevatorPanel.classList.add("hidden");
@@ -1415,75 +1373,33 @@
     const aiSpeed = (4.2 + h.stats.speed * 0.025) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult;
     h.isMoving = false;
 
-    // Płynne, bezpieczne ścieżki AI przechodzące WYŁĄCZNIE przez otwory drzwiowe!
-    if (h.aiPhase === "to_corridor" && h.targetRoomId) {
-      const doorX = h.floor === 0 ? (h.x3d > 5.5 ? 12 : -6) : (h.x3d < -6 ? -12 : h.x3d > 6 ? 12 : 0);
-      if (h.z3d > 2.8) {
-        moveTowards3D(h, doorX, 2.7, aiSpeed, dt);
-      } else if (moveTowards3D(h, doorX, 0.2, aiSpeed, dt)) {
-        h.aiPhase = h.floor !== roomMap[h.targetRoomId].floor ? "to_elev_approach" : "to_door";
-      }
-    } else if (h.aiPhase === "to_corridor_from_yard" && h.targetRoomId) {
-      if (h.z3d < -3.0) {
-        moveTowards3D(h, -6.0, -2.9, aiSpeed, dt);
-      } else if (moveTowards3D(h, -6.0, 0.2, aiSpeed, dt)) {
-        h.aiPhase = h.floor !== roomMap[h.targetRoomId].floor ? "to_elev_approach" : "to_door";
-      }
-    } else if (h.aiPhase === "to_elev_approach") {
-      if (moveTowards3D(h, 0, 0.2, aiSpeed, dt)) {
-        h.aiPhase = "to_elev";
-      }
-    } else if (h.aiPhase === "to_elev") {
-      if (moveTowards3D(h, 0, -3.5, aiSpeed, dt)) {
-        const destFloor = roomMap[h.targetRoomId].floor;
-        h.floor = destFloor;
-        h.y3d = destFloor * FLOOR_H;
-        h.aiPhase = "from_elev";
-      }
-    } else if (h.aiPhase === "from_elev") {
-      if (moveTowards3D(h, 0, 0.2, aiSpeed, dt)) {
-        h.aiPhase = "to_door";
-      }
-    } else if (h.aiPhase === "to_door" && h.targetRoomId) {
-      const dest = roomMap[h.targetRoomId];
-      if (dest.outdoor) {
-        if (moveTowards3D(h, -6.0, 0.2, aiSpeed, dt)) {
-          h.aiPhase = "to_yard_exit";
-        }
-      } else {
-        if (moveTowards3D(h, dest.x, 0.2, aiSpeed, dt)) {
-          h.aiPhase = "to_room_entry";
-        }
-      }
-    } else if (h.aiPhase === "to_yard_exit") {
-      if (moveTowards3D(h, -6.0, -3.5, aiSpeed, dt)) {
-        h.aiPhase = "to_room";
-      }
-    } else if (h.aiPhase === "to_room_entry" && h.targetRoomId) {
-      const dest = roomMap[h.targetRoomId];
-      if (moveTowards3D(h, dest.x, 3.2, aiSpeed, dt)) {
-        h.aiPhase = "to_room";
-      }
-    } else if (h.aiPhase === "to_room" && h.targetRoomId) {
-      const dest = roomMap[h.targetRoomId];
-      const st = W3D.getTaskStation(dest.id);
-      const tx = h.targetTicketId && st ? st.heroX : dest.x;
-      const tz = h.targetTicketId && st ? st.heroZ : (dest.outdoor ? dest.z : 3.8);
-      if (moveTowards3D(h, tx, tz, aiSpeed, dt)) {
-        h.roomId = dest.id;
-        h.targetRoomId = null;
-        if (dest.id === "f0_palarnia" && h.id === "mirek") {
-          h.isSmoking = true;
-          h.smokeTimer = 18;
-          h.aiPhase = "idle";
-          if (state.selectedHeroId === "mirek") SFX.swagBeat();
-        } else if (h.targetTicketId) {
-          startWorking(h, h.targetTicketId);
-          h.targetTicketId = null;
-        } else {
-          const autoT = state.tickets.find((t) => t.roomId === h.roomId && t.best.includes(h.id));
-          if (autoT) startWorking(h, autoT.id);
-          else h.aiPhase = "idle";
+    // Płynne ścieżki AI po Budynku C (korytarz pierścieniowy, 2 windy po lewej, brak przenikania przez ściany!)
+    if (h.aiPhase === "walking" && h.waypoints && h.waypoints.length > 0) {
+      const wp = h.waypoints[0];
+      if (moveTowards3D(h, wp.x, wp.z, aiSpeed, dt)) {
+        h.waypoints.shift();
+        if (wp.action === "elevate" && wp.targetFloor !== undefined) {
+          h.floor = wp.targetFloor;
+          h.y3d = wp.targetFloor * FLOOR_H;
+          SFX.elevatorDing();
+        } else if (wp.action === "arrive" || h.waypoints.length === 0) {
+          const dest = roomMap[h.targetRoomId];
+          h.roomId = h.targetRoomId;
+          h.targetRoomId = null;
+          if (dest && dest.id === "f0_palarnia" && h.id === "mirek") {
+            h.isSmoking = true;
+            h.smokeTimer = 18;
+            h.aiPhase = "idle";
+            if (state.selectedHeroId === "mirek") SFX.swagBeat();
+          } else if (h.targetTicketId) {
+            const tid = h.targetTicketId;
+            h.targetTicketId = null;
+            startWorking(h, tid);
+          } else {
+            const autoT = state.tickets.find((t) => t.roomId === h.roomId && t.best.includes(h.id));
+            if (autoT) startWorking(h, autoT.id);
+            else h.aiPhase = "idle";
+          }
         }
       }
     } else if (h.aiPhase === "working") {
@@ -1509,7 +1425,7 @@
     if (hero.id === "jacek" && ticket.roomId === "f5_drogi_prawne") mult += 0.35;
     if (hero.id === "daniel" && ticket.category === "bureaucracy") mult += 0.45;
     if (hero.id === "maciek2" && ticket.category === "trivial") mult += 0.5;
-    if (ticket.roomId === "f1_serwerownia" && state.upgrades.has("up_esd")) mult += 0.25;
+    if (ticket.roomId === "f5_serwerownia" && state.upgrades.has("up_esd")) mult += 0.25;
     if (ticket.templateId === "t_dok_ploter" && state.upgrades.has("up_toner")) mult += 0.4;
     return mult;
   }
@@ -1798,8 +1714,11 @@
 
     W3D.getCollectibles().forEach((c) => (c.collected = false));
     initHeroes();
-    const startFl = state.heroes[0].floor;
-    state.elevator = { floor: startFl, targetFloor: startFl, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null };
+    state.elevators = [
+      { floor: 5, targetFloor: 5, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null },
+      { floor: 1, targetFloor: 1, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null }
+    ];
+    state.activeElevatorIdx = 0;
     updateSelectionUI();
     updateHUD();
 
@@ -1932,7 +1851,10 @@
         const hero = state.heroes[Number(e.key) - 1];
         if (hero) switchActiveHero(hero.id);
       } else if (e.code === "KeyC" && state.running && !MG.active) {
-        drinkCoffee();
+        const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
+        if (activeHero && activeHero.floor === W3D.COFFEE_POS.floor && Math.hypot(activeHero.x3d - W3D.COFFEE_POS.x, activeHero.z3d - W3D.COFFEE_POS.z) < 2.5) {
+          drinkCoffee();
+        }
       } else if ((e.code === "KeyQ" || e.code === "KeyR" || e.code === "KeyE") && state.running && !MG.active) {
         const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
         if (activeHero && activeHero.aiPhase === "working" && state.activeChallenge && state.activeChallenge.type === "sequence") {
