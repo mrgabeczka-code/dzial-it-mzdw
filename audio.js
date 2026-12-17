@@ -150,6 +150,24 @@ class SoundEngine {
     }
   }
 
+  voiceBlip(pitchMul = 1.0) {
+    if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    const f = (240 + Math.random() * 55) * pitchMul;
+    osc.frequency.setValueAtTime(f, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(80, f * 0.9), now + 0.032);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.035, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
   play(name) {
     if (typeof this[name] === "function") this[name]();
   }

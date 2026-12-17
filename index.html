@@ -238,42 +238,70 @@
   <!-- MODAL: EKRAN STARTOWY -->
   <div id="start-modal" class="modal-overlay">
     <div class="modal-box start-box">
-      <div class="start-badge">OPOWIEŚĆ • CENTRALA MZDW • UL. KOLEJOWA</div>
+      <div class="start-badge">OPERACJA PIĄTEK • CENTRALA MZDW • UL. KOLEJOWA</div>
       <h1>DZIAŁ IT: OPERACJA PIĄTEK</h1>
-      <p class="start-teaser">Tajemnica przetargu DW 634 i faktury widmo. 5 aktów, decyzje, tropy i 4 zakończenia — bez losowego nawalania zadaniami.</p>
-      <button id="btn-start-game" class="primary-btn" style="margin-top:14px;">ROZPOCZNIJ HISTORIĘ (07:30)</button>
-    </div>
-  </div>
-
-  <!-- MODAL: DIALOG FABULARNY (RPG) -->
-  <div id="dialogue-modal" class="modal-overlay hidden">
-    <div class="modal-box dialogue-box" id="dialogue-card">
-      <div class="dlg-header">
-        <div class="dlg-avatar" id="dlg-avatar"></div>
-        <div class="dlg-speaker-meta">
-          <div class="dlg-speaker" id="dlg-speaker">Daniel</div>
-          <div class="dlg-unit" id="dlg-unit">Kierownik IT • Pokój 501</div>
-        </div>
-        <div class="dlg-step" id="dlg-step">1/3</div>
+      <p class="start-teaser">Tajemnica przetargu DW 634 i faktury widmo. Rozbudowana fabuła, soczyste dialogi, śledztwo w 5 aktach i pełna ekipa na ul. Kolejowej.</p>
+      <div class="start-stats-row">
+        <span class="start-pill"><b>5</b> Aktów</span>
+        <span class="start-pill"><b>19</b> Scen i zadań</span>
+        <span class="start-pill"><b>5</b> Tropów</span>
+        <span class="start-pill"><b>4</b> Zakończenia</span>
+        <span class="start-pill"><b>6</b> Cut-scenek 3D</span>
       </div>
-      <div class="dlg-body" id="dlg-body"></div>
-      <div class="dlg-choices" id="dlg-choices"></div>
+      <button id="btn-start-game" class="primary-btn start-cta">ROZPOCZNIJ HISTORIĘ (07:30)</button>
     </div>
   </div>
 
-  <!-- MODAL: NOTATNIK ŚLEDZTWA (TROPY I DECYZJE) -->
+  <!-- KINOWY PANEL DIALOGOWY RPG (zakotwiczony u dołu — nie zasłania postaci 3D!) -->
+  <div id="dialogue-modal" class="modal-overlay dialogue-overlay hidden">
+    <div class="dialogue-shell" id="dialogue-card">
+      <div class="dlg-accent-bar" id="dlg-accent-bar"></div>
+      <div class="dlg-portrait-col">
+        <div class="dlg-avatar" id="dlg-avatar"></div>
+      </div>
+      <div class="dlg-main-col">
+        <div class="dlg-header">
+          <div class="dlg-speaker-meta">
+            <div class="dlg-speaker-row">
+              <span class="dlg-speaker" id="dlg-speaker">Daniel</span>
+              <span class="dlg-mood-pill" id="dlg-mood">Odprawa</span>
+            </div>
+            <div class="dlg-unit" id="dlg-unit">Kierownik IT • Pokój 501</div>
+          </div>
+          <div class="dlg-dots" id="dlg-dots"></div>
+          <div class="dlg-step" id="dlg-step">1/3</div>
+        </div>
+        <div class="dlg-body" id="dlg-body"></div>
+        <div class="dlg-fx-row hidden" id="dlg-fx-row"></div>
+        <div class="dlg-choices" id="dlg-choices"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOTATNIK ŚLEDZTWA (3 ZAKŁADKI: TROPY / DECYZJE / ZAKOŃCZENIA) -->
   <div id="clues-modal" class="modal-overlay hidden">
     <div class="modal-box clues-box">
       <div class="modal-header">
         <div>
           <h2>🔍 Notatnik śledztwa — Operacja Piątek</h2>
-          <p>Zebrane tropy odblokowują opcje w rozmowach i prowadzą do sekretnego finału (5/5 tropów, dowód USB, brak blefu i Audyt ≥90%).</p>
+          <p>Śledź zebrane poszlaki, podjęte decyzje i warunki odblokowania sekretnego finału S+.</p>
         </div>
         <div class="shop-balance" id="clues-count-badge">0 / 5</div>
       </div>
-      <div id="clues-list" class="clues-list"></div>
-      <div class="clues-decisions-head">Kluczowe decyzje</div>
-      <div id="clues-decisions" class="clues-decisions"></div>
+      <div class="clues-tabs" id="clues-tabs">
+        <button type="button" class="clues-tab active" data-ctab="clues">🔍 Tropy</button>
+        <button type="button" class="clues-tab" data-ctab="decisions">⚖️ Decyzje</button>
+        <button type="button" class="clues-tab" data-ctab="endings">🏆 Zakończenia</button>
+      </div>
+      <div id="clues-tab-clues" class="clues-tab-pane">
+        <div id="clues-list" class="clues-list"></div>
+      </div>
+      <div id="clues-tab-decisions" class="clues-tab-pane hidden">
+        <div id="clues-decisions" class="clues-decisions"></div>
+      </div>
+      <div id="clues-tab-endings" class="clues-tab-pane hidden">
+        <div id="clues-endings" class="clues-list"></div>
+      </div>
       <div class="modal-footer">
         <button id="btn-close-clues" class="secondary-btn">Zamknij (Esc)</button>
       </div>

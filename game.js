@@ -106,9 +106,12 @@
   const dialogueCard = document.getElementById("dialogue-card");
   const dlgAvatar = document.getElementById("dlg-avatar");
   const dlgSpeaker = document.getElementById("dlg-speaker");
+  const dlgMood = document.getElementById("dlg-mood");
+  const dlgDots = document.getElementById("dlg-dots");
   const dlgUnit = document.getElementById("dlg-unit");
   const dlgStep = document.getElementById("dlg-step");
   const dlgBody = document.getElementById("dlg-body");
+  const dlgFxRow = document.getElementById("dlg-fx-row");
   const dlgChoices = document.getElementById("dlg-choices");
   const storyToast = document.getElementById("story-toast");
   const stKicker = document.getElementById("st-kicker");
@@ -543,6 +546,54 @@
   }
 
   let _dlgChoiceKeys = [];
+  let _dlgTypeTimer = null;
+  let _dlgTypeFull = "";
+  let _dlgTypeDone = true;
+
+  function _stopDlgTypewriter() {
+    if (_dlgTypeTimer) { clearInterval(_dlgTypeTimer); _dlgTypeTimer = null; }
+    _dlgTypeDone = true;
+  }
+
+  function _runDlgTypewriter(text, pitchMul = 1.0) {
+    _stopDlgTypewriter();
+    _dlgTypeFull = text || "";
+    if (!_dlgTypeFull.length) { dlgBody.textContent = ""; return; }
+    let i = 0;
+    _dlgTypeDone = false;
+    dlgBody.textContent = "";
+    _dlgTypeTimer = setInterval(() => {
+      i += 2;
+      if (i >= _dlgTypeFull.length) {
+        dlgBody.textContent = _dlgTypeFull;
+        _stopDlgTypewriter();
+        return;
+      }
+      dlgBody.textContent = _dlgTypeFull.slice(0, i);
+      if (i % 6 === 0 && SFX.voiceBlip) SFX.voiceBlip(pitchMul);
+    }, 18);
+  }
+
+  function _completeDlgTypewriter() {
+    if (_dlgTypeDone) return false;
+    _stopDlgTypewriter();
+    dlgBody.textContent = _dlgTypeFull;
+    return true;
+  }
+
+  function _formatRewardPills(eff, clueId = null) {
+    const pills = [];
+    if (clueId) pills.push({ cls: "clue", text: `🔍 Nowy trop: ${S && S.CLUES[clueId] ? S.CLUES[clueId].title : "Odkryto"}` });
+    if (eff) {
+      if (eff.budget) pills.push({ cls: eff.budget > 0 ? "" : "neg", text: `${eff.budget > 0 ? "+" : ""}${eff.budget} pkt Budżet` });
+      if (eff.stress) pills.push({ cls: eff.stress < 0 ? "" : "neg", text: `${eff.stress > 0 ? "+" : ""}${eff.stress}% Stres` });
+      if (eff.audit) pills.push({ cls: eff.audit > 0 ? "" : "neg", text: `${eff.audit > 0 ? "+" : ""}${eff.audit}% Audyt` });
+      if (eff.server) pills.push({ cls: eff.server > 0 ? "" : "neg", text: `${eff.server > 0 ? "+" : ""}${eff.server}% Serwer` });
+      if (eff.energyAll) pills.push({ cls: "", text: `+${eff.energyAll}% Energia ekipy` });
+    }
+    return pills;
+  }
+
   function openDialogue(dialogueId, onFinish = null) {
     if (!S || !dialogueModal) { if (onFinish) onFinish({}); return; }
     const dlg = S.DIALOGUES[dialogueId];
@@ -550,25 +601,48 @@
 
     state.paused = true;
     state.dialogueOpen = true;
-    dialogueCard.style.borderColor = dlg.color || "#38bdf8";
+    interactPrompt.classList.add("hidden");
+    talkPrompt.classList.add("hidden");
+    doorPrompt.classList.add("hidden");
+    if (storyToast) storyToast.classList.add("hidden");
+    const nfb = document.getElementById("npc-focus-badge");
+    if (nfb) nfb.classList.add("hidden");
+    const accent = dlg.color || "#38bdf8";
+    dialogueCard.style.setProperty("--dlg-col", accent);
+    dialogueCard.style.borderColor = "";
     dlgSpeaker.textContent = dlg.speaker;
     dlgUnit.textContent = dlg.unit || "Centrala MZDW";
+    if (dlgMood) dlgMood.textContent = dlg.mood || "Rozmowa";
+    if (dlgFxRow) { dlgFxRow.classList.add("hidden"); dlgFxRow.innerHTML = ""; }
 
     const heroDef = dlg.avatarHero ? state.heroes.find((h) => h.id === dlg.avatarHero) : null;
     if (heroDef) {
-      dlgAvatar.innerHTML = getHeroSVG(heroDef, 44);
-      dlgAvatar.style.borderColor = heroDef.color || "#38bdf8";
+      dlgAvatar.innerHTML = getHeroSVG(heroDef, 68);
+      dlgAvatar.style.borderColor = heroDef.color || accent;
     } else {
-      const iconMap = { Kinga: "💁‍♀️", "Geodeta Piotr": "👷", "Kadrowa Zofia": "🪪", "Księgowa Ewa": "💼", "Prawnik Beata": "⚖️", "Audytor IOD": "🛡️", "Pan Tomek": "📑", "Dyrektor": "👔", "Ochrona": "👮", "Koord. Ola": "🌐" };
+      const iconMap = { Kinga: "💁‍♀️", "Geodeta Piotr": "👷", "Kadrowa Zofia": "🪪", "Księgowa Ewa": "💼", "Prawnik Beata": "⚖️", "Audytor IOD": "🛡️", "Pan Tomek": "📑", "Dyrektor": "👔", "Ochrona": "👮", "Koord. Ola": "🌐", "Kancelaria": "📦" };
       const ic = iconMap[dlg.speaker] || (dlg.speaker.includes("Telefon") ? "📞" : "💬");
       dlgAvatar.innerHTML = ic;
-      dlgAvatar.style.borderColor = dlg.color || "#38bdf8";
+      dlgAvatar.style.borderColor = accent;
     }
 
     const lines = dlg.lines && dlg.lines.length ? dlg.lines : [""];
+    const pitch = dlg.voicePitch || 1.0;
     let lineIdx = 0;
 
+    function updateDots(activeIdx, isReply = false) {
+      if (!dlgDots) return;
+      if (isReply) {
+        dlgDots.innerHTML = lines.map(() => `<span class="dlg-dot done"></span>`).join("") + `<span class="dlg-dot active"></span>`;
+        return;
+      }
+      dlgDots.innerHTML = lines.map((_, idx) => `<span class="dlg-dot ${idx < activeIdx ? "done" : idx === activeIdx ? "active" : ""}"></span>`).join("");
+    }
+
+    dlgBody.onclick = () => { _completeDlgTypewriter(); };
+
     function finishDialogue(choice) {
+      _stopDlgTypewriter();
       dialogueModal.classList.add("hidden");
       state.dialogueOpen = false;
       state.paused = false;
@@ -576,21 +650,38 @@
       if (onFinish) onFinish(choice || {});
     }
 
-    function showReplyThenFinish(choice) {
+    function showReplyThenFinish(choice, fxPills) {
+      updateDots(lines.length, true);
       dlgStep.textContent = "Reakcja";
-      dlgBody.textContent = choice.reply;
+      _runDlgTypewriter(choice.reply, pitch);
+      if (dlgFxRow && fxPills && fxPills.length) {
+        dlgFxRow.innerHTML = fxPills.map((p) => `<span class="dlg-fx-pill ${p.cls}">${escapeHtml(p.text)}</span>`).join("");
+        dlgFxRow.classList.remove("hidden");
+      } else if (dlgFxRow) {
+        dlgFxRow.classList.add("hidden");
+      }
+      dlgChoices.className = "dlg-choices single-next";
       dlgChoices.innerHTML = "";
       const btn = document.createElement("button");
-      btn.className = "dlg-choice-btn";
-      btn.innerHTML = `<span><span class="dlg-key">[Enter]</span>Dalej →</span><span class="dlg-tone">Kontynuuj</span>`;
-      btn.addEventListener("click", () => { SFX.click(); finishDialogue(choice); });
+      btn.type = "button";
+      btn.className = "dlg-next-btn";
+      btn.innerHTML = `Dalej → <span class="dlg-key-pill">Enter</span>`;
+      const go = () => {
+        if (_completeDlgTypewriter()) return;
+        SFX.click();
+        finishDialogue(choice);
+      };
+      btn.addEventListener("click", go);
       dlgChoices.appendChild(btn);
-      _dlgChoiceKeys = [() => { SFX.click(); finishDialogue(choice); }];
+      _dlgChoiceKeys = [go];
     }
 
     function showChoices() {
+      updateDots(lines.length - 1);
       dlgStep.textContent = `${lines.length}/${lines.length}`;
-      dlgBody.textContent = lines[lines.length - 1];
+      _runDlgTypewriter(lines[lines.length - 1], pitch);
+      if (dlgFxRow) { dlgFxRow.classList.add("hidden"); dlgFxRow.innerHTML = ""; }
+      dlgChoices.className = "dlg-choices";
       dlgChoices.innerHTML = "";
       _dlgChoiceKeys = [];
       const choices = dlg.choices && dlg.choices.length ? dlg.choices : [{ label: "Dalej", tone: "Kontynuuj" }];
@@ -599,17 +690,31 @@
         const missingSecret = ch.requireSecret && !isSecretEndingUnlocked();
         const isLocked = Boolean(missingClue || missingSecret);
         const btn = document.createElement("button");
+        btn.type = "button";
         btn.className = "dlg-choice-btn";
         btn.disabled = isLocked;
-        const clueLbl = missingClue && S.CLUES[ch.requireClue]
-          ? `Brak: ${S.CLUES[ch.requireClue].title}`
+        const toneTxt = missingClue
+          ? "🔒 Brak tropu"
           : missingSecret
-            ? "Wymaga: 5/5 tropów, USB, bez blefu, Audyt ≥90%"
+            ? "🔒 Sekret S+"
             : (ch.tone || "Wybór");
-        btn.innerHTML = `<span><span class="dlg-key">[${idx + 1}]</span>${escapeHtml(ch.label)}</span><span class="dlg-tone">${escapeHtml(clueLbl)}</span>`;
+        const hintTxt = missingClue && S.CLUES[ch.requireClue]
+          ? `Wymaga: ${S.CLUES[ch.requireClue].title}`
+          : missingSecret
+            ? "Wymaga: 5/5 tropów, dowód USB, brak blefu i Audyt ≥90%"
+            : (ch.effectHint || "");
+        btn.innerHTML = `
+          <div class="dlg-choice-left">
+            <div class="dlg-choice-main"><span class="dlg-key">${idx + 1}</span><span>${escapeHtml(ch.label)}</span></div>
+            ${hintTxt ? `<div class="dlg-choice-hint">${escapeHtml(hintTxt)}</div>` : ""}
+          </div>
+          <span class="dlg-tone">${escapeHtml(toneTxt)}</span>
+        `;
         const pick = () => {
           if (isLocked) return;
+          _stopDlgTypewriter();
           SFX.click();
+          const fxPills = _formatRewardPills(ch.effects, ch.clue);
           if (ch.effects) applyStoryEffects(ch.effects);
           if (ch.clue) unlockClue(ch.clue);
           if (ch.flag) state.flags.add(ch.flag);
@@ -617,7 +722,7 @@
             state.decisions.push({ time: formatTime(state.gameMinutes), act: state.storyAct, text: `${dlg.speaker}: ${ch.label.replace(/[„”]/g, "")}` });
             addLog(`Wybrałeś: ${ch.label}`, "info", dlg.speaker);
           }
-          if (ch.reply) showReplyThenFinish(ch);
+          if (ch.reply) showReplyThenFinish(ch, fxPills);
           else finishDialogue(ch);
         };
         btn.addEventListener("click", pick);
@@ -628,13 +733,22 @@
 
     function showLine() {
       if (lineIdx < lines.length - 1) {
+        updateDots(lineIdx);
         dlgStep.textContent = `${lineIdx + 1}/${lines.length}`;
-        dlgBody.textContent = lines[lineIdx];
+        _runDlgTypewriter(lines[lineIdx], pitch);
+        if (dlgFxRow) { dlgFxRow.classList.add("hidden"); dlgFxRow.innerHTML = ""; }
+        dlgChoices.className = "dlg-choices single-next";
         dlgChoices.innerHTML = "";
         const btn = document.createElement("button");
-        btn.className = "dlg-choice-btn";
-        btn.innerHTML = `<span><span class="dlg-key">[Enter]</span>Dalej →</span><span class="dlg-tone">Czytaj</span>`;
-        const next = () => { SFX.click(); lineIdx++; showLine(); };
+        btn.type = "button";
+        btn.className = "dlg-next-btn";
+        btn.innerHTML = `Dalej → <span class="dlg-key-pill">Enter</span>`;
+        const next = () => {
+          if (_completeDlgTypewriter()) return;
+          SFX.click();
+          lineIdx++;
+          showLine();
+        };
         btn.addEventListener("click", next);
         _dlgChoiceKeys = [next];
         dlgChoices.appendChild(btn);
@@ -1523,6 +1637,8 @@
         const canSend = !!q.allowSend;
         const recHero = (canSend && q.recommended && q.recommended[0]) ? state.heroes.find((h) => h.id === q.recommended[0]) : null;
         const hintText = isHere ? "📍 Jesteś na miejscu — naciśnij [G]" : `🚶 ${q.locationHint || getQuestPlaceLabel(q.roomId)}`;
+        const rewPills = _formatRewardPills(q.reward, null).map((p) => `<span class="quest-rew-pill">${escapeHtml(p.text)}</span>`).join("");
+        const pillLabel = isMain ? (q.moodTag || "Cel główny") : "Błahe • Opcjonalne";
         const btnLabel = isHere
           ? (q.actionLabel || "Rozpocznij scenę")
           : `🔒 ${rInfo && rInfo.outdoor ? "Wyjdź na Palarnię" : `Wejdź do ${rInfo ? rInfo.num : "pokoju"} (${floorShort})`}`;
@@ -1531,11 +1647,12 @@
         card.id = `qcard-${q.id}`;
         card.innerHTML = `
           <div class="quest-kicker-row">
-            <span class="quest-type-pill">${isMain ? "Cel główny" : "Błahe • Opcjonalne"}</span>
+            <span class="quest-type-pill">${escapeHtml(pillLabel)}</span>
             <span class="scene-room-pill">${rInfo ? `${rInfo.icon} ${rInfo.num} · ${floorShort}` : "Centrala"}</span>
           </div>
           <div class="scene-headline">${escapeHtml(q.headline)}</div>
           <div class="scene-story">${escapeHtml(q.summary)}</div>
+          ${rewPills ? `<div class="quest-reward-row">${rewPills}</div>` : ""}
           <div class="quest-loc-hint ${isHere ? "here" : ""}">${escapeHtml(hintText)}</div>
           <div class="scene-footer">
             <button class="quest-primary-btn ${isHere ? "" : "locked-remote"}" data-startq="${q.id}">${escapeHtml(btnLabel)}</button>
@@ -3518,6 +3635,34 @@
         ? state.decisions.map((d) => `<div class="clue-dec-item"><strong>${escapeHtml(d.time)} · Akt ${d.act}</strong> — ${escapeHtml(d.text)}</div>`).join("")
         : `<div class="clue-dec-empty">Brak zapisanych decyzji — przed Tobą pierwsze wybory!</div>`;
     }
+    const endListEl = document.getElementById("clues-endings");
+    if (endListEl && S.ENDINGS) {
+      const secOk = isSecretEndingUnlocked();
+      endListEl.innerHTML = Object.entries(S.ENDINGS).map(([eid, eObj]) => {
+        const isSec = eid === "secret";
+        return `
+          <div class="clue-row ${isSec && !secOk ? "locked" : ""}">
+            <div class="clue-row-icon">${isSec ? (secOk ? "🌟" : "🔒") : "🏆"}</div>
+            <div>
+              <div class="clue-row-title">${escapeHtml(eObj.title)} (${escapeHtml(eObj.grade)})</div>
+              <div class="clue-row-desc">${escapeHtml(eObj.condition || eObj.subtitle)}${isSec ? (secOk ? " — ODBLOKOWANE!" : ` — postęp: ${state.clues.size}/5 tropów, Audyt ${Math.round(state.auditScore)}%`) : ""}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+    const tabBtns = document.querySelectorAll("#clues-tabs .clues-tab");
+    tabBtns.forEach((tb) => {
+      tb.onclick = () => {
+        SFX.click();
+        tabBtns.forEach((b) => b.classList.toggle("active", b === tb));
+        ["clues", "decisions", "endings"].forEach((k) => {
+          const pane = document.getElementById(`clues-tab-${k}`);
+          if (pane) pane.classList.toggle("hidden", k !== tb.dataset.ctab);
+        });
+      };
+    });
+    if (tabBtns[0]) tabBtns[0].click();
     cluesModal.classList.remove("hidden");
   }
 
@@ -3535,6 +3680,7 @@
 
   function exitToMainMenu() {
     if (_activeCutscene) { _activeCutscene = null; if (W3D.clearCutsceneCamera) W3D.clearCutsceneCamera(); }
+    _stopDlgTypewriter();
     state.cutsceneOpen = false;
     if (cutsceneOverlay) cutsceneOverlay.classList.add("hidden");
     const ctrlHintExit = document.getElementById("controls-hint");
@@ -3547,6 +3693,7 @@
     pauseModal.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
     if (dialogueModal) dialogueModal.classList.add("hidden");
+    _stopDlgTypewriter();
     if (storyToast) storyToast.classList.add("hidden");
     repairHud.classList.add("hidden");
     swagOverlay.classList.add("hidden");
@@ -3620,12 +3767,14 @@
     state.decisions = [];
     state.endingId = null;
     state.dialogueOpen = false;
+    _stopDlgTypewriter();
     state.cutsceneOpen = false;
     _activeCutscene = null;
     if (W3D.clearCutsceneCamera) W3D.clearCutsceneCamera();
     if (cutsceneOverlay) cutsceneOverlay.classList.add("hidden");
     state.storyToastTimer = 0;
     if (dialogueModal) dialogueModal.classList.add("hidden");
+    _stopDlgTypewriter();
     if (storyToast) storyToast.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
     state.upgrades.clear();
@@ -3707,6 +3856,7 @@
     coffeePrompt.classList.add("hidden");
     crisisBanner.classList.add("hidden");
     if (dialogueModal) dialogueModal.classList.add("hidden");
+    _stopDlgTypewriter();
     if (storyToast) storyToast.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
     exitFullscreen();
