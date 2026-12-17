@@ -2784,7 +2784,7 @@
   }
 
   function hitsCharacterCollider(selfHero, nx, nz) {
-    const minDist = 0.72;
+    const minDist = 0.56;
     for (const other of state.heroes) {
       if (other.id === selfHero.id) continue;
       if (other.floor !== selfHero.floor) continue;
@@ -2795,22 +2795,35 @@
     for (const npc of W3D.getNPCs()) {
       const npcFloor = Math.round(npc.y / FLOOR_H);
       if (npcFloor !== selfHero.floor) continue;
-      if (Math.hypot(npc.curX - nx, npc.curZ - nz) < 0.65) {
+      const dx = npc.curX - nx;
+      const dz = npc.curZ - nz;
+      const d = Math.hypot(dx, dz);
+      if (npc.isCorridorWalker) {
+        // Spacerowicza na korytarzu można lekko popchnąć i łatwo ominąć!
+        if (d < 0.62 && W3D.pushCorridorWalker) {
+          const ux = d > 0.01 ? dx / d : 0;
+          const uz = d > 0.01 ? dz / d : 1;
+          // Lekkie odsunięcie do przodu + w bok (nigdy w ścianę — clamp w pushCorridorWalker)
+          W3D.pushCorridorWalker(npc, (ux - uz * 0.45) * 0.09, (uz + ux * 0.45) * 0.09);
+        }
+        continue;
+      }
+      if (d < 0.48) {
         return true;
       }
     }
     return false;
   }
 
-  // Zależność separacji postaci + płynne omijanie (składowa styczna zapobiega czołowym blokadom!)
+  // Zależność separacji postaci + płynne omijanie (siedzącego bohatera NIE wolno wypychać z krzesła!)
   function resolveCharacterSeparation() {
     const minSep = 0.88;
     for (let i = 0; i < state.heroes.length; i++) {
       const a = state.heroes[i];
-      if (a.aiPhase === "working" || a.aiPhase === "riding_elev") continue;
+      if (a.aiPhase === "working" || a.aiPhase === "riding_elev" || a.isSitting) continue;
       for (let j = i + 1; j < state.heroes.length; j++) {
         const b = state.heroes[j];
-        if (b.aiPhase === "working" || b.aiPhase === "riding_elev") continue;
+        if (b.aiPhase === "working" || b.aiPhase === "riding_elev" || b.isSitting) continue;
         if (a.floor !== b.floor) continue;
         const dx = a.x3d - b.x3d;
         const dz = a.z3d - b.z3d;
@@ -2935,33 +2948,31 @@
   function getElevatorCallCandidate(h) {
     if (!isFloorAccessible(h.floor)) return null;
     const elevMeta = W3D.getElevatorsMeta();
-    // 1) Fizyczny panel przywołania na ścianie między szybami (x = -1.472, z = 0.0)
-    if (h.x3d >= -1.68 && h.x3d <= -0.18 && Math.abs(h.z3d) < 0.92) {
-      const anyHere = state.elevators.findIndex((el) => el.ridePhase === "idle" && Math.round(el.floor) === h.floor && el.queue.length === 0);
-      if (anyHere === -1) {
-        const waitingIdx = state.elevators.findIndex((el) => el.queue.some((q) => q.isPlayerCall && q.fromFloor === h.floor) || (el.stage === "pickup" && el.targetFloor === h.floor));
-        if (waitingIdx !== -1) {
-          const elW = state.elevators[waitingIdx];
-          return { idx: waitingIdx, isWallPanel: true, name: elevMeta[waitingIdx].name, el: elW, qPos: 0 };
-        }
-        return { idx: -1, isWallPanel: true, name: "dowolna", el: null, qPos: -1 };
-      }
+    // Przywoływanie działa WYŁĄCZNIE przez fizyczny przycisk ścienny między szybami (NIE drzwi windy!)
+    if (h.x3d < -1.68 || h.x3d > -0.18 || Math.abs(h.z3d) >= 0.92) return null;
+    const pPos = W3D.getElevCallPanelPos ? W3D.getElevCallPanelPos(h.floor) : { x: -1.472, y: h.floor * FLOOR_H + 1.24, z: 0.0 };
+    if (W3D.getLookDot && W3D.getLookDot(h, pPos.x, pPos.y, pPos.z) < 0.62) return null;
+    const anyHere = state.elevators.findIndex((el) => el.ridePhase === "idle" && Math.round(el.floor) === h.floor && el.queue.length === 0);
+    if (anyHere !== -1) return null;
+    const waitingIdx = state.elevators.findIndex((el) => el.queue.some((q) => q.isPlayerCall && q.fromFloor === h.floor) || (el.stage === "pickup" && el.targetFloor === h.floor));
+    if (waitingIdx !== -1) {
+      return { idx: waitingIdx, isWallPanel: true, name: elevMeta[waitingIdx].name, el: state.elevators[waitingIdx], qPos: 0 };
     }
-    // 2) Strefa bezpośrednio przed drzwiami szybu A lub B
-    const idx = elevMeta.findIndex((ev) => h.x3d >= -1.75 && h.x3d <= -0.35 && Math.abs(h.z3d - ev.zCenter) < 0.95);
-    if (idx === -1) return null;
-    const el = state.elevators[idx];
-    if (el.ridePhase === "idle" && Math.round(el.floor) === h.floor && el.queue.length === 0) return null;
-    const qPos = el.queue.findIndex((q) => q.isPlayerCall && q.fromFloor === h.floor);
-    return { idx, isWallPanel: false, name: elevMeta[idx].name, el, qPos };
+    return { idx: -1, isWallPanel: true, name: "dowolna", el: null, qPos: -1 };
   }
 
   function getActiveEAction(h) {
     if (h.aiPhase === "working" || h.aiPhase === "entering_elev" || h.aiPhase === "exiting_elev") return null;
     if (h.isSitting) return { type: "stand_up" };
     const elevMeta = W3D.getElevatorsMeta();
-    const insideEv = elevMeta.some((ev) => h.x3d >= -4.65 && h.x3d <= -1.75 && Math.abs(h.z3d - ev.zCenter) < 1.55);
-    if (insideEv) return null;
+    const insideEvIdx = elevMeta.findIndex((ev) => h.x3d >= -4.65 && h.x3d <= -1.75 && Math.abs(h.z3d - ev.zCenter) < 1.55);
+    if (insideEvIdx !== -1) {
+      if (W3D.getAimedElevatorButton) {
+        const aimed = W3D.getAimedElevatorButton(h, insideEvIdx, state.elevators[insideEvIdx]);
+        if (aimed) return { type: "elev_cab_btn", evIdx: insideEvIdx, fl: aimed.fl, accessible: aimed.accessible };
+      }
+      return null;
+    }
     const call = getElevatorCallCandidate(h);
     if (call) return { type: "elev_call", call };
     const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
@@ -2990,10 +3001,16 @@
       sitHeroOnChair(h, act.seat, null);
       return true;
     }
+    if (act.type === "elev_cab_btn") {
+      state.activeElevatorIdx = act.evIdx;
+      h.interactAnim = { type: "press_btn", timer: 0.45, maxTimer: 0.45 };
+      if (W3D.pressElevatorButton) W3D.pressElevatorButton(act.evIdx, act.fl);
+      startElevatorRide(h, act.fl);
+      return true;
+    }
     if (act.type === "elev_call") {
       h.interactAnim = { type: "press_btn", timer: 0.55, maxTimer: 0.55 };
       if (act.call.isWallPanel && act.call.qPos === -1) callBestElevatorToFloor(h.floor);
-      else if (act.call.qPos === -1) callElevatorToFloor(act.call.idx, h.floor);
       return true;
     }
     if (act.type === "interact" && window.WorldInteract) {
@@ -4047,30 +4064,30 @@
 
     const elevMeta = W3D.getElevatorsMeta();
     const insideEvIdx = elevMeta.findIndex((ev) => h.x3d >= -4.65 && h.x3d <= -1.75 && Math.abs(h.z3d - ev.zCenter) < 1.55);
-    if (insideEvIdx === -1) {
-      state.elevPanelDismissedIdx = -1;
-      elevatorPanel.classList.add("hidden");
-    } else if (isFloorAccessible(h.floor)) {
-      state.activeElevatorIdx = insideEvIdx;
-      const activeEl = state.elevators[insideEvIdx];
-      if (state.elevPanelDismissedIdx === insideEvIdx || activeEl.ridePhase !== "idle") {
-        elevatorPanel.classList.add("hidden");
-      } else {
-        elevatorPanel.classList.remove("hidden");
-        const titleEl = document.getElementById("elev-title-txt");
-        if (titleEl) titleEl.textContent = `${insideEvIdx === 1 ? "B" : "A"} • Centrala`;
-        elevDisplay.textContent = `P${Math.round(activeEl.floor)}`;
-        elevatorPanel.querySelectorAll(".elev-floor-btn").forEach((btn) => {
-          btn.classList.toggle("current", Number(btn.dataset.floor) === Math.round(activeEl.floor));
-        });
-      }
-    } else {
-      elevatorPanel.classList.add("hidden");
-    }
+    // Zamiast wyskakującego okienka używamy fizycznych przycisków 0..6 na panelu w kabinie windy!
+    if (elevatorPanel) elevatorPanel.classList.add("hidden");
+    if (insideEvIdx !== -1) state.activeElevatorIdx = insideEvIdx;
 
-    // Jedno źródło prawdy dla [E]: tylko jedna czynność naraz i dopiero bardzo blisko celu!
-    const eAct = insideEvIdx === -1 ? getActiveEAction(h) : (h.isSitting ? { type: "stand_up" } : null);
-    if (eAct && eAct.type === "stand_up") {
+    // Jedno źródło prawdy dla [E]: fizyczne przyciski w kabinie, przycisk ścienny, krzesło, drzwi lub obiekt!
+    const eAct = getActiveEAction(h);
+    if (eAct && eAct.type === "elev_cab_btn") {
+      const el = state.elevators[eAct.evIdx];
+      const fName = eAct.fl === 0 ? "Parter" : `Piętro ${eAct.fl}`;
+      doorPrompt.classList.remove("hidden");
+      if (el && el.ridePhase !== "idle") {
+        btnDoorAction.textContent = "🛗 Winda w ruchu...";
+        btnDoorAction.disabled = true;
+      } else if (eAct.fl === Math.round(el ? el.floor : h.floor)) {
+        btnDoorAction.textContent = `• ${fName} (obecne)`;
+        btnDoorAction.disabled = true;
+      } else if (!eAct.accessible) {
+        btnDoorAction.textContent = `🔒 ${fName} — brak dostępu`;
+        btnDoorAction.disabled = false;
+      } else {
+        btnDoorAction.textContent = `[E] ${fName}`;
+        btnDoorAction.disabled = false;
+      }
+    } else if (eAct && eAct.type === "stand_up") {
       doorPrompt.classList.remove("hidden");
       btnDoorAction.disabled = false;
       btnDoorAction.textContent = "[E] Wstań z krzesła";

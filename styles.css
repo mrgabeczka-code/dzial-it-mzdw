@@ -314,7 +314,7 @@ body.camera-dragging #scene-container canvas {
 
 #action-prompts-bar {
   position: absolute;
-  bottom: clamp(116px, 12vh, 174px);
+  bottom: clamp(148px, 17.5vh, 214px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 15;

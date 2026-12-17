@@ -2563,32 +2563,39 @@ window.World3D = (function () {
       rail.rotation.x = Math.PI / 2;
       rail.position.set(-1.26, 0.88, 0);
 
-      // Pionowy panel fizycznych przycisków pięter (0..6) na ścianie bocznej
-      const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.12, 0.05), panelMat);
+      // Pionowy panel fizycznych przycisków pięter (0..6) na ścianie bocznej — w pełni klikalny celownikiem!
+      const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.40, 1.24, 0.05), panelMat);
       pBox.position.set(0.92, 1.28, 1.48);
-      const pScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.22, 0.22),
-        new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture(ev.id === 0 ? "A" : "B", "#090d16", "#38bdf8", "#38bdf8", 82) })
-      );
-      pScreen.position.set(0.92, 1.66, 1.452);
+      const romanInit = ["0", "I", "II", "III", "IV", "V", "VI"][ev.floor] || String(ev.floor);
+      const pScreenMat = new THREE.MeshBasicMaterial({ map: makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", romanInit, 0, false) });
+      const pScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.14), pScreenMat);
+      pScreen.position.set(0.92, 1.74, 1.452);
       pScreen.rotation.y = Math.PI;
       grp.add(cabFloor, cabCeil, cabLight, backWall, sideA, sideB, mFrame, mGlass, mSheen, rail, pBox, pScreen);
+      ev.pScreenMat = pScreenMat;
+      ev.pScreenLastKey = "";
+      ev.cabButtons = [];
 
       const accessible = [0, 1, 2, 5];
       for (let fl = 0; fl <= 6; fl++) {
         const isOpen = accessible.includes(fl);
-        const btnMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.024, 12), isOpen ? btnOnMat : btnLockMat);
+        const btnMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.026, 14), isOpen ? btnOnMat : btnLockMat);
         btnMesh.rotation.x = Math.PI / 2;
-        const col = fl % 2 === 0 ? -0.068 : 0.068;
-        const rowY = 0.90 + Math.floor(fl / 2) * 0.165;
+        const col = fl % 2 === 0 ? -0.088 : 0.088;
+        const rowY = 0.85 + Math.floor(fl / 2) * 0.185;
         btnMesh.position.set(0.92 + col, rowY, 1.448);
-        const lbl = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.062, 0.062),
-          new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture(String(fl), isOpen ? "#064e3b" : "#7f1d1d", "#f8fafc", isOpen ? "#34d399" : "#f87171", 74) })
-        );
-        lbl.position.set(0.92 + col, rowY, 1.433);
+        const lblMat = new THREE.MeshBasicMaterial({
+          map: makeSquareBadgeTexture(String(fl), isOpen ? "#064e3b" : "#7f1d1d", "#f8fafc", isOpen ? "#34d399" : "#f87171", 78)
+        });
+        const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.082), lblMat);
+        lbl.position.set(0.92 + col, rowY, 1.432);
         lbl.rotation.y = Math.PI;
         grp.add(btnMesh, lbl);
+        ev.cabButtons.push({
+          fl, accessible: isOpen, mesh: btnMesh, lbl, lblMat,
+          localX: 0.92 + col, localY: rowY, localZ: 1.432, baseBtnZ: 1.448,
+          pressTimer: 0, lastTexKey: ""
+        });
       }
 
       grp.position.set(-3.2, 0, ev.zCenter);
@@ -3946,6 +3953,40 @@ window.World3D = (function () {
         }
       }
       ev.doorOpenAmt = ev.doorL[curFlIdx] ? Math.abs(ev.doorL[curFlIdx].mesh.position.z - ev.doorL[curFlIdx].baseZ) / 0.8 : 0;
+      // Aktualizacja ekranu i fizycznych przycisków wewnątrz kabiny windy (hover + cel jazdy + animacja wciśnięcia!)
+      if (ev.pScreenMat) {
+        const sk = `${ev.id}|${curFlTxt}|${dir}`;
+        if (ev.pScreenLastKey !== sk) {
+          ev.pScreenLastKey = sk;
+          ev.pScreenMat.map = makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, false);
+          ev.pScreenMat.needsUpdate = true;
+        }
+      }
+      if (ev.cabButtons && ev.cabButtons.length) {
+        const _ahCab = state.heroes.find((x) => x.id === state.selectedHeroId);
+        const aimedBtn = (_ahCab && _ahCab.x3d >= -4.55 && _ahCab.x3d <= -1.75 && Math.abs(_ahCab.z3d - ev.zCenter) < 1.55)
+          ? getAimedElevatorButton(_ahCab, idx, es)
+          : null;
+        for (let bi = 0; bi < ev.cabButtons.length; bi++) {
+          const cb = ev.cabButtons[bi];
+          if (cb.pressTimer > 0) cb.pressTimer = Math.max(0, cb.pressTimer - dt);
+          const pushIn = cb.pressTimer > 0 ? Math.sin((cb.pressTimer / 0.28) * Math.PI) * 0.014 : 0;
+          cb.mesh.position.z = cb.baseBtnZ + pushIn;
+          cb.lbl.position.z = cb.localZ + pushIn;
+          const isHover = !!(aimedBtn && aimedBtn.fl === cb.fl);
+          const isCur = cb.fl === curFlIdx;
+          const isTgt = es.ridePhase !== "idle" && cb.fl === Math.round(es.targetFloor);
+          const bg = !cb.accessible ? (isHover ? "#991b1b" : "#7f1d1d") : (isTgt ? "#059669" : (isCur ? "#0c4a6e" : (isHover ? "#1e3a2f" : "#064e3b")));
+          const bd = isHover ? "#facc15" : (isTgt ? "#6ee7b7" : (isCur ? "#38bdf8" : (cb.accessible ? "#34d399" : "#f87171")));
+          const fg = isHover ? "#fef08a" : "#f8fafc";
+          const tk = `${cb.fl}|${bg}|${bd}|${fg}`;
+          if (cb.lastTexKey !== tk) {
+            cb.lastTexKey = tk;
+            cb.lblMat.map = makeSquareBadgeTexture(String(cb.fl), bg, fg, bd, 78);
+            cb.lblMat.needsUpdate = true;
+          }
+        }
+      }
     });
     // Podświetlenie fizycznego panelu przywołania windy na każdym otwartym piętrze
     Object.keys(elevCallPanels).forEach((fk) => {
@@ -4105,7 +4146,15 @@ window.World3D = (function () {
           const wp = npc.corridorRoute[npc.corridorIdx];
           goalX = wp[0];
           goalZ = wp[1];
-          if (Math.hypot(goalX - npc.curX, goalZ - npc.curZ) < 0.22) {
+          // Ruch prawostronny w korytarzu, żeby mijać się swobodnie bez blokowania środka!
+          const segDx = goalX - npc.curX;
+          const segDz = goalZ - npc.curZ;
+          if (Math.abs(segDx) > Math.abs(segDz) + 0.5 && (Math.abs(wp[1] - 4.8) < 0.3 || Math.abs(wp[1] + 4.8) < 0.3)) {
+            goalZ += segDx > 0 ? 0.34 : -0.34;
+          } else if (Math.abs(segDz) > Math.abs(segDx) + 0.5 && Math.abs(wp[0] + 0.35) < 0.3) {
+            goalX += segDz > 0 ? -0.26 : 0.26;
+          }
+          if (Math.hypot(wp[0] - npc.curX, wp[1] - npc.curZ) < 0.42) {
             npc.corridorPause = Math.random() < 0.35 ? (1.8 + Math.random() * 2.4) : 0.15;
             if (npc.corridorLoop) {
               npc.corridorIdx = (npc.corridorIdx + 1) % npc.corridorRoute.length;
@@ -4115,6 +4164,16 @@ window.World3D = (function () {
               else if (ni2 < 0) { npc.corridorDir = 1; ni2 = 1; }
               npc.corridorIdx = ni2;
             }
+          }
+        }
+        // Aktywne ustępowanie miejsca graczowi na korytarzu (płynnie w bok, z zachowaniem ścian!)
+        if (activeHero && activeFloor === npcFloor) {
+          const pdx = npc.curX - activeHero.x3d;
+          const pdz = npc.curZ - activeHero.z3d;
+          const pd = Math.hypot(pdx, pdz);
+          if (pd > 0.01 && pd < 1.35) {
+            const sidePush = (1.35 - pd) * 1.45 * dt;
+            pushCorridorWalker(npc, (pdx / pd) * sidePush, (pdz / pd) * sidePush);
           }
         }
       }
@@ -4970,7 +5029,14 @@ window.World3D = (function () {
       activeHero.sitBlend = damp(activeHero.sitBlend || 0, activeHero.isSitting ? 1 : 0, 8.5, dt);
       const sitEyeH = activeHero.id === "maciek2" ? 1.28 : 1.18;
       const eyeH = baseEyeH + (sitEyeH - baseEyeH) * activeHero.sitBlend;
-      const eyePos = _v1.set(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY + iDip, activeHero.z3d + rightZ * bobSide);
+      // Siedząc, oczy są lekko przed oparciem/zagłówkiem fotela (+0.12m w przód siedziska — ZERO krzesła przed twarzą!)
+      const sYaw = (activeHero.isSitting && activeHero.seatInfo) ? (activeHero.seatInfo.rotY || 0) : (activeHero.rotY || 0);
+      const sitFwd = 0.12 * activeHero.sitBlend;
+      const eyePos = _v1.set(
+        activeHero.x3d + Math.sin(sYaw) * sitFwd + rightX * bobSide,
+        activeHero.y3d + eyeH + bobY + iDip,
+        activeHero.z3d + Math.cos(sYaw) * sitFwd + rightZ * bobSide
+      );
       const lookDir = _v2.set(
         -Math.sin(camState.yaw) * Math.cos(camState.pitch + iPitch),
         Math.sin(camState.pitch + iPitch),
@@ -5101,6 +5167,58 @@ window.World3D = (function () {
     return { ok: true, isOpen: willOpen, locked: false };
   }
 
+  function getAimedElevatorButton(h, evIdx, elevState) {
+    const ev = elevators[evIdx];
+    if (!ev || !ev.cabButtons || !h) return null;
+    const cp = Math.cos(camState.pitch || 0);
+    const fwdX = -Math.sin(camState.yaw) * cp;
+    const fwdY = Math.sin(camState.pitch || 0);
+    const fwdZ = -Math.cos(camState.yaw) * cp;
+    if (fwdZ <= 0.12) return null; // Panel znajduje się na ścianie +Z kabiny
+    const ox = camera ? camera.position.x : h.x3d;
+    const oy = camera ? camera.position.y : (h.y3d + 1.62);
+    const oz = camera ? camera.position.z : h.z3d;
+    const cabY = (elevState ? elevState.floor : ev.floor) * FLOOR_H;
+    const panelZ = ev.zCenter + 1.432;
+    const t = (panelZ - oz) / fwdZ;
+    if (t < 0.08 || t > 2.8) return null;
+    const hx = ox + fwdX * t;
+    const hy = oy + fwdY * t;
+    let best = null, bestD = 0.088;
+    for (let i = 0; i < ev.cabButtons.length; i++) {
+      const cb = ev.cabButtons[i];
+      const bx = -3.2 + cb.localX;
+      const by = cabY + cb.localY;
+      const d = Math.hypot(hx - bx, hy - by);
+      if (d < bestD) { bestD = d; best = cb; }
+    }
+    return best ? { fl: best.fl, accessible: best.accessible, dist: t } : null;
+  }
+
+  function pressElevatorButton(evIdx, fl) {
+    const ev = elevators[evIdx];
+    if (!ev || !ev.cabButtons) return;
+    const b = ev.cabButtons.find((x) => x.fl === fl);
+    if (b) b.pressTimer = 0.28;
+  }
+
+  function pushCorridorWalker(npc, dx, dz) {
+    if (!npc || !npc.isCorridorWalker) return;
+    const fl = Math.round(npc.y / FLOOR_H);
+    const nx = npc.curX + dx;
+    const nz = npc.curZ + dz;
+    // Bezpieczne granice korytarza: można go popchnąć na bok, ale NIGDY w ścianę!
+    const fake = { floor: fl, y3d: npc.y, activeFlightBase: null, halfFloor: null };
+    if (canStandAt(nx, nz, fake, lastActiveState)) {
+      npc.curX = nx;
+      npc.curZ = nz;
+    } else if (canStandAt(nx, npc.curZ, fake, lastActiveState)) {
+      npc.curX = nx;
+    } else if (canStandAt(npc.curX, nz, fake, lastActiveState)) {
+      npc.curZ = nz;
+    }
+  }
+
   return {
     init,
     update,
@@ -5121,6 +5239,9 @@ window.World3D = (function () {
     getElevatorsMeta: () => [{ id: 0, name: "A", zCenter: 1.9 }, { id: 1, name: "B", zCenter: -1.9 }],
     getElevCallPanelPos: (fl) => ({ x: -1.472, y: fl * FLOOR_H + 1.24, z: 0.0 }),
     getElevatorDoorOpenAmt: (idx) => (elevators[idx] ? (elevators[idx].doorOpenAmt || 0) : 0),
+    getAimedElevatorButton,
+    pressElevatorButton,
+    pushCorridorWalker,
     getNearestSeat: (h, maxDist = 1.55) => {
       if (!h) return null;
       const cp = Math.cos(camState.pitch || 0);
