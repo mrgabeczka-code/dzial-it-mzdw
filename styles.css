@@ -1619,7 +1619,7 @@ body.camera-dragging #scene-container canvas {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 16px 362px 98px 20px;
+  padding: 16px 24px 68px 24px;
 }
 
 .dialogue-shell {
@@ -2937,6 +2937,775 @@ body.camera-dragging #scene-container canvas {
 }
 
 .crisis-btn:hover { filter: brightness(1.1); }
+
+/* ============================================================================
+   UNIWERSALNY STYL RPG MINI-GIER + KSIĄŻKA [J] + KOŁO POSTACI GTA 5 [Tab]
+   ============================================================================ */
+.ctrl-btn.book-btn {
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.85), rgba(180, 83, 9, 0.85));
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+  font-weight: 800;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+
+.hud-meter-top, .hud-label { white-space: nowrap; }
+.hud-meter { min-width: 122px; }
+.hud-budget { min-width: 82px; white-space: nowrap; }
+.hud-brand { min-width: 0; }
+.hud-title { white-space: nowrap; font-size: 13px; }
+.hud-controls { flex-shrink: 0; }
+.ctrl-btn.shop-btn { white-space: nowrap; padding: 5px 10px; }
+
+.ctrl-btn.book-btn:hover { filter: brightness(1.12); }
+
+/* Pływające alerty w prawym górnym rogu widoku 3D (zastępują prawy pasek) */
+#floating-alerts {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 13;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(290px, 34vw);
+  pointer-events: none;
+}
+
+#floating-alerts > .sidebar-section {
+  pointer-events: auto;
+  border-radius: 11px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+}
+
+/* Przesunięty pasek podpowiedzi sterowania (wolne miejsce po lewej na awatar aktywnej postaci) */
+#controls-hint {
+  left: auto;
+  right: 14px;
+  bottom: 12px;
+  transform: none;
+}
+
+/* Kompaktowy wskaźnik aktywnego bohatera w lewym dolnym rogu */
+.active-hero-chip {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(11, 17, 32, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 16px;
+  padding: 7px 12px 7px 7px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.ahc-avatar-btn {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ahc-ring {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  padding: 3px;
+  background: conic-gradient(#3b82f6 100%, rgba(148, 163, 184, 0.18) 0);
+}
+
+.ahc-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #0f172a;
+  overflow: hidden;
+}
+
+.ahc-key {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #0f172a;
+  border: 1px solid #fbbf24;
+  color: #fde68a;
+  font-size: 9.5px;
+  font-weight: 900;
+}
+
+.ahc-meta { min-width: 106px; }
+.ahc-name-row { display: flex; align-items: center; gap: 6px; }
+.ahc-name { font-size: 13.5px; font-weight: 900; color: #f8fafc; }
+
+.ahc-floor {
+  font-size: 9px;
+  font-weight: 800;
+  color: #bae6fd;
+  background: rgba(14, 165, 233, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.ahc-status {
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-top: 1px;
+  white-space: nowrap;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ahc-skill-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.ahc-skill-btn {
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 9.5px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+
+.ahc-skill-btn.cd {
+  opacity: 0.6;
+  background: rgba(30, 41, 69, 0.7);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+.ahc-hint-pill {
+  font-size: 9px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(30, 41, 69, 0.65);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+/* ==================== GTA 5 KOŁO WYBORU POSTACI [Tab] ==================== */
+#gta-wheel-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  background: radial-gradient(circle at center, rgba(2, 6, 23, 0.52) 0%, rgba(2, 6, 23, 0.82) 100%);
+  display: grid;
+  place-items: center;
+}
+
+.gta-wheel-arena {
+  position: relative;
+  width: 440px;
+  height: 440px;
+  max-width: 92vw;
+  max-height: 92vh;
+}
+
+.gta-wheel-ring {
+  position: absolute;
+  inset: 42px;
+  border-radius: 50%;
+  border: 2px dashed rgba(148, 163, 184, 0.28);
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.38) 0%, rgba(15, 23, 42, 0.78) 68%, transparent 72%);
+  pointer-events: none;
+}
+
+.gta-wheel-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 26, 0.98));
+  border: 2px solid var(--gwc-col, #38bdf8);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 14px;
+  pointer-events: none;
+}
+
+.gwc-name { font-size: 18px; font-weight: 900; color: #f8fafc; }
+.gwc-role { font-size: 10.5px; color: #93c5fd; font-weight: 700; margin-top: 2px; }
+.gwc-meta { font-size: 10px; color: #cbd5e1; margin-top: 6px; }
+.gwc-bar { width: 100px; height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); overflow: hidden; margin: 6px 0 5px; }
+#gwc-en-fill { height: 100%; background: #10b981; border-radius: 999px; }
+.gwc-hint { font-size: 9px; color: #94a3b8; line-height: 1.25; }
+
+.gta-wheel-node {
+  position: absolute;
+  width: 108px;
+  transform: translate(-50%, -50%);
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid rgba(148, 163, 184, 0.28);
+  border-radius: 16px;
+  padding: 8px 6px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  color: #f8fafc;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+}
+
+.gta-wheel-node:hover,
+.gta-wheel-node.focused {
+  transform: translate(-50%, -50%) scale(1.1);
+  border-color: var(--node-col, #38bdf8);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 0 0 2px color-mix(in srgb, var(--node-col, #38bdf8) 45%, transparent);
+}
+
+.gta-wheel-node.active {
+  border-color: var(--node-col, #38bdf8);
+  background: rgba(24, 36, 62, 0.96);
+}
+
+.gwn-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 3px;
+  display: grid;
+  place-items: center;
+}
+
+.gwn-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #0b1120;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.gwn-name { font-size: 12px; font-weight: 900; color: #f8fafc; }
+.gwn-floor { font-size: 9px; font-weight: 800; color: #bae6fd; }
+.gwn-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #0f172a;
+  font-size: 10px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  border: 2px solid #0f172a;
+}
+
+.gwn-key {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #0f172a;
+  border: 1px solid #64748b;
+  color: #e2e8f0;
+  font-size: 9.5px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+
+/* ==================== KSIĄŻKA / DZIENNIK EKIPY [J] ==================== */
+#book-modal.book-overlay {
+  z-index: 115;
+  background: rgba(2, 6, 23, 0.72);
+  padding: 18px;
+}
+
+.book-shell {
+  width: min(1040px, 95vw);
+  height: min(630px, 86vh);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(160deg, #1b1724 0%, #0f1526 100%);
+  border: 2px solid rgba(217, 164, 65, 0.58);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 0 4px rgba(15, 23, 42, 0.9) inset;
+  overflow: hidden;
+}
+
+.book-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(15, 19, 34, 0.96);
+  border-bottom: 1px solid rgba(217, 164, 65, 0.28);
+  flex-wrap: wrap;
+}
+
+.book-brand {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fef3c7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.book-act-pill {
+  font-size: 10px;
+  font-weight: 800;
+  color: #0f172a;
+  background: #fbbf24;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.book-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.book-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(30, 41, 69, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-bottom: 2px solid transparent;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.book-tab:hover { border-color: rgba(251, 191, 36, 0.5); color: #fff; }
+.book-tab.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: var(--tab-col, #fbbf24);
+  color: #fff;
+}
+
+.btab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tab-col, #fbbf24);
+}
+
+.btab-count {
+  font-size: 9px;
+  font-weight: 900;
+  background: #f59e0b;
+  color: #0f172a;
+  border-radius: 999px;
+  padding: 0 5px;
+  min-width: 16px;
+  text-align: center;
+}
+
+.book-close-btn {
+  background: rgba(30, 41, 69, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.book-close-btn:hover { border-color: #f87171; color: #fecaca; }
+
+.book-spread {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 14px 1.25fr;
+  background: linear-gradient(180deg, #161d31 0%, #0f1628 100%);
+}
+
+.book-spine {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.48), rgba(217, 164, 65, 0.14) 50%, rgba(0, 0, 0, 0.48));
+  border-left: 1px solid rgba(255, 255, 255, 0.04);
+  border-right: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.book-page {
+  overflow-y: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.book-page.left {
+  background: radial-gradient(circle at top left, rgba(217, 164, 65, 0.06), transparent 60%);
+}
+
+.book-hero-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.book-hero-portrait {
+  width: 78px;
+  height: 78px;
+  border-radius: 18px;
+  border: 2px solid var(--bh-col, #38bdf8);
+  background: #0b1120;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.book-hero-name { font-size: 22px; font-weight: 900; color: #f8fafc; }
+.book-hero-role { font-size: 12px; color: #93c5fd; font-weight: 700; margin-top: 2px; }
+.book-hero-loc { font-size: 11px; color: #fde68a; margin-top: 4px; }
+
+.book-info-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 11px 13px;
+}
+
+.bic-title {
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #fbbf24;
+  margin-bottom: 5px;
+}
+
+.bic-body { font-size: 12.5px; color: #e2e8f0; line-height: 1.44; }
+
+.book-meter-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-bottom: 4px;
+}
+
+.book-bar-bg { height: 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; margin-bottom: 8px; }
+.book-bar-fill { height: 100%; border-radius: 999px; }
+
+.book-action-row {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.book-btn-primary, .book-btn-skill {
+  flex: 1;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1px solid #38bdf8;
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
+  color: #fff;
+}
+
+.book-btn-skill {
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, #b45309, #d97706);
+}
+
+.book-btn-primary:disabled, .book-btn-skill:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.book-page-heading {
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #fde68a;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(217, 164, 65, 0.24);
+}
+
+.book-empty {
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  text-align: center;
+  color: #94a3b8;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* ==================== UNIWERSALNY STYL RPG DLA MINI-GIER ==================== */
+.minigame-box.rpg-mg {
+  --mg-accent: #38bdf8;
+  position: relative;
+  max-width: 720px;
+  width: 92vw;
+  background: linear-gradient(160deg, rgba(16, 22, 40, 0.98) 0%, rgba(9, 13, 25, 0.99) 100%);
+  border: 1px solid color-mix(in srgb, var(--mg-accent) 55%, rgba(148, 163, 184, 0.25));
+  border-radius: 18px;
+  padding: 20px 22px 22px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.mg-accent-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  background: var(--mg-accent);
+}
+
+.mg-rpg-header {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.mg-rpg-kicker {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.85px;
+  text-transform: uppercase;
+  color: var(--mg-accent);
+  background: color-mix(in srgb, var(--mg-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mg-accent) 38%, transparent);
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-bottom: 5px;
+}
+
+.minigame-box.rpg-mg #minigame-title {
+  color: #f8fafc;
+  font-size: 19px;
+  font-weight: 900;
+  margin: 0;
+}
+
+.minigame-box.rpg-mg #minigame-sub {
+  color: #94a3b8;
+  font-size: 12px;
+  margin: 3px 0 0;
+}
+
+.rpg-mg-timer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.rpg-mg-timer-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+  display: flex;
+  gap: 5px;
+}
+
+.rpg-mg-timer-meta strong { color: #fde68a; }
+
+.rpg-mg-bar {
+  flex: 1;
+  height: 9px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.rpg-mg-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--mg-accent), #34d399);
+  transition: width 0.14s linear;
+}
+
+.rpg-dots { display: flex; gap: 5px; align-items: center; }
+.rpg-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(148, 163, 184, 0.28); }
+.rpg-dot.done { background: #10b981; }
+.rpg-dot.active { width: 18px; border-radius: 999px; background: var(--mg-accent); }
+
+.rpg-mg-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.rpg-mg-portrait {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  border: 2px solid var(--mg-accent);
+  background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--mg-accent) 30%, #1e293b), #0b1120 78%);
+  display: grid;
+  place-items: center;
+  font-size: 34px;
+  flex-shrink: 0;
+}
+
+.rpg-mg-mood {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #f8fafc;
+  background: #0f172a;
+  border: 1px solid var(--mg-accent);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.rpg-mg-bubble {
+  flex: 1;
+  background: rgba(30, 41, 69, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-left: 3px solid var(--mg-accent);
+  border-radius: 12px;
+  padding: 10px 13px;
+}
+
+.rpg-mg-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--mg-accent);
+  margin-bottom: 3px;
+}
+
+.rpg-mg-text { font-size: 13.5px; font-weight: 700; color: #f8fafc; line-height: 1.4; }
+
+.rpg-mg-feedback {
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 8px 11px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(14, 165, 233, 0.14);
+  color: #bae6fd;
+}
+
+.rpg-mg-feedback.ok { border-color: rgba(52, 211, 153, 0.45); background: rgba(6, 78, 59, 0.34); color: #a7f3d0; }
+.rpg-mg-feedback.err { border-color: rgba(248, 113, 113, 0.5); background: rgba(127, 29, 29, 0.34); color: #fecaca; }
+
+.rpg-mg-list { display: flex; flex-direction: column; gap: 8px; }
+
+.rpg-mg-opt {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  background: rgba(20, 29, 49, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.rpg-mg-opt:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--mg-accent);
+  background: color-mix(in srgb, var(--mg-accent) 16%, rgba(20, 29, 49, 0.96));
+}
+
+.rpg-mg-opt:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.rmo-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--mg-accent) 18%, rgba(15, 23, 42, 0.9));
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.rmo-text { flex: 1; font-size: 13px; font-weight: 700; color: #f8fafc; }
+
+.rmo-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--mg-accent);
+  background: color-mix(in srgb, var(--mg-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mg-accent) 36%, transparent);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.rmo-key {
+  font-size: 10px;
+  font-weight: 900;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
 
 /* NOWE MINI-GRY 11+1 */
 .minigame-box { max-width: 720px; width: 92vw; }

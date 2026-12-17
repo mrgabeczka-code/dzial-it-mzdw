@@ -59,7 +59,8 @@
     </div>
 
     <div class="hud-controls">
-      <button id="btn-pause" class="ctrl-btn" title="Pauza (Spacja)">⏸️</button>
+      <button id="btn-book" class="ctrl-btn book-btn" title="Dziennik Ekipy (J)">📖 Dziennik</button>
+      <button id="btn-pause" class="ctrl-btn" title="Pauza (ESC)">⏸️</button>
       <button id="btn-speed" class="ctrl-btn" title="Prędkość 1x / 2x">1x</button>
       <button id="btn-mute" class="ctrl-btn" title="Wycisz dźwięki">🔊</button>
       <button id="btn-shop" class="ctrl-btn shop-btn" title="Sklep Wniosków Daniela">🛒 Sklep</button>
@@ -92,12 +93,63 @@
       <!-- Podpowiedź sterowania FPP 3D -->
       <div id="controls-hint">
         <span><b>WASD</b> Ruch</span> •
-        <span><b>Przytrzymaj LPM</b> Obrót kamery</span> •
-        <span><b>E</b> Akcja / Drzwi / Napraw</span> •
-        <span><b>G</b> Mini-gra ⚡</span> •
+        <span><b>LPM</b> Kamera</span> •
+        <span><b>PPM</b> Umiejętność ⚡</span> •
+        <span><b>Tab</b> Koło postaci</span> •
+        <span><b>J</b> Książka</span> •
+        <span><b>E</b> Akcja</span> •
+        <span><b>G</b> Scena</span> •
         <span><b>F</b> Rozmowa</span> •
-        <span><b>1–5</b> Postać</span> •
         <span><b>ESC</b> Menu</span>
+      </div>
+
+      <!-- Kompaktowy wskaźnik aktywnej postaci (zastępuje dolny pasek!) -->
+      <div id="active-hero-chip" class="active-hero-chip">
+        <button type="button" class="ahc-avatar-btn" id="ahc-wheel-btn" title="Otwórz koło postaci (Tab)">
+          <span class="ahc-ring" id="ahc-ring"><span class="ahc-avatar" id="ahc-avatar"></span></span>
+          <span class="ahc-key" id="ahc-key">1</span>
+        </button>
+        <div class="ahc-meta">
+          <div class="ahc-name-row">
+            <span class="ahc-name" id="ahc-name">Maciek</span>
+            <span class="ahc-floor" id="ahc-floor">P5</span>
+          </div>
+          <div class="ahc-status" id="ahc-status">Aktywny</div>
+          <div class="ahc-skill-row">
+            <button type="button" class="ahc-skill-btn" id="ahc-skill-btn" title="Użyj umiejętności specjalnej (PPM)">⚡ PPM</button>
+            <span class="ahc-hint-pill">Tab Ekipa</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Powiadomienia pływające (przeniesione z paska bocznego!) -->
+      <div id="floating-alerts">
+        <div class="sidebar-section crisis-banner hidden" id="crisis-banner">
+          <div class="crisis-meta"><span>Zwrot akcji</span><span>Pokój 201</span></div>
+          <div class="crisis-desc">Księgowa kliknęła „Faktura_ZUS_2026.pdf.exe” — pora na sztafetę ekipy.</div>
+          <button id="btn-open-crisis" class="crisis-btn">Uruchom sztafetę</button>
+        </div>
+        <div class="sidebar-section kinga-banner hidden" id="kinga-banner">
+          <span class="kinga-icon">🔍</span>
+          <div class="kinga-body">
+            <div class="kinga-kicker">Ostatni trop</div>
+            <div id="kinga-banner-text">...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GTA 5 KOŁO WYBORU POSTACI (przytrzymaj Tab lub kliknij awatar!) -->
+      <div id="gta-wheel-overlay" class="hidden">
+        <div class="gta-wheel-arena" id="gta-wheel-arena">
+          <div class="gta-wheel-ring"></div>
+          <div class="gta-wheel-center" id="gta-wheel-center">
+            <div class="gwc-name" id="gwc-name">Maciek</div>
+            <div class="gwc-role" id="gwc-role">Full-Stack Ratownik</div>
+            <div class="gwc-meta" id="gwc-meta">P5 • Aktywny</div>
+            <div class="gwc-bar"><div id="gwc-en-fill" style="width:100%"></div></div>
+            <div class="gwc-hint">Kliknij lub puść Tab • PPM: umiejętność</div>
+          </div>
+        </div>
       </div>
 
       <!-- Nakładka animacji naprawy w FPP (różnorodne wyzwania zależne od zadania) -->
@@ -193,55 +245,23 @@
         </div>
       </div>
     </section>
-
-    <!-- PRAWY PANEL BOCZNY: DZIENNIK FABULARNY (5 AKTÓW) -->
-    <aside id="right-sidebar">
-      <div class="sidebar-section chapter-card" id="story-chapter-card">
-        <div class="chapter-meta">
-          <span class="chapter-kicker" id="chapter-kicker">AKT 1/5 • KAMPANIA</span>
-          <button type="button" class="chapter-clues" id="chapter-clues" title="Otwórz Notatnik śledztwa (Tropy i decyzje)">🔍 Tropy: 0/5</button>
-        </div>
-        <div class="chapter-title" id="chapter-title">Kawa i zacięta mapa</div>
-        <div class="chapter-desc" id="chapter-desc">Spokojny poranek szybko pęka — Kinga ma niepokojące wieści, a w 502 utknęła jedyna mapa DW 634.</div>
-        <div class="act-steps" id="act-steps">
-          <span class="act-seg active"></span><span class="act-seg"></span><span class="act-seg"></span><span class="act-seg"></span><span class="act-seg"></span>
-        </div>
-      </div>
-
-      <div class="sidebar-section crisis-banner hidden" id="crisis-banner">
-        <div class="crisis-meta"><span>Zwrot akcji</span><span>Pokój 201</span></div>
-        <div class="crisis-desc">Księgowa kliknęła „Faktura_ZUS_2026.pdf.exe” — pora na finałową sztafetę ekipy.</div>
-        <button id="btn-open-crisis" class="crisis-btn">Uruchom sztafetę</button>
-      </div>
-
-      <div class="sidebar-section kinga-banner hidden" id="kinga-banner">
-        <span class="kinga-icon">🔍</span>
-        <div class="kinga-body">
-          <div class="kinga-kicker">Ostatni trop</div>
-          <div id="kinga-banner-text">...</div>
-        </div>
-      </div>
-
-      <div class="sidebar-section tickets-panel">
-        <div class="section-header">
-          <span>🎯 Aktualny cel</span>
-          <span class="badge calm" id="ticket-count-badge">Akt 1</span>
-        </div>
-        <div id="tickets-list" class="scroll-area"></div>
-      </div>
-
-      <div class="sidebar-section log-panel">
-        <div class="section-header">
-          <span>📜 Kronika i decyzje</span>
-          <span class="section-hint">najnowsze na górze</span>
-        </div>
-        <div id="event-log" class="scroll-area story-timeline"></div>
-      </div>
-    </aside>
   </main>
 
-  <!-- DOLNY PANEL EKIPY (5 BOHATERÓW) -->
-  <footer id="crew-panel"></footer>
+  <!-- KSIĄŻKA / DZIENNIK EKIPY Z ZAKŁADKAMI POSTACI [J] (zastępuje prawy pasek!) -->
+  <div id="book-modal" class="modal-overlay book-overlay hidden">
+    <div class="book-shell">
+      <div class="book-topbar">
+        <div class="book-brand">📖 Dziennik Ekipy <span class="book-act-pill" id="book-act-pill">Akt 1/5</span></div>
+        <div class="book-tabs" id="book-tabs"></div>
+        <button type="button" class="book-close-btn" id="btn-close-book" title="Zamknij (J / Esc)">✕ [J]</button>
+      </div>
+      <div class="book-spread">
+        <div class="book-page left" id="book-page-left"></div>
+        <div class="book-spine"></div>
+        <div class="book-page right" id="book-page-right"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL: EKRAN STARTOWY -->
   <div id="start-modal" class="modal-overlay">
@@ -333,15 +353,17 @@
     </div>
   </div>
 
-  <!-- MODAL: MINI-GRY -->
+  <!-- MODAL: MINI-GRY (UNIWERSALNY STYL RPG) -->
   <div id="minigame-modal" class="modal-overlay hidden">
-    <div class="modal-box minigame-box">
-      <div class="modal-header">
+    <div class="modal-box minigame-box rpg-mg" id="minigame-box">
+      <div class="mg-accent-bar" id="mg-accent-bar"></div>
+      <div class="modal-header mg-rpg-header">
         <div>
+          <div class="mg-rpg-kicker" id="minigame-kicker">INTERAKCJA • ZADANIE</div>
           <h2 id="minigame-title">MINI-GRA</h2>
           <p id="minigame-sub"></p>
         </div>
-        <button id="btn-cancel-minigame" class="secondary-btn small">Anuluj</button>
+        <button id="btn-cancel-minigame" class="secondary-btn small">Anuluj [Esc]</button>
       </div>
       <div id="minigame-body"></div>
     </div>

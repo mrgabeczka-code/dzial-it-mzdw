@@ -44,6 +44,13 @@ window.MiniGames = {
     if (box) box.classList.remove("kinga-mode");
   },
 
+  _setTheme(accent, kicker) {
+    const box = document.getElementById("minigame-box");
+    const kEl = document.getElementById("minigame-kicker");
+    if (box) box.style.setProperty("--mg-accent", accent || "#38bdf8");
+    if (kEl) kEl.textContent = kicker || "INTERAKCJA • ZADANIE";
+  },
+
   start(type, ticket, onWin, onFail) {
     this.close();
     this.active = true;
@@ -53,6 +60,27 @@ window.MiniGames = {
     const subEl = document.getElementById("minigame-sub");
 
     modal.classList.remove("hidden");
+
+    const themes = {
+      canon_drag: ["#f59e0b", "SERWIS • PLOTER"],
+      plotter: ["#f59e0b", "SERWIS • PLOTER"],
+      usb_deploy: ["#3b82f6", "WDROŻENIE • USB"],
+      phone_interview: ["#38bdf8", "LINIA ALARMOWA • WYWIAD"],
+      patchpanel: ["#06b6d4", "SIEĆ • PATCHPANEL"],
+      tinder_ad: ["#a855f7", "ACTIVE DIRECTORY"],
+      ad: ["#a855f7", "ACTIVE DIRECTORY"],
+      smoke_nego: ["#a855f7", "PALARNIA • ROZMOWA"],
+      proxmox_drag: ["#10b981", "SERWEROWNIA • KLASTER"],
+      microwave_ups: ["#f59e0b", "ZASILANIE • REFLEKS"],
+      papers_3: ["#eab308", "OBIEG DOKUMENTÓW"],
+      papers: ["#eab308", "OBIEG DOKUMENTÓW"],
+      director_shield: ["#38bdf8", "DYPLOMACJA • NARADA"],
+      spot_absurd: ["#fbbf24", "SZYBKA DIAGNOZA"],
+      kinga_chat: ["#ec4899", "RECEPCJA • ROZMOWA"],
+      crisis_ransomware: ["#ef4444", "ALARM • SZTAFETA EKIPY"]
+    };
+    const [acc, kick] = themes[type] || ["#f59e0b", "INTERAKCJA • ZADANIE"];
+    this._setTheme(acc, kick);
 
     if (type === "canon_drag" || type === "plotter") {
       this._runCanonDrag(titleEl, subEl, body, ticket, onWin, onFail);
@@ -327,77 +355,107 @@ window.MiniGames = {
   // 3. MACIEK: Głuchy telefon z Rejonu (Gostynin / Wołomin / Ciechanów)
   // --------------------------------------------------------------------------
   _runPhoneInterview(titleEl, subEl, body, ticket, onWin, onFail) {
-    titleEl.textContent = "📞 Głuchy telefon z Rejonu";
-    subEl.textContent = "3-stopniowy wywiad detektywistyczny pod presją czasu. Wybieraj mądre pytania i zrestartuj VPN!";
+    titleEl.textContent = "Głuchy telefon z Rejonu";
+    subEl.textContent = "Zadawaj spokojne pytania, żeby odkryć przyczynę i przywrócić połączenie.";
 
     let timeLeft = 22;
     let stage = 0;
 
     const stages = [
       {
-        prompt: 'Pracownik z Rejonu krzyczy: „Panie Maćku, nic nie działa, wszystko zniknęło!”',
+        mood: "Panika",
+        prompt: "Panie Maćku, nic nie działa, wszystko zniknęło!",
         options: [
-          { text: "Czy na listwie pod biurkiem świeci się czerwony przycisk?", ok: true, reply: "Pracownik: „Tak, listwa świeci! Komputer działa, ale system Rejonu nie ładuje.”" },
-          { text: "Proszę otworzyć cmd i wpisać ipconfig /all", ok: false, reply: "Pracownik wpada w panikę: „Gdzie?! Jakie pekonfig?! Nic tu nie rozumiem!” (-4s)" },
-          { text: "Proszę zrestartować bezpieczniki na korytarzu", ok: false, reply: "Wyłączył światło całej księgowości! (-4s)" }
+          { icon: "🔌", tag: "Prąd", text: "„Czy na listwie pod biurkiem świeci się czerwony przycisk?”", ok: true, reply: "Tak, listwa świeci! Komputer działa, ale system nie ładuje." },
+          { icon: "💻", tag: "Konsola", text: "„Proszę otworzyć cmd i wpisać ipconfig /all”", ok: false, reply: "Gdzie?! Jakie pekonfig?! Nic tu nie rozumiem! (−4s)" },
+          { icon: "⚡", tag: "Ryzyko", text: "„Proszę zrestartować bezpieczniki na korytarzu”", ok: false, reply: "Wyłączył światło całej księgowości! (−4s)" }
         ]
       },
       {
-        prompt: "Ustalono, że prąd jest. Co teraz sprawdzasz?",
+        mood: "Szuka dalej",
+        prompt: "Listwa świeci, monitor działa. Co jeszcze sprawdzić?",
         options: [
-          { text: "A czy ikona Wi-Fi / sieci ma szarą kulę ziemską?", ok: true, reply: "Pracownik: „Tak! Jest kula ziemska i błąd połączenia z centralą!”" },
-          { text: "Proszę przetrzeć kabel od monitora suchą szmatką", ok: false, reply: "Pracownik: „Przetarłem, dalej kula ziemska! Tracę cierpliwość!” (-4s)" },
-          { text: "Czy na pewno ma Pan włączony Caps Lock?", ok: false, reply: "Pracownik: „Co ma Caps Lock do sieci?!” (-4s)" }
+          { icon: "🌐", tag: "Sieć", text: "„Czy obok zegara widać szarą kulę ziemską?”", ok: true, reply: "Tak! Jest kula ziemska i błąd połączenia z centralą!" },
+          { icon: "🧻", tag: "Przesąd", text: "„Proszę przetrzeć kabel od monitora suchą szmatką”", ok: false, reply: "Przetarłem, dalej nic! Tracę cierpliwość! (−4s)" },
+          { icon: "⌨️", tag: "Hasło", text: "„Czy na pewno ma Pan włączony Caps Lock?”", ok: false, reply: "Co ma Caps Lock do sieci?! (−4s)" }
         ]
       },
       {
-        prompt: "Diagnoza gotowa: Tunel VPN z Rejonu spadł. Kliknij zdalną naprawę:",
+        mood: "Diagnoza",
+        prompt: "Połączenie zdalne z Rejonem padło. Wybierz naprawę:",
         options: [
-          { text: "🔧 Restart tunelu VPN na MikroTiku (IPsec Rejon)", ok: true, reply: "Tunel podniesiony! Rejon wrócił online." },
-          { text: "🗑️ Wyłącz interfejs WAN w centrali", ok: false, reply: "BŁĄD! Odciąłeś resztę rejonów! (-4s)" },
-          { text: "📄 Wyślij PDF z instrukcją po łacinie", ok: false, reply: "Pracownik rzucił słuchawką o biurko! (-4s)" }
+          { icon: "🔧", tag: "Naprawa", text: "Zrestartuj tunel VPN dla Rejonu", ok: true, reply: "Tunel podniesiony! Rejon wrócił online." },
+          { icon: "🗑️", tag: "Awaria", text: "Wyłącz główny interfejs sieciowy w centrali", ok: false, reply: "Odciąłeś pozostałe rejony! (−4s)" },
+          { icon: "📄", tag: "Żart", text: "Wyślij PDF z instrukcją po łacinie", ok: false, reply: "Pracownik rzucił słuchawką o biurko! (−4s)" }
         ]
       }
     ];
 
-    const render = (feedback = "") => {
+    let curOpts = [];
+    const render = (feedback = "", isErr = false) => {
       if (!this.active) return;
       const st = stages[stage];
-      const opts = [...st.options].sort(() => Math.random() - 0.5);
+      curOpts = [...st.options].sort(() => Math.random() - 0.5);
+      const dots = stages.map((_, i) => `<span class="rpg-dot ${i < stage ? "done" : i === stage ? "active" : ""}"></span>`).join("");
       body.innerHTML = `
-        <div class="mg-pressure-wrap">
-          <div class="mg-pressure-label">Czas na wywiad (${stage + 1}/3): <span id="mg-ph-t">${timeLeft}s</span></div>
-          <div class="mg-bar-bg"><div id="mg-ph-bar" class="mg-bar-fill" style="width:${Math.max(0, (timeLeft / 22) * 100)}%"></div></div>
+        <div class="rpg-mg-timer-row">
+          <div class="rpg-mg-timer-meta"><span>Czas rozmowy</span><strong id="mg-ph-t">${timeLeft}s</strong></div>
+          <div class="rpg-mg-bar"><div id="mg-ph-bar" class="rpg-mg-bar-fill" style="width:${Math.max(0, (timeLeft / 22) * 100)}%"></div></div>
+          <div class="rpg-dots">${dots}</div>
         </div>
-        <div class="mg-ad-card" style="font-weight:700;color:#fde68a;">${st.prompt}</div>
-        ${feedback ? `<div class="mg-term-log" style="color:#fbbf24;">${feedback}</div>` : ""}
-        <div class="ch-btn-row">
-          ${opts.map((o, idx) => `<button class="ch-btn mg-ph-opt" data-ok="${o.ok}" data-idx="${idx}">${o.text}</button>`).join("")}
+        <div class="rpg-mg-hero">
+          <div class="rpg-mg-portrait"><span>📞</span><div class="rpg-mg-mood">${st.mood}</div></div>
+          <div class="rpg-mg-bubble">
+            <div class="rpg-mg-label">Pracownik z Rejonu • Krok ${stage + 1}/3</div>
+            <div class="rpg-mg-text">„${st.prompt}”</div>
+          </div>
+        </div>
+        ${feedback ? `<div class="rpg-mg-feedback ${isErr ? "err" : "ok"}">${isErr ? "⚠️" : "✅"} ${feedback}</div>` : ""}
+        <div class="rpg-mg-list">
+          ${curOpts.map((o, idx) => `
+            <button type="button" class="rpg-mg-opt mg-ph-opt" data-idx="${idx}">
+              <span class="rmo-icon">${o.icon}</span>
+              <span class="rmo-text">${o.text}</span>
+              <span class="rmo-tag">${o.tag}</span>
+              <span class="rmo-key">${idx + 1}</span>
+            </button>
+          `).join("")}
         </div>
       `;
 
       body.querySelectorAll(".mg-ph-opt").forEach((btn, idx) => {
-        const opt = opts[idx];
-        btn.onclick = () => {
-          if (!this.active) return;
-          if (opt.ok) {
-            window.SFX.click();
-            stage++;
-            if (stage >= stages.length) {
-              window.SFX.success();
-              this.close();
-              onWin && onWin("Rejon uratowany — tunel VPN zrestartowany!");
-            } else {
-              render(opt.reply);
-            }
-          } else {
-            window.SFX.error();
-            timeLeft = Math.max(1, timeLeft - 4);
-            render(opt.reply);
-          }
-        };
+        btn.onclick = () => choose(idx);
       });
     };
+
+    const choose = (idx) => {
+      if (!this.active || !curOpts[idx]) return;
+      const opt = curOpts[idx];
+      if (opt.ok) {
+        window.SFX.click();
+        stage++;
+        if (stage >= stages.length) {
+          window.SFX.success();
+          this.close();
+          onWin && onWin("Rejon uratowany — połączenie przywrócone!");
+        } else {
+          render(opt.reply, false);
+        }
+      } else {
+        window.SFX.error();
+        timeLeft = Math.max(1, timeLeft - 4);
+        render(opt.reply, true);
+      }
+    };
+
+    const onKey = (ev) => {
+      if (!this.active) return;
+      if (ev.key === "1") choose(0);
+      else if (ev.key === "2") choose(1);
+      else if (ev.key === "3") choose(2);
+    };
+    window.addEventListener("keydown", onKey);
+    this._onCleanup(() => window.removeEventListener("keydown", onKey));
 
     render();
 
@@ -655,16 +713,32 @@ window.MiniGames = {
     let cigLen = 78;
 
     body.innerHTML = `
-      <div class="mg-ad-card">
-        <div style="margin-bottom:6px;font-weight:700;">Długość papierosa Mirka: <span id="mg-cig-val">78%</span></div>
-        <div class="mg-bar-bg"><div id="mg-cig-bar" class="mg-bar-fill" style="width:78%;background:linear-gradient(90deg,#f8fafc 75%,#f97316 90%,#ef4444 100%);"></div></div>
+      <div class="rpg-mg-hero">
+        <div class="rpg-mg-portrait"><span>🚬</span><div class="rpg-mg-mood">Przerwa</div></div>
+        <div class="rpg-mg-bubble" style="flex:1;">
+          <div class="rpg-mg-label">Długość papierosa • <span id="mg-cig-val">78%</span></div>
+          <div class="rpg-mg-bar" style="margin-top:6px;"><div id="mg-cig-bar" class="rpg-mg-bar-fill" style="width:78%;background:linear-gradient(90deg,#f8fafc 70%,#f97316 90%,#ef4444 100%);"></div></div>
+          <div id="mg-nego-status" style="font-size:12px;color:#fde68a;margin-top:7px;">Jak ściągasz Mirka z powrotem?</div>
+        </div>
       </div>
-      <div id="mg-nego-status" style="font-size:12px;color:#fde68a;margin-bottom:10px;">Wybierz metodę powrotu:</div>
-      <div class="ch-btn-row" id="mg-nego-btns">
-        <button class="ch-btn" id="mg-nego-half">🔥 Zgaś w połowie — wraca od razu, ale jest zły (-30% szybkości)</button>
-        <button class="ch-btn" id="mg-nego-wait">⏱️ Poczekaj 4 sekundy — wraca z bonusem nikotynowym (+50% szybkości)</button>
-        <button class="ch-btn" id="mg-nego-cake" ${cheesecakeUsed ? "disabled" : ""}>
-          🍰 „Księgowa przyniosła sernik!” ${cheesecakeUsed ? "(Już użyto dziś!)" : "(Raz na dzień — sprint bez kar!)"}
+      <div class="rpg-mg-list" id="mg-nego-btns">
+        <button type="button" class="rpg-mg-opt" id="mg-nego-half">
+          <span class="rmo-icon">🔥</span>
+          <span class="rmo-text">Zgaś w połowie — wraca od razu, ale bez humoru</span>
+          <span class="rmo-tag">−30% tempo</span>
+          <span class="rmo-key">1</span>
+        </button>
+        <button type="button" class="rpg-mg-opt" id="mg-nego-wait">
+          <span class="rmo-icon">⏱️</span>
+          <span class="rmo-text">Poczekaj 4 sekundy, aż spokojnie dopali</span>
+          <span class="rmo-tag">+50% tempo</span>
+          <span class="rmo-key">2</span>
+        </button>
+        <button type="button" class="rpg-mg-opt" id="mg-nego-cake" ${cheesecakeUsed ? "disabled" : ""}>
+          <span class="rmo-icon">🍰</span>
+          <span class="rmo-text">„Księgowa przyniosła domowy sernik!”</span>
+          <span class="rmo-tag">${cheesecakeUsed ? "Użyto dziś" : "Raz dziennie"}</span>
+          <span class="rmo-key">3</span>
         </button>
       </div>
     `;
@@ -981,8 +1055,13 @@ window.MiniGames = {
       }
 
       const d = docs[idx];
+      const dots = docs.map((_, i) => `<span class="rpg-dot ${i < idx ? "done" : i === idx ? "active" : ""}"></span>`).join("");
       body.innerHTML = `
-        <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Dokument ${idx + 1} z ${docs.length} • Błędy: ${mistakes}</div>
+        <div class="rpg-mg-timer-row">
+          <div class="rpg-mg-timer-meta"><span>Dokument ${idx + 1}/${docs.length}</span><strong>Błędy: ${mistakes}</strong></div>
+          <div class="rpg-mg-bar"><div class="rpg-mg-bar-fill" style="width:${(idx / docs.length) * 100}%"></div></div>
+          <div class="rpg-dots">${dots}</div>
+        </div>
         <div class="mg-doc-sheet">
           <div class="mg-doc-header">MAZOWIECKI ZARZĄD DRÓG WOJEWÓDZKICH • OBIEG DOKUMENTÓW</div>
           <div class="mg-doc-title">${d.title}</div>
@@ -994,8 +1073,8 @@ window.MiniGames = {
           `).join("")}
         </div>
         <div class="mg-doc-actions">
-          <button class="ch-btn mg-doc-btn approve" id="mg-doc-ok">✅ ZATWIERDZAM</button>
-          <button class="ch-btn mg-doc-btn reject" id="mg-doc-bad">❌ DO POPRAWKI</button>
+          <button class="ch-btn mg-doc-btn approve" id="mg-doc-ok">✅ ZATWIERDZAM <span class="rmo-key" style="margin-left:6px;">1</span></button>
+          <button class="ch-btn mg-doc-btn reject" id="mg-doc-bad">❌ DO POPRAWKI <span class="rmo-key" style="margin-left:6px;">2</span></button>
         </div>
       `;
 
@@ -1020,8 +1099,8 @@ window.MiniGames = {
   // 10. DANIEL: Tarcza przed Dyrektorem (Piętro 5 — Gabinet Dyrektora)
   // --------------------------------------------------------------------------
   _runDirectorShield(titleEl, subEl, body, ticket, onWin) {
-    titleEl.textContent = "🛡️ Tarcza przed Dyrektorem";
-    subEl.textContent = "Pasek naprawy ładuje się przez 8s tylko gdy Daniel dobrze zagaduje Dyrektora! Unikaj samobójczych odpowiedzi (+40% stresu)!";
+    titleEl.textContent = "Tarcza przed Dyrektorem";
+    subEl.textContent = "Uspokajaj Dyrektora spokojnymi odpowiedziami — naprawa ładuje się w tle.";
 
     let charge = 0;
     let pausedFor = 0;
@@ -1029,72 +1108,94 @@ window.MiniGames = {
 
     const questions = [
       {
-        ask: "Dyrektor: „Za 2 minuty zarząd! Dlaczego PDF się nie otwiera na rzutniku?!”",
+        ask: "Za 2 minuty zarząd! Dlaczego PDF się nie otwiera na rzutniku?!",
         safe: "„To globalna aktualizacja z centrali, już wdrażamy obejście!”",
         suicide: "„Bo Pan Dyrektor kliknął nie ten kabel przy stole!”"
       },
       {
-        ask: "Dyrektor: „A dlaczego ten komputer myśli tak wolno przy prezentacji?!”",
-        safe: "„Indeksuje się bezpieczny szyfr KRI w tle, zaraz przyspieszy!”",
+        ask: "A dlaczego ten komputer myśli tak wolno przy prezentacji?!",
+        safe: "„Indeksuje się bezpieczny moduł w tle, zaraz przyspieszy!”",
         suicide: "„Bo ma Pan otwarte 80 zakładek z ogłoszeniami aut!”"
       },
       {
-        ask: "Dyrektor: „Kto w ogóle zatwierdził taki system wydruku i VPN?!”",
+        ask: "Kto w ogóle zatwierdził taki system wydruku i sieć?!",
         safe: "„To standard wojewódzki, już przygotowuję notatkę naprawczą!”",
         suicide: "„Wszyscy wiedzieli, że to padnie, ale nie było budżetu!”"
       },
       {
-        ask: "Dyrektor: „Czy możemy zaczynać spotkanie czy wszystko wybuchnie?!”",
-        safe: "„Proszę zaczynać, czuwamy przy serwerze i pełny backup jest gotowy!”",
+        ask: "Czy możemy zaczynać spotkanie, czy wszystko wybuchnie?!",
+        safe: "„Proszę zaczynać, czuwamy i kopia zapasowa jest gotowa!”",
         suicide: "„Lepiej niech Pan przełoży naradę na przyszły tydzień!”"
       }
     ];
 
+    let curOpts = [];
     const renderQuestion = () => {
       if (!this.active) return;
       const q = questions[qIdx % questions.length];
-      const opts = Math.random() < 0.5
-        ? [{ text: q.safe, ok: true }, { text: q.suicide, ok: false }]
-        : [{ text: q.suicide, ok: false }, { text: q.safe, ok: true }];
+      curOpts = Math.random() < 0.5
+        ? [{ text: q.safe, ok: true, tag: "Dyplomacja", icon: "🛡️" }, { text: q.suicide, ok: false, tag: "Ryzyko", icon: "💥" }]
+        : [{ text: q.suicide, ok: false, tag: "Ryzyko", icon: "💥" }, { text: q.safe, ok: true, tag: "Dyplomacja", icon: "🛡️" }];
 
       const box = document.getElementById("mg-dir-q");
       if (!box) return;
       box.innerHTML = `
-        <div style="font-size:13px;font-weight:800;color:#fde68a;margin-bottom:8px;">${q.ask}</div>
-        <div class="ch-btn-row">
-          ${opts.map((o, idx) => `<button class="ch-btn mg-dir-opt" data-ok="${o.ok}" data-i="${idx}">${o.text}</button>`).join("")}
+        <div class="rpg-mg-hero">
+          <div class="rpg-mg-portrait"><span>👔</span><div class="rpg-mg-mood">Niecierpliwy</div></div>
+          <div class="rpg-mg-bubble">
+            <div class="rpg-mg-label">Dyrektor • Narada Zarządu</div>
+            <div class="rpg-mg-text">„${q.ask}”</div>
+          </div>
+        </div>
+        <div class="rpg-mg-list">
+          ${curOpts.map((o, idx) => `
+            <button type="button" class="rpg-mg-opt mg-dir-opt" data-idx="${idx}">
+              <span class="rmo-icon">${o.icon}</span>
+              <span class="rmo-text">${o.text}</span>
+              <span class="rmo-tag">${o.tag}</span>
+              <span class="rmo-key">${idx + 1}</span>
+            </button>
+          `).join("")}
         </div>
       `;
-      box.querySelectorAll(".mg-dir-opt").forEach(btn => {
-        btn.onclick = () => {
-          const ok = btn.dataset.ok === "true";
-          const st = document.getElementById("mg-dir-status");
-          if (ok) {
-            window.SFX.click();
-            if (ticket && ticket.onStressDelta) ticket.onStressDelta(-5);
-            if (st) { st.textContent = "Dyrektor uspokojony — naprawa leci w tle!"; st.style.color = "#34d399"; }
-          } else {
-            window.SFX.alarm();
-            pausedFor = 1.6;
-            if (ticket && ticket.onStressDelta) ticket.onStressDelta(40);
-            if (st) { st.textContent = "💥 STRES DYREKTORA +40%! Naprawa wstrzymana!"; st.style.color = "#f87171"; }
-          }
-          qIdx++;
-          renderQuestion();
-        };
+      box.querySelectorAll(".mg-dir-opt").forEach((btn, idx) => {
+        btn.onclick = () => pickDir(idx);
       });
     };
 
+    const pickDir = (idx) => {
+      if (!this.active || !curOpts[idx]) return;
+      const ok = curOpts[idx].ok;
+      const st = document.getElementById("mg-dir-status");
+      if (ok) {
+        window.SFX.click();
+        if (ticket && ticket.onStressDelta) ticket.onStressDelta(-5);
+        if (st) { st.className = "rpg-mg-feedback ok"; st.textContent = "✅ Dyrektor uspokojony — naprawa leci w tle!"; }
+      } else {
+        window.SFX.alarm();
+        pausedFor = 1.6;
+        if (ticket && ticket.onStressDelta) ticket.onStressDelta(40);
+        if (st) { st.className = "rpg-mg-feedback err"; st.textContent = "💥 Stres Dyrektora +40%! Naprawa wstrzymana na chwilę!"; }
+      }
+      qIdx++;
+      renderQuestion();
+    };
+
+    const onKey = (ev) => {
+      if (!this.active) return;
+      if (ev.key === "1") pickDir(0);
+      else if (ev.key === "2") pickDir(1);
+    };
+    window.addEventListener("keydown", onKey);
+    this._onCleanup(() => window.removeEventListener("keydown", onKey));
+
     body.innerHTML = `
-      <div class="mg-director-box">
-        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-bottom:4px;">
-          <span>Postęp naprawy prezentacji w tle (8s):</span>
-          <span id="mg-dir-pct">0%</span>
-        </div>
-        <div class="mg-bar-bg" style="margin-bottom:10px;"><div id="mg-dir-bar" class="mg-bar-fill" style="width:0%"></div></div>
-        <div id="mg-dir-status" style="font-size:12px;color:#38bdf8;margin-bottom:10px;">Zagaduj Dyrektora dyplomatycznie!</div>
-        <div id="mg-dir-q"></div>
+      <div class="rpg-mg-timer-row">
+        <div class="rpg-mg-timer-meta"><span>Postęp naprawy prezentacji</span><strong id="mg-dir-pct">0%</strong></div>
+        <div class="rpg-mg-bar"><div id="mg-dir-bar" class="rpg-mg-bar-fill" style="width:0%"></div></div>
       </div>
+      <div id="mg-dir-status" class="rpg-mg-feedback info">💬 Wybieraj dyplomatycznie, aby zyskać czas!</div>
+      <div id="mg-dir-q"></div>
     `;
 
     renderQuestion();
