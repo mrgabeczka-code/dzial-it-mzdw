@@ -310,15 +310,105 @@
     });
   }
 
-  function addLog(msg, type = "info") {
+  const HERO_ACCUSATIVE = {
+    maciek: "Maćka",
+    mirek: "Mirka",
+    jacek: "Jacka",
+    daniel: "Daniela",
+    maciek2: "Maćka 2"
+  };
+
+  function formatThreadsLabel(n) {
+    if (n <= 0) return "Spokój";
+    if (n === 1) return "1 wątek";
+    if (n >= 2 && n <= 4) return `${n} wątki`;
+    return `${n} wątków`;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function parseStoryEntry(rawMsg, type, customSpeaker) {
+    let text = String(rawMsg || "").trim();
+    // Zdejmij początkowe dekoracyjne emotki/znaki, żeby feed był czytelny i spójny
+    text = text.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, "").trim();
+
+    let tag = "";
+    const tagMatch = text.match(/\s*\(([+-]\d+[^)]{0,24})\)\s*[!.]?$/);
+    if (tagMatch) {
+      tag = tagMatch[1].trim();
+      text = text.slice(0, tagMatch.index).trim();
+    }
+
+    let speaker = customSpeaker || "";
+    if (!speaker) {
+      const colonIdx = text.indexOf(":");
+      const prefix = colonIdx > 0 && colonIdx <= 34 ? text.slice(0, colonIdx).trim() : "";
+      if (prefix && !/^["„]/.test(prefix) && !/\d{2}:\d{2}/.test(prefix) && !prefix.includes("?")) {
+        const cleanPrefix = prefix.replace(/\s*\[[^\]]+\]\s*/g, " ").trim();
+        if (cleanPrefix.length >= 2 && cleanPrefix.length <= 28) {
+          speaker = cleanPrefix;
+          text = text.slice(colonIdx + 1).trim();
+        }
+      }
+    }
+
+    if (!speaker) {
+      if (type === "kinga") speaker = "Kinga";
+      else if (type === "good") speaker = "Załatwione";
+      else if (type === "bad") speaker = "Zwrot akcji";
+      else speaker = "Kronika";
+    }
+
+    if (text && !/[.!?…"”]$/.test(text)) text += ".";
+    return { speaker, text, tag };
+  }
+
+  function addLog(msg, type = "info", speaker = null) {
     const timeStr = formatTime(state.gameMinutes);
+    const parsed = parseStoryEntry(msg, type, speaker);
     const item = document.createElement("div");
-    item.className = `log-item ${type}`;
-    item.innerHTML = `<strong>[${timeStr}]</strong> ${msg}`;
+    item.className = `log-entry ${type}`;
+    item.innerHTML = `
+      <span class="log-dot"></span>
+      <div class="log-head">
+        <span class="log-time">${timeStr}</span>
+        <span class="log-speaker">${escapeHtml(parsed.speaker)}</span>
+        ${parsed.tag ? `<span class="log-tag">${escapeHtml(parsed.tag)}</span>` : ""}
+      </div>
+      <div class="log-text">${escapeHtml(parsed.text)}</div>
+    `;
     eventLogEl.prepend(item);
-    while (eventLogEl.children.length > 35) {
+    while (eventLogEl.children.length > 36) {
       eventLogEl.removeChild(eventLogEl.lastChild);
     }
+  }
+
+  let _chapterRefs = null;
+  let _lastChapterSig = "";
+  function updateChapterCard() {
+    if (!_chapterRefs) {
+      _chapterRefs = {
+        kicker: document.getElementById("chapter-kicker"),
+        phase: document.getElementById("chapter-phase"),
+        title: document.getElementById("chapter-title"),
+        desc: document.getElementById("chapter-desc"),
+        bar: document.getElementById("chapter-progress-bar")
+      };
+    }
+    const dayCfg = D.DAYS[state.dayIndex];
+    const m = state.gameMinutes;
+    const phase = m < 10 * 60 ? "Poranek" : m < 13 * 60 ? "Środek dnia" : m < 14 * 60 + 45 ? "Popołudnie" : "Ostatnia prosta";
+    const pct = Math.max(0, Math.min(100, ((m - SHIFT_START_MIN) / (SHIFT_END_MIN - SHIFT_START_MIN)) * 100));
+    const sig = `${dayCfg.id}|${phase}|${Math.round(pct)}`;
+    if (sig === _lastChapterSig) return;
+    _lastChapterSig = sig;
+    if (_chapterRefs.kicker) _chapterRefs.kicker.textContent = `ODCINEK ${dayCfg.id}/${D.DAYS.length} • ${dayCfg.name.toUpperCase()}`;
+    if (_chapterRefs.phase) _chapterRefs.phase.textContent = phase;
+    if (_chapterRefs.title) _chapterRefs.title.textContent = dayCfg.subtitle;
+    if (_chapterRefs.desc) _chapterRefs.desc.textContent = dayCfg.desc;
+    if (_chapterRefs.bar) _chapterRefs.bar.style.width = `${pct.toFixed(1)}%`;
   }
 
   function formatTime(totalMin) {
@@ -339,7 +429,7 @@
       mirek.smokeEffectTimer = res.duration || 25;
       if (res.usedCheesecake) state.cheesecakeUsed = true;
       swagOverlay.classList.add("hidden");
-      addLog(`🚬 Negocjacje w Palarni: Mirek wraca (prędkość x${mirek.smokeSpeedMult.toFixed(2)})!`, "good");
+      addLog(`Mirek wraca z przerwy na dworze (tempo x${mirek.smokeSpeedMult.toFixed(2)}).`, "good", "Palarnia");
       if (thenRoomId) assignHeroToRoom(mirek, thenRoomId, thenTicketId);
     });
   }
@@ -478,10 +568,11 @@
   function assignHeroToRoom(hero, roomId, ticketId = null) {
     if (ticketId) {
       const t = state.tickets.find((tk) => tk.id === ticketId);
+      const tName = t.headline || t.title;
       if (t && !t.best.includes(hero.id)) {
         SFX.error();
-        const allowed = t.best.map((id) => heroNameById[id]).join(" / ");
-        addLog(`⛔ ${hero.name} nie ma uprawnień do "${t.title}". Wymagany: ${allowed}!`, "bad");
+        const allowed = t.best.map((id) => heroNameById[id]).join(" lub ");
+        addLog(`Tym wątkiem („${tName}”) może zająć się tylko ${allowed}.`, "bad", hero.name);
         return;
       }
     }
@@ -528,7 +619,7 @@
         const anyMaciek = state.tickets.find((t) => t.best.includes("maciek"));
         if (anyMaciek) completeTicket(anyMaciek.id, hero, 1.0);
       }
-      addLog("Maciek odpalił Skrypt PowerShell / USB Auto-Deploy!", "good");
+      addLog("Maciek odpalił swój niezawodny skrypt z pendrive'a — temat zamknięty błyskawicznie.", "good", "Maciek");
     } else if (hero.id === "mirek") {
       const adTickets = state.tickets.filter((t) => t.category === "ad");
       adTickets.forEach((t) => completeTicket(t.id, hero, 1.2));
@@ -558,17 +649,17 @@
     } else if (hero.id === "jacek") {
       state.serverHealth = Math.min(100, state.serverHealth + 25);
       state.serverShieldTimer = 30;
-      addLog("Jacek wdrożył klaster Proxmox (+25% Serwerowni, tarcza 30s)!", "good");
+      addLog("Jacek postawił nowy zestaw na klastrze Proxmox — serwerownia odetchnęła z ulgą (+25% stanu).", "good", "Jacek");
     } else if (hero.id === "daniel") {
       state.budget += 45;
       state.directorStress = Math.max(0, state.directorStress - 15);
       SFX.stamp();
-      addLog("Daniel załatwił Wniosek o Nowy Sprzęt (+45 pkt Budżetu, -15% Stresu)!", "good");
+      addLog("Daniel przepchnął wniosek o nowy sprzęt i uspokoił Dyrektora (+45 pkt).", "good", "Daniel");
     } else if (hero.id === "maciek2") {
       hero.buffTimer = 22;
       const trivials = state.tickets.filter((t) => t.category === "trivial" && roomMap[t.roomId].floor === hero.floor);
       trivials.forEach((t) => completeTicket(t.id, hero, 1.0));
-      addLog("Maciek 2 odpalił Bieg z Tonerem (+100% prędkości na 22s)!", "good");
+      addLog("Maciek 2 złapał toner pod pachę i pędzi po piętrach dwa razy szybciej!", "good", "Maciek 2");
     }
   }
 
@@ -587,6 +678,10 @@
       id: state.nextTicketId++,
       templateId: tpl.id,
       title: tpl.title,
+      headline: tpl.headline || tpl.title,
+      who: tpl.who || "",
+      story: tpl.story || "",
+      gossip: tpl.gossip || "",
       category: tpl.category,
       roomId: tpl.roomId,
       maxTime: dur,
@@ -603,6 +698,10 @@
     else if (tpl.id.includes("telefon") || tpl.id.includes("tel")) SFX.phoneRing();
     else SFX.ticket();
 
+    const rInfo = roomMap[tpl.roomId];
+    const whoBase = ticket.who || (rInfo ? rInfo.short : "Nowy wątek");
+    const speakerLabel = (rInfo && !whoBase.includes(rInfo.num)) ? `${whoBase} · ${rInfo.num}` : whoBase;
+    addLog(ticket.story || ticket.headline, tpl.category === "server" ? "bad" : "info", speakerLabel);
     renderTicketsUI();
   }
 
@@ -698,13 +797,13 @@
             c.done = true;
             SFX.success();
             hero.workProgress = Math.min(1, hero.workProgress + 0.48);
-            addLog(`💻 Wykonano: ${c.label} (+48%)`, "good");
+            addLog(`Wpisano poprawną komendę: ${c.label}.`, "good", "Terminal");
             if (hero.workProgress >= 1) completeTicket(ch.ticketId, hero, 1.0);
             else renderChallengeUI(hero);
           } else {
             SFX.error();
             hero.workProgress = Math.max(0, hero.workProgress - 0.15);
-            addLog(`💥 Błędna komenda w terminalu (-15% postępu)!`, "bad");
+            addLog("Ups, zła komenda w terminalu — trzeba się cofnąć i poprawić.", "bad", "Terminal");
           }
         });
       });
@@ -741,13 +840,13 @@
           if (o.good) {
             SFX.stamp();
             hero.workProgress = Math.min(1, hero.workProgress + 0.55);
-            addLog(`📋 Dobra decyzja biurowa! (+55%)`, "good");
+            addLog("Świetny ruch — dokumenty i użytkownik ogarnięci po ludzku.", "good", "Biuro");
             if (hero.workProgress >= 1) completeTicket(ch.ticketId, hero, 1.0);
             else renderChallengeUI(hero);
           } else {
             SFX.error();
             hero.workProgress = Math.max(0, hero.workProgress - 0.15);
-            addLog(`❌ Zła decyzja! (-15%)`, "bad");
+            addLog("To nie była najlepsza decyzja — sprawa się przeciąga.", "bad", "Biuro");
             renderChallengeUI(hero);
           }
         });
@@ -821,7 +920,8 @@
     state.budget += budgetDelta;
 
     SFX.success();
-    addLog(`✅ ${hero ? hero.name : "Zespół"} zamknął: "${t.title}" (+${budgetDelta} pkt)`, "good");
+    const whoDone = hero ? hero.name : "Ekipa";
+    addLog(`${whoDone} zamknął sprawę „${t.headline || t.title}” (+${budgetDelta} pkt).`, "good", "Załatwione");
 
     state.heroes.forEach((h) => {
       if (h.workingTicketId === ticketId) {
@@ -848,7 +948,7 @@
     state.auditScore = Math.max(0, state.auditScore - ticket.penalty.audit * 1.2);
 
     SFX.error();
-    addLog(`❌ ZAWALONO: "${ticket.title}"! (+${Math.round(ticket.penalty.stress * stressMult)}% Stresu)`, "bad");
+    addLog(`Sprawa „${ticket.headline || ticket.title}” nie doczekała się pomocy — Dyrektor łapie się za głowę (+${Math.round(ticket.penalty.stress * stressMult)}% stresu).`, "bad", "Wpadka");
   }
 
   function launchMinigameForTicket(t) {
@@ -856,7 +956,7 @@
     if (!activeHero || !t.best.includes(activeHero.id)) {
       SFX.error();
       const allowed = t.best.map((id) => heroNameById[id]).join(" / ");
-      addLog(`⛔ Przełącz postać (1–5) na ${allowed}, aby uruchomić mini-grę!`, "bad");
+      addLog(`Tym zajmie się ${allowed}. Przełącz się (1–5), żeby ruszyć samodzielnie.`, "bad", "Podpowiedź");
       return;
     }
     if (activeHero.busyTimer > 0) {
@@ -885,14 +985,14 @@
           state.budget += 15;
           addLog("📋 Komplet 3/3 dokumentów bez błędów (+15 pkt Budżetu bonus)!", "good");
         }
-        const msg = typeof res === "string" ? res : (res && res.cause ? `Rozwiązano: ${res.cause}` : "Ukończono bezbłędnie!");
-        addLog(`⚡ MINI-GRA (${t.title}): ${msg}`, "good");
+        const msg = typeof res === "string" ? res : (res && res.cause ? `przyczyna znaleziona: ${res.cause}` : "poszło gładko!");
+        addLog(`Sprawa „${t.headline || t.title}” ogarnięta ręcznie — ${msg}`, "good", activeHero.name);
         completeTicket(t.id, activeHero, 1.5);
       },
       (errMsg) => {
         state.paused = false;
         state.directorStress = Math.min(100, state.directorStress + 10);
-        addLog(`⚡ PORAŻKA: ${errMsg}`, "bad");
+        addLog(`Tym razem nie wyszło: ${errMsg}. Dyrektor marszczy brwi.`, "bad", activeHero.name);
       }
     );
   }
@@ -900,39 +1000,76 @@
   let lastTicketSig = "";
 
   function renderTicketsUI() {
-    ticketBadgeEl.textContent = state.tickets.length;
-    const sig = state.tickets.map((t) => t.id).join(",");
+    const count = state.tickets.length;
+    ticketBadgeEl.textContent = formatThreadsLabel(count);
+    ticketBadgeEl.classList.toggle("calm", count === 0);
+
+    const assignedMap = {};
+    state.heroes.forEach((h) => {
+      if (h.workingTicketId) assignedMap[h.workingTicketId] = { hero: h, mode: "work" };
+      else if (h.targetTicketId && h.aiPhase !== "idle") assignedMap[h.targetTicketId] = { hero: h, mode: "walk" };
+    });
+
+    const sig = state.tickets.map((t) => {
+      const a = assignedMap[t.id];
+      return `${t.id}:${a ? `${a.hero.id}-${a.mode}` : "free"}`;
+    }).join(",");
 
     if (sig !== lastTicketSig) {
       lastTicketSig = sig;
       ticketsListEl.innerHTML = "";
 
+      if (count === 0) {
+        ticketsListEl.innerHTML = `
+          <div class="story-empty">
+            <div class="story-empty-title">Chwila spokoju w Centrali</div>
+            Na korytarzach cisza. Zajrzyj do Kingi w 104 po plotki albo zaparz kawę ekipie w 501.
+          </div>
+        `;
+        return;
+      }
+
       state.tickets.forEach((t) => {
         const pct = Math.max(0, (t.timeLeft / t.maxTime) * 100);
         const rInfo = roomMap[t.roomId];
         const eligibleHeroes = state.heroes.filter((h) => t.best.includes(h.id));
-        const allowedNames = eligibleHeroes.map((h) => h.name).join(" / ");
+        const assignInfo = assignedMap[t.id];
+        const moodCls = pct < 30 ? "hot" : pct < 60 ? "warm" : "calm";
+        const moodTxt = pct < 30 ? "Na już!" : pct < 60 ? "Pora zajrzeć" : "Spokojnie";
+        const barColor = pct < 30 ? "#f87171" : pct < 60 ? "#fbbf24" : "#2dd4bf";
+        const floorShort = rInfo.floor === 0 ? "Parter" : `${rInfo.floor}p`;
+
+        let footerHtml = "";
+        if (assignInfo && assignInfo.mode === "work") {
+          footerHtml = `<span class="scene-active-note t-work-note">${escapeHtml(assignInfo.hero.name)} działa na miejscu • ${Math.round(assignInfo.hero.workProgress * 100)}%</span>`;
+        } else if (assignInfo && assignInfo.mode === "walk") {
+          footerHtml = `<span class="scene-active-note">${escapeHtml(assignInfo.hero.name)} jest już w drodze →</span>`;
+        } else {
+          footerHtml = eligibleHeroes.map((h) => `
+            <button class="t-assign-btn best" data-hid="${h.id}">
+              Wyślij ${HERO_ACCUSATIVE[h.id] || h.name}
+            </button>
+          `).join("");
+        }
+        if (t.minigame) {
+          footerHtml += `<button class="t-minigame-btn" data-mg="1" title="Rozwiąż samodzielnie w mini-grze (premia +50%)">Zrób sam</button>`;
+        }
 
         const card = document.createElement("div");
-        card.className = `ticket-card cat-${t.category}`;
+        card.className = `story-scene-card cat-${t.category}`;
         card.id = `tcard-${t.id}`;
         card.innerHTML = `
-          <div class="ticket-top">
-            <div>
-              <div class="ticket-title">${t.title}</div>
-              <div class="ticket-room">${rInfo.icon} Pokój ${rInfo.num} (${rInfo.floor === 0 ? "Parter" : rInfo.floor + "p"}) • <span class="t-sec">${Math.ceil(t.timeLeft)}s</span></div>
-              <div class="ticket-room" style="color:#a7f3d0;">Wymagany: <strong>${allowedNames}</strong></div>
+          <div class="scene-meta">
+            <div class="scene-origin">
+              <span class="scene-room-pill">${rInfo.icon} ${rInfo.num} · ${floorShort}</span>
+              <span class="scene-who">${escapeHtml(t.who || rInfo.short)}</span>
             </div>
+            <span class="scene-mood ${moodCls}">${moodTxt}</span>
           </div>
-          <div class="ticket-timer-bar"><div class="ticket-timer-fill" style="width:${pct}%; background:${pct < 30 ? '#ef4444' : '#f59e0b'}"></div></div>
-          <div class="ticket-actions">
-            ${eligibleHeroes.map(h => `
-              <button class="t-assign-btn best" data-hid="${h.id}">
-                Wyślij: ${h.name} ★★★
-              </button>
-            `).join("")}
-            ${t.minigame ? `<button class="t-minigame-btn" data-mg="1">⚡ RĘCZNIE (+50%)</button>` : ""}
-          </div>
+          <div class="scene-headline">${escapeHtml(t.headline || t.title)}</div>
+          ${t.story ? `<div class="scene-story">${escapeHtml(t.story)}</div>` : ""}
+          <div class="scene-pace-bar"><div class="scene-pace-fill" style="width:${pct}%; background:${barColor}"></div></div>
+          <div class="scene-footer">${footerHtml}</div>
         `;
 
         card.querySelectorAll(".t-assign-btn").forEach((btn) => {
@@ -954,12 +1091,22 @@
         const card = document.getElementById(`tcard-${t.id}`);
         if (!card) return;
         const pct = Math.max(0, (t.timeLeft / t.maxTime) * 100);
-        const secEl = card.querySelector(".t-sec");
-        const fillEl = card.querySelector(".ticket-timer-fill");
-        if (secEl) secEl.textContent = `${Math.ceil(t.timeLeft)}s`;
+        const moodCls = pct < 30 ? "hot" : pct < 60 ? "warm" : "calm";
+        const moodTxt = pct < 30 ? "Na już!" : pct < 60 ? "Pora zajrzeć" : "Spokojnie";
+        const moodEl = card.querySelector(".scene-mood");
+        if (moodEl && moodEl.textContent !== moodTxt) {
+          moodEl.textContent = moodTxt;
+          moodEl.className = `scene-mood ${moodCls}`;
+        }
+        const fillEl = card.querySelector(".scene-pace-fill");
         if (fillEl) {
           fillEl.style.width = `${pct}%`;
-          fillEl.style.background = pct < 30 ? "#ef4444" : "#f59e0b";
+          fillEl.style.background = pct < 30 ? "#f87171" : pct < 60 ? "#fbbf24" : "#2dd4bf";
+        }
+        const assignInfo = assignedMap[t.id];
+        if (assignInfo && assignInfo.mode === "work") {
+          const noteEl = card.querySelector(".t-work-note");
+          if (noteEl) noteEl.textContent = `${assignInfo.hero.name} działa na miejscu • ${Math.round(assignInfo.hero.workProgress * 100)}%`;
         }
       });
     }
@@ -2138,7 +2285,7 @@
 
     if (roomTicket) {
       interactPrompt.classList.remove("hidden");
-      interactTitle.textContent = `Pokój ${curRoom.num} • ${roomTicket.title}`;
+      interactTitle.textContent = `Pokój ${curRoom.num} • ${roomTicket.headline || roomTicket.title}`;
       const canFix = roomTicket.best.includes(h.id);
       if (canFix) {
         if (h.aiPhase === "working" && h.workingTicketId === roomTicket.id) {
@@ -2283,7 +2430,7 @@
         state.stats.mealPreps++;
         state.heroes.forEach((o) => { if (o.floor === h.floor) o.energy = Math.min(100, o.energy + 25); });
         W3D.showSpeech3D("jacek", "Kurczak z ryżem zjedzony!");
-        addLog("🍱 Jacek zjadł domowe pudełko i podbił energię ekipie!", "good");
+        addLog("Jacek wyjął z plecaka domowego kurczaka z ryżem i podzielił się energią z ekipą.", "good", "Jacek");
       }
     }
 
@@ -2294,14 +2441,14 @@
           h.nicotine = 100;
           state.stats.smokes++;
           W3D.showSpeech3D("mirek", "Idę na dwór zapalić!");
-          addLog("🚬 Mirek wyszedł do Palarni na zewnątrz! Przełącz się na [2], aby zobaczyć Swag Life!", "info");
+          addLog("Mirek wymknął się pod wiatę na dwór. Przełącz się na [2], jeśli chcesz sprawdzić przerwę.", "info", "Mirek");
           assignHeroToRoom(h, "f0_palarnia", null);
         } else {
           h.afk = true;
           h.afkReason = "Tinder przy biurku";
           h.aiPhase = "idle";
           W3D.showSpeech3D("mirek", "O, niezła na Tinderze...");
-          addLog("📱 Mirek przegląda Tindera (AFK)! Przełącz się na niego [2] lub zagadaj [F]!", "bad");
+          addLog("Mirek odpalił Tindera za monitorem — trzeba go zagadnąć [F] albo przełączyć się na [2].", "bad", "Mirek");
         }
       }
     }
@@ -2481,7 +2628,7 @@
         state.crisisActive = true;
         crisisBanner.classList.remove("hidden");
         SFX.alarm();
-        addLog("🚨 KRYZYS PHISHING! Pani z Księgowości otworzyła Faktura_ZUS_2026.pdf.exe! Kliknij baner Sztafety!", "bad");
+        addLog("W Księgowości ktoś kliknął „Faktura_ZUS_2026.pdf.exe”. Po piętrach niesie się alarm — czas na sztafetę ekipy!", "bad", "Zwrot akcji");
       }
     }
     if (state.accessToastTimer > 0) {
@@ -2498,7 +2645,7 @@
 
     if (state.dayIndex === 4 && !state.fridayRushDone && state.gameMinutes >= 15 * 60 + 15) {
       state.fridayRushDone = true;
-      addLog("🚨 PIĄTEK 15:15! Fala zgłoszeń tuż przed wyjściem do domu!", "bad");
+      addLog("Wybiła 15:15 w piątek i cały budynek nagle przypomniał sobie o awariach przed weekendem!", "bad", "Piątek 15:15");
       spawnTicket();
       spawnTicket();
     }
@@ -2524,10 +2671,10 @@
       const nextCrisis = crisisPool[Math.floor(Math.random() * crisisPool.length)];
       state.pendingCrisis = nextCrisis;
       SFX.kingaGossip();
-      const msg = `Cynk od Kingi: Za chwilę uderzy "${nextCrisis.title}"!`;
+      const msg = nextCrisis.gossip || `Za chwilę coś się wydarzy wokół „${nextCrisis.headline || nextCrisis.title}”.`;
       kingaBannerText.textContent = msg;
       kingaBanner.classList.remove("hidden");
-      addLog(`💁‍♀️ ${msg}`, "kinga");
+      addLog(msg, "kinga", "Kinga");
     }
 
     state.auditTimer -= dt * dayCfg.auditFreq;
@@ -2536,10 +2683,10 @@
       if (state.auditScore < 65) {
         state.directorStress = Math.min(100, state.directorStress + 14);
         SFX.alarm();
-        addLog("🛡️ KONTROLA KRI/IOD: Niska zgodność! Dyrektor wściekły (+14% stresu)!", "bad");
+        addLog("Audyt KRI/IOD nie wyszedł najlepiej — Dyrektor dopytuje, co się dzieje (+14% stresu).", "bad", "Audyt IOD");
       } else {
         state.budget += 10;
-        addLog("🛡️ KONTROLA KRI/IOD: Audyt zdany wzorowo (+10 pkt Budżetu)!", "good");
+        addLog("Audyt KRI/IOD przeszedł wzorowo i bez jednej uwagi (+10 pkt).", "good", "Audyt IOD");
       }
     }
 
@@ -2637,6 +2784,7 @@
       r.auditBar.style.width = audTxt;
     }
     if (r.budgetVal.textContent !== budTxt) r.budgetVal.textContent = budTxt;
+    updateChapterCard();
   }
 
   function openPauseMenu() {
@@ -2692,7 +2840,7 @@
         if (item.effect === "server_speed") state.serverHealth = Math.min(100, state.serverHealth + 20);
         if (item.effect === "coffee_boost") state.heroes.forEach((h) => (h.energy = 100));
         if (item.effect === "audit_boost") state.auditScore = Math.min(100, state.auditScore + 15);
-        addLog(`🛒 Zakupiono ulepszenie: ${item.name}!`, "good");
+        addLog(`Ekipa ma nowe ulepszenie: ${item.name}.`, "good", "Zakup IT");
         openShop();
       });
       grid.appendChild(card);
@@ -2752,9 +2900,10 @@
     ];
     state.activeElevatorIdx = 0;
     updateSelectionUI();
+    _lastChapterSig = "";
     updateHUD();
 
-    addLog(`Rozpoczęto zmianę: ${D.DAYS[dayIdx].name} (Piętra MZDW: Parter, 1, 2, 5).`, "info");
+    addLog(`${D.DAYS[dayIdx].desc} Ekipa zaczyna dzień na piętrach 0, 1, 2 i 5.`, "info", `Odcinek ${dayIdx + 1}: ${D.DAYS[dayIdx].subtitle}`);
     if (dayIdx === 0) {
       const canonTpl = D.TICKETS.find((t) => t.id === "t_dok_ploter");
       const juniorTpl = D.TICKETS.find((t) => t.id === "t_fin_kabel");
@@ -2838,7 +2987,7 @@
           state.directorStress = Math.max(0, state.directorStress - 10);
           state.auditScore = Math.min(100, state.auditScore + 8);
           crisisBanner.classList.add("hidden");
-          addLog("✅ SZTAFETA KRYZYSOWA UKOŃCZONA! Infekcja Faktura_ZUS_2026.pdf.exe zatrzymana (+40 pkt Budżetu)!", "good");
+          addLog("Infekcja z Faktura_ZUS_2026.pdf.exe opanowana przez całą ekipę (+40 pkt).", "good", "Zwrot akcji");
         });
       });
     }

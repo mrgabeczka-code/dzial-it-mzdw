@@ -158,30 +158,46 @@
       </div>
     </section>
 
-    <!-- PRAWY PANEL BOCZNY: KOLEJKA ZGŁOSZEŃ + LOG + CYNKI -->
+    <!-- PRAWY PANEL BOCZNY: FABUŁA ZMIANY + WĄTKI + KRONIKA -->
     <aside id="right-sidebar">
+      <div class="sidebar-section chapter-card" id="story-chapter-card">
+        <div class="chapter-meta">
+          <span class="chapter-kicker" id="chapter-kicker">ODCINEK 1/5 • PONIEDZIAŁEK</span>
+          <span class="chapter-phase" id="chapter-phase">Poranek</span>
+        </div>
+        <div class="chapter-title" id="chapter-title">Rozruch po weekendzie</div>
+        <div class="chapter-desc" id="chapter-desc">Spokojny początek tygodnia. Użytkownicy zapomnieli haseł po weekendzie.</div>
+        <div class="chapter-progress"><div class="chapter-progress-fill" id="chapter-progress-bar" style="width:0%"></div></div>
+      </div>
+
       <div class="sidebar-section crisis-banner hidden" id="crisis-banner">
-        <button id="btn-open-crisis" class="crisis-btn">🚨 KRYZYS PHISHING! OTWÓRZ SZTAFETĘ</button>
+        <div class="crisis-meta"><span>Zwrot akcji</span><span>Pokój 201</span></div>
+        <div class="crisis-desc">Księgowa kliknęła „Faktura_ZUS_2026.pdf.exe” — alarm rozchodzi się po piętrach.</div>
+        <button id="btn-open-crisis" class="crisis-btn">Wejdź w scenę (sztafeta ekipy)</button>
       </div>
 
       <div class="sidebar-section kinga-banner hidden" id="kinga-banner">
         <span class="kinga-icon">💁‍♀️</span>
-        <div id="kinga-banner-text">Cynk od Kingi: ...</div>
+        <div class="kinga-body">
+          <div class="kinga-kicker">Kinga z recepcji zdradza</div>
+          <div id="kinga-banner-text">...</div>
+        </div>
       </div>
 
       <div class="sidebar-section tickets-panel">
         <div class="section-header">
-          <span>🎫 Aktywne Zgłoszenia</span>
-          <span class="badge" id="ticket-count-badge">0</span>
+          <span>📖 Co się teraz dzieje</span>
+          <span class="badge calm" id="ticket-count-badge">Spokój</span>
         </div>
         <div id="tickets-list" class="scroll-area"></div>
       </div>
 
       <div class="sidebar-section log-panel">
         <div class="section-header">
-          <span>📟 Log Zdarzeń & Cynki</span>
+          <span>📜 Kronika zmiany</span>
+          <span class="section-hint">najnowsze na górze</span>
         </div>
-        <div id="event-log" class="scroll-area"></div>
+        <div id="event-log" class="scroll-area story-timeline"></div>
       </div>
     </aside>
   </main>
