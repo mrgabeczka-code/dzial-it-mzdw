@@ -147,6 +147,28 @@
         <div class="st-title" id="st-title">Akt I: Kawa i zacięta mapa</div>
       </div>
 
+      <!-- Kinowa nakładka CUT-SCENKI 3D -->
+      <div id="cutscene-overlay" class="hidden">
+        <div class="cs-bar cs-top">
+          <div class="cs-meta">
+            <span class="cs-rec">●</span>
+            <span class="cs-tag" id="cs-tag">AKT 1 • 07:30</span>
+            <span class="cs-title" id="cs-title">Poranek przy ul. Kolejowej</span>
+          </div>
+          <div class="cs-actions">
+            <button type="button" class="cs-btn" id="btn-cs-next">[Enter] Dalej →</button>
+            <button type="button" class="cs-btn ghost" id="btn-cs-skip">Pomiń (ESC)</button>
+          </div>
+        </div>
+        <div class="cs-bar cs-bottom">
+          <div class="cs-caption">
+            <div class="cs-speaker" id="cs-speaker">Narrator</div>
+            <div class="cs-text" id="cs-text"></div>
+          </div>
+          <div class="cs-progress-bg"><div class="cs-progress-fill" id="cs-progress-fill"></div></div>
+        </div>
+      </div>
+
       <!-- Nakładka przerwy na papierosa (Mirek na palarni) -->
       <div id="swag-overlay" class="hidden">
         <div class="swag-banner">🚬 Przerwa na fajkę • Palarnia</div>
@@ -328,6 +350,7 @@
   <script src="world_interact.js"></script>
   <script src="world3d.js"></script>
   <script src="story.js"></script>
+  <script src="cutscenes.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

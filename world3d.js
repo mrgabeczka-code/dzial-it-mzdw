@@ -35,6 +35,7 @@ window.World3D = (function () {
   let meetingGroups = [];
   let lastMumbleTime = -10;
   let subtitleState = { timer: 0, speaker: "", unit: "", text: "", color: "#38bdf8" };
+  let cutsceneCam = null;
   let lastActiveState = null;
   let chairGeomCache = null;
   let heroMeshes = {};
@@ -3359,7 +3360,11 @@ window.World3D = (function () {
     const _outdoors = !!_ah && _ah.floor === 0 && (_ah.z3d > 11.2 || _ah.z3d < -11.2);
     for (let fl = 0; fl < NUM_FLOORS; fl++) {
       if (interiorGroups[fl]) {
-        interiorGroups[fl].visible = _showAll || fl === _af || (_af === 0 && fl === 1) || (_af === 1 && fl === 0);
+        if (cutsceneCam) {
+          interiorGroups[fl].visible = cutsceneCam.floors.includes(fl);
+        } else {
+          interiorGroups[fl].visible = _showAll || fl === _af || (_af === 0 && fl === 1) || (_af === 1 && fl === 0);
+        }
       }
     }
 
@@ -3585,7 +3590,20 @@ window.World3D = (function () {
 
       // Subtelna etykieta AA/AAA — widoczna tylko z bliska i wyraźniejsza po najechaniu celownikiem
       let playerDist = 99, lookDot = -1, npcFrontDot = -1;
-      if (activeHero) {
+      if (cutsceneCam) {
+      if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
+      if (fppRig) fppRig.visible = false;
+      state.heroes.forEach((h) => {
+        const hm = heroMeshes[h.id];
+        if (hm) hm.group.visible = cutsceneCam.floors.includes(h.floor);
+      });
+      camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
+      camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (activeHero) {
         const vx = npc.curX - camPx;
         const vy = (npc.y + 1.18) - camPy;
         const vz = npc.curZ - camPz;
@@ -3718,7 +3736,20 @@ window.World3D = (function () {
           npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.32, 10, dt);
           npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.07, 10, dt);
           npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.05, 10, dt);
-          if (activeHero) {
+          if (cutsceneCam) {
+      if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
+      if (fppRig) fppRig.visible = false;
+      state.heroes.forEach((h) => {
+        const hm = heroMeshes[h.id];
+        if (hm) hm.group.visible = cutsceneCam.floors.includes(h.floor);
+      });
+      camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
+      camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (activeHero) {
             const baseYaw = npc.isSeatedNPC && !heroTakingSeat ? npc.seatRotY : npc.curRotY;
             const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - baseYaw;
             const wrap = Math.atan2(Math.sin(toH), Math.cos(toH));
@@ -4331,6 +4362,19 @@ window.World3D = (function () {
       }
     }
 
+    if (cutsceneCam) {
+      if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
+      if (fppRig) fppRig.visible = false;
+      state.heroes.forEach((h) => {
+        const hm = heroMeshes[h.id];
+        if (hm) hm.group.visible = cutsceneCam.floors.includes(h.floor);
+      });
+      camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
+      camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
+      renderer.render(scene, camera);
+      return;
+    }
+
     if (activeHero) {
       // Dynamiczny lekki FOV boost podczas sprintu (kawa / Bieg z Tonerem)
       const targetFov = (!mirekSwagCam && !taskCamActive && activeHero.isMoving && activeHero.buffTimer > 0) ? 74 : 70;
@@ -4566,6 +4610,12 @@ window.World3D = (function () {
     getElevatorsMeta: () => [{ id: 0, name: "Winda A", zCenter: 1.9 }, { id: 1, name: "Winda B", zCenter: -1.9 }],
     getCameraYaw: () => camState.yaw,
     setCameraYaw: (rotY) => { camState.yaw = Math.PI + rotY; camState.pitch = -0.04; },
+    setCutsceneCamera: (pos, look, floors = [0]) => {
+      cutsceneCam = { pos, look, floors };
+    },
+    clearCutsceneCamera: () => {
+      cutsceneCam = null;
+    },
     hasLineOfSight,
     getLookDot,
     getNearestInteractive: (h, maxDist = 1.32) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,

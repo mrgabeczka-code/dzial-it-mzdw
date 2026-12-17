@@ -7,6 +7,7 @@
 (function () {
   const D = window.MZDW_DATA;
   const S = window.MZDW_STORY;
+  const CS = window.MZDW_CUTSCENES;
   const SFX = window.SFX;
   const MG = window.MiniGames;
   const W3D = window.World3D;
@@ -70,6 +71,7 @@
     decisions: [],
     endingId: null,
     dialogueOpen: false,
+    cutsceneOpen: false,
     storyToastTimer: 0,
     heroes: [],
     stats: {
@@ -112,6 +114,12 @@
   const stKicker = document.getElementById("st-kicker");
   const stTitle = document.getElementById("st-title");
   const cluesModal = document.getElementById("clues-modal");
+  const cutsceneOverlay = document.getElementById("cutscene-overlay");
+  const csTag = document.getElementById("cs-tag");
+  const csTitle = document.getElementById("cs-title");
+  const csSpeaker = document.getElementById("cs-speaker");
+  const csText = document.getElementById("cs-text");
+  const csProgressFill = document.getElementById("cs-progress-fill");
   const repairHud = document.getElementById("repair-hud");
   const repairIcon = document.getElementById("repair-icon");
   const repairTaskName = document.getElementById("repair-task-name");
@@ -286,27 +294,26 @@
       const card = document.createElement("div");
       card.className = `crew-card ${state.selectedHeroId === h.id ? "selected" : ""} ${h.afk ? "afk" : ""}`;
       card.id = `crew-card-${h.id}`;
+      card.style.setProperty("--hc", h.color);
       card.innerHTML = `
-        <div class="crew-portrait">${getHeroSVG(h, 40)}</div>
+        <div class="crew-avatar-ring" id="cring-${h.id}" title="Energia / Skupienie">
+          <div class="crew-portrait">${getHeroSVG(h, 36)}</div>
+          <span class="crew-key-badge">${h.key}</span>
+        </div>
         <div class="crew-info">
           <div class="crew-head">
-            <span class="crew-name" style="color:${h.color}">${h.name}</span>
-            <span class="crew-key">[${h.key}]</span>
+            <span class="crew-name">${h.name}</span>
+            <span class="crew-floor-pill" id="cfloor-${h.id}">${h.floor === 0 ? "DWÓR" : `P${h.floor}`}</span>
           </div>
-          <div class="crew-role">${h.title}</div>
           <div class="crew-status" id="cstatus-${h.id}">Gotowy</div>
-          <div class="crew-bars">
-            <div class="mini-bar-wrap" title="Energia / Skupienie">
-              <div class="mini-bar-fill" id="cbar-en-${h.id}" style="width:100%; background:#10b981"></div>
+          ${h.id === "mirek" ? `
+            <div class="crew-nic-row" title="Pasek Nikotyny Mirka">
+              <span class="crew-nic-icon">🚬</span>
+              <div class="mini-bar-wrap"><div class="mini-bar-fill" id="cbar-nic-${h.id}" style="width:100%; background:#a855f7"></div></div>
             </div>
-            ${h.id === "mirek" ? `
-              <div class="mini-bar-wrap" title="Pasek Nikotyny Mirka">
-                <div class="mini-bar-fill" id="cbar-nic-${h.id}" style="width:100%; background:#a855f7"></div>
-              </div>
-            ` : ""}
-            <button class="skill-btn" id="cskill-${h.id}" title="${h.activeDesc}">⚡ Umiej.</button>
-          </div>
+          ` : ""}
         </div>
+        <button type="button" class="skill-btn" id="cskill-${h.id}" title="${escapeHtml(h.activeName + ": " + h.activeDesc)}">⚡</button>
       `;
       card.addEventListener("click", () => switchActiveHero(h.id));
       const skillBtn = card.querySelector(`#cskill-${h.id}`);
@@ -689,8 +696,13 @@
           state.storyAct = nextQ.act;
           const actObj = S.ACTS.find((a) => a.num === state.storyAct);
           if (actObj) {
-            showStoryToast(`AKT ${actObj.num} / ${S.ACTS.length}`, actObj.title);
-            addLog(actObj.summary, "kinga", `Akt ${actObj.num}: ${actObj.title}`);
+            const actCsId = `cs_act${actObj.num}`;
+            const afterCs = () => {
+              showStoryToast(`AKT ${actObj.num} / ${S.ACTS.length}`, actObj.title);
+              addLog(actObj.summary, "kinga", `Akt ${actObj.num}: ${actObj.title}`);
+            };
+            if (CS && CS[actCsId]) playCutscene(actCsId, afterCs);
+            else afterCs();
           }
         }
       }
@@ -704,10 +716,139 @@
     updateHUD();
   }
 
-  function startStoryQuest(questId) {
-    if (!state.storyMode || !S) return;
+  // ==================== KINOWE CUT-SCENKI 3D ====================
+  let _activeCutscene = null;
+  function _easeInOut(t) {
+    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  }
+
+  function _applyCutsceneShot() {
+    if (!_activeCutscene) return;
+    const cs = _activeCutscene.data;
+    const shot = cs.shots[_activeCutscene.shotIdx];
+    if (!shot) { stopCutscene(); return; }
+    if (csTag) csTag.textContent = cs.tag || "CUT-SCENKA";
+    if (csTitle) csTitle.textContent = cs.title || "";
+    if (csSpeaker) {
+      csSpeaker.textContent = shot.speaker || "Narrator";
+      csSpeaker.style.color = shot.color || "#fbbf24";
+    }
+    if (csText) csText.textContent = shot.text || "";
+    if (csProgressFill) csProgressFill.style.width = "0%";
+    if (W3D.setCutsceneCamera) {
+      const yOff = (shot.floor || 0) * FLOOR_H;
+      W3D.setCutsceneCamera(
+        [shot.fromPos[0], shot.fromPos[1] + yOff, shot.fromPos[2]],
+        [shot.fromLook[0], shot.fromLook[1] + yOff, shot.fromLook[2]],
+        shot.floors || [shot.floor || 0]
+      );
+    }
+  }
+
+  function playCutscene(cutsceneId, onDone = null) {
+    if (!CS || !CS[cutsceneId] || !cutsceneOverlay) {
+      if (onDone) onDone();
+      return;
+    }
+    _activeCutscene = { data: CS[cutsceneId], shotIdx: 0, timer: 0, onDone };
+    state.cutsceneOpen = true;
+    state.paused = true;
+    interactPrompt.classList.add("hidden");
+    talkPrompt.classList.add("hidden");
+    doorPrompt.classList.add("hidden");
+    coffeePrompt.classList.add("hidden");
+    swagOverlay.classList.add("hidden");
+    if (storyToast) storyToast.classList.add("hidden");
+    const ctrlHint = document.getElementById("controls-hint");
+    if (ctrlHint) ctrlHint.classList.add("hidden");
+    const cross = document.getElementById("fpp-crosshair");
+    if (cross) cross.classList.add("hidden");
+    cutsceneOverlay.classList.remove("hidden");
+    _applyCutsceneShot();
+  }
+
+  function stopCutscene() {
+    if (!_activeCutscene) return;
+    const cb = _activeCutscene.onDone;
+    _activeCutscene = null;
+    state.cutsceneOpen = false;
+    state.paused = false;
+    if (cutsceneOverlay) cutsceneOverlay.classList.add("hidden");
+    const ctrlHint = document.getElementById("controls-hint");
+    if (ctrlHint) ctrlHint.classList.remove("hidden");
+    const cross = document.getElementById("fpp-crosshair");
+    if (cross) cross.classList.remove("hidden");
+    if (W3D.clearCutsceneCamera) W3D.clearCutsceneCamera();
+    if (cb) cb();
+  }
+
+  function advanceCutscene() {
+    if (!_activeCutscene) return;
+    SFX.click();
+    _activeCutscene.shotIdx++;
+    _activeCutscene.timer = 0;
+    if (_activeCutscene.shotIdx >= _activeCutscene.data.shots.length) {
+      stopCutscene();
+    } else {
+      _applyCutsceneShot();
+    }
+  }
+
+  function updateCutscene(dt) {
+    if (!_activeCutscene) return;
+    const shot = _activeCutscene.data.shots[_activeCutscene.shotIdx];
+    if (!shot) { stopCutscene(); return; }
+    _activeCutscene.timer += dt;
+    const dur = Math.max(1.5, shot.duration || 4.5);
+    const rawT = Math.min(1, _activeCutscene.timer / dur);
+    const k = _easeInOut(rawT);
+    const yOff = (shot.floor || 0) * FLOOR_H;
+    const pos = [
+      shot.fromPos[0] + (shot.toPos[0] - shot.fromPos[0]) * k,
+      shot.fromPos[1] + (shot.toPos[1] - shot.fromPos[1]) * k + yOff,
+      shot.fromPos[2] + (shot.toPos[2] - shot.fromPos[2]) * k
+    ];
+    const look = [
+      shot.fromLook[0] + (shot.toLook[0] - shot.fromLook[0]) * k,
+      shot.fromLook[1] + (shot.toLook[1] - shot.fromLook[1]) * k + yOff,
+      shot.fromLook[2] + (shot.toLook[2] - shot.fromLook[2]) * k
+    ];
+    if (W3D.setCutsceneCamera) W3D.setCutsceneCamera(pos, look, shot.floors || [shot.floor || 0]);
+    if (csProgressFill) csProgressFill.style.width = `${(rawT * 100).toFixed(1)}%`;
+    if (rawT >= 1) advanceCutscene();
+  }
+
+  function isActiveHeroAtQuestRoom(q) {
+    if (!q) return false;
+    const h = state.heroes.find((x) => x.id === state.selectedHeroId);
+    if (!h) return false;
+    if (q.roomId === "f0_palarnia") {
+      return h.floor === 0 && Math.hypot(h.x3d - 12.5, h.z3d - 22.8) < 5.5;
+    }
+    const cur = detectCurrentRoom(h.x3d, h.z3d, h.floor);
+    return !!cur && cur.id === q.roomId;
+  }
+
+  function getQuestPlaceLabel(roomId) {
+    const r = roomMap[roomId];
+    if (!r) return "Centrala";
+    if (r.outdoor) return "Palarnia (Dwór)";
+    if (r.id === "f0_recepcja") return "Hol Główny 001";
+    return `Pokój ${r.num} (${r.floor === 0 ? "Parter" : `${r.floor}p`})`;
+  }
+
+  function startStoryQuest(questId, skipProximity = false) {
+    if (!state.storyMode || !S || state.cutsceneOpen) return;
     const q = S.QUESTS.find((x) => x.id === questId);
     if (!q || state.completedQuests.has(q.id)) return;
+
+    if (!skipProximity && !isActiveHeroAtQuestRoom(q)) {
+      SFX.error();
+      const where = q.locationHint || getQuestPlaceLabel(q.roomId);
+      showStoryToast("NAJPIERW TAM PODEJDŹ", where);
+      addLog(`Musisz najpierw podejść na miejsce: ${where}.`, "bad", "Lokalizacja");
+      return;
+    }
 
     const runMinigame = (mgType, choiceRes = {}) => {
       state.paused = true;
@@ -767,7 +908,11 @@
     state.endingId = finalId;
     state.gameMinutes = SHIFT_END_MIN;
     const endObj = (S && S.ENDINGS[finalId]) || { badge: "KONIEC HISTORII", title: "15:30 – Koniec dnia!", subtitle: "", grade: "S" };
-    endGame(true, endObj.subtitle, endObj);
+    if (CS && CS.cs_outro) {
+      playCutscene("cs_outro", () => endGame(true, endObj.subtitle, endObj));
+    } else {
+      endGame(true, endObj.subtitle, endObj);
+    }
   }
 
   function formatTime(totalMin) {
@@ -1362,7 +1507,9 @@
     if (state.storyMode && S) {
       const main = getActiveMainQuest();
       const sides = getAvailableSideQuests();
-      const sig = `S|${main ? main.id : "end"}|${sides.map((x) => x.id).join(",")}|${state.clues.size}`;
+      const mainHere = main ? isActiveHeroAtQuestRoom(main) : false;
+      const sideHereSig = sides.map((sq) => `${sq.id}:${isActiveHeroAtQuestRoom(sq) ? 1 : 0}`).join(",");
+      const sig = `S|${main ? main.id : "end"}|mh:${mainHere ? 1 : 0}|${sideHereSig}|${state.clues.size}|${state.selectedHeroId}`;
       ticketBadgeEl.textContent = `Akt ${state.storyAct}/5`;
       ticketBadgeEl.classList.toggle("calm", true);
       if (sig === lastTicketSig) return;
@@ -1372,20 +1519,27 @@
       const makeQuestCard = (q, isMain) => {
         const rInfo = roomMap[q.roomId];
         const floorShort = rInfo ? (rInfo.floor === 0 ? "Parter" : `${rInfo.floor}p`) : "";
-        const recHero = (q.recommended && q.recommended[0]) ? state.heroes.find((h) => h.id === q.recommended[0]) : null;
+        const isHere = isActiveHeroAtQuestRoom(q);
+        const canSend = !!q.allowSend;
+        const recHero = (canSend && q.recommended && q.recommended[0]) ? state.heroes.find((h) => h.id === q.recommended[0]) : null;
+        const hintText = isHere ? "📍 Jesteś na miejscu — naciśnij [G]" : `🚶 ${q.locationHint || getQuestPlaceLabel(q.roomId)}`;
+        const btnLabel = isHere
+          ? (q.actionLabel || "Rozpocznij scenę")
+          : `🔒 ${rInfo && rInfo.outdoor ? "Wyjdź na Palarnię" : `Wejdź do ${rInfo ? rInfo.num : "pokoju"} (${floorShort})`}`;
         const card = document.createElement("div");
         card.className = `quest-card ${isMain ? "main" : "side"}`;
         card.id = `qcard-${q.id}`;
         card.innerHTML = `
           <div class="quest-kicker-row">
-            <span class="quest-type-pill">${isMain ? "Cel główny" : "Wątek poboczny"}</span>
+            <span class="quest-type-pill">${isMain ? "Cel główny" : "Błahe • Opcjonalne"}</span>
             <span class="scene-room-pill">${rInfo ? `${rInfo.icon} ${rInfo.num} · ${floorShort}` : "Centrala"}</span>
           </div>
           <div class="scene-headline">${escapeHtml(q.headline)}</div>
           <div class="scene-story">${escapeHtml(q.summary)}</div>
+          <div class="quest-loc-hint ${isHere ? "here" : ""}">${escapeHtml(hintText)}</div>
           <div class="scene-footer">
-            <button class="quest-primary-btn" data-startq="${q.id}">${escapeHtml(q.actionLabel || "Rozpocznij scenę")}</button>
-            ${recHero ? `<button class="t-assign-btn" data-gotoh="${recHero.id}" data-room="${q.roomId}" title="Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name} do pokoju">Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name}</button>` : ""}
+            <button class="quest-primary-btn ${isHere ? "" : "locked-remote"}" data-startq="${q.id}">${escapeHtml(btnLabel)}</button>
+            ${recHero ? `<button class="t-assign-btn" data-gotoh="${recHero.id}" data-room="${q.roomId}" data-sideq="${q.id}" title="Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name} — załatwi to błahe zadanie po dojściu">Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name}</button>` : ""}
           </div>
         `;
         card.querySelector("[data-startq]").addEventListener("click", () => startStoryQuest(q.id));
@@ -1394,8 +1548,9 @@
           goBtn.addEventListener("click", () => {
             const hero = state.heroes.find((h) => h.id === goBtn.dataset.gotoh);
             if (hero) {
+              hero.targetSideQuestId = goBtn.dataset.sideq;
               assignHeroToRoom(hero, goBtn.dataset.room, null);
-              addLog(`${hero.name} rusza do ${rInfo ? rInfo.short : "celu"}.`, "info", "Nawigacja");
+              addLog(`${hero.name} rusza załatwić błahe zadanie w ${rInfo ? rInfo.short : "celu"}.`, "info", "Wysłano");
             }
           });
         }
@@ -2566,7 +2721,7 @@
           const kingaNpc = W3D.getNPCs().find((n) => n.name === "Kinga");
           if (kingaNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(kingaNpc, h.x3d, h.z3d);
         }
-        startStoryQuest(matchQuest.id);
+        startStoryQuest(matchQuest.id, true);
         return;
       }
     }
@@ -3018,6 +3173,19 @@
             h.smokeTimer = 18;
             h.aiPhase = "idle";
             if (state.selectedHeroId === "mirek") SFX.swagBeat();
+          } else if (h.targetSideQuestId && state.storyMode && S) {
+            const sqId = h.targetSideQuestId;
+            h.targetSideQuestId = null;
+            const sq = S.QUESTS.find((x) => x.id === sqId && x.allowSend && !state.completedQuests.has(x.id));
+            if (sq) {
+              const dlg = S.DIALOGUES[sq.dialogueId];
+              const ch = dlg && dlg.choices && dlg.choices[0];
+              if (ch && ch.effects) applyStoryEffects(ch.effects);
+              if (ch && ch.flag) state.flags.add(ch.flag);
+              addLog(`${h.name} załatwił błahe zadanie „${sq.headline}” na miejscu.`, "good", h.name);
+              completeStoryQuest(sq, {});
+            }
+            h.aiPhase = "idle";
           } else if (h.targetTicketId) {
             const tid = h.targetTicketId;
             h.targetTicketId = null;
@@ -3098,7 +3266,10 @@
     elapsedSec += rawDt;
 
     const activePlay = state.running && !state.paused && !MG.active;
-    if (activePlay) {
+    if (state.cutsceneOpen) {
+      updateCutscene(rawDt);
+      W3D.update(rawDt, state, elapsedSec);
+    } else if (activePlay) {
       const dt = rawDt * state.speed;
       updateSimulation(dt);
       uiAccum += rawDt;
@@ -3240,20 +3411,31 @@
       if (cstatus) {
         if (h.busyTimer > 0) cstatus.textContent = `📦 ${h.busyReason} (${Math.ceil(h.busyTimer)}s)`;
         else if (h.afk) cstatus.textContent = `AFK: ${h.afkReason}`;
-        else if (h.isSmoking) cstatus.textContent = `🚬 Na fajce (Palarnia)`;
-        else if (h.aiPhase === "riding_elev") cstatus.textContent = `🛗 Jedzie windą ${h.assignedElevIdx === 1 ? "B" : "A"}`;
+        else if (h.isSmoking) cstatus.textContent = `Na fajce (Palarnia)`;
+        else if (h.aiPhase === "riding_elev") cstatus.textContent = `🛗 Winda ${h.assignedElevIdx === 1 ? "B" : "A"}`;
         else if (h.aiPhase === "waiting_elev") {
           const el = state.elevators[h.assignedElevIdx || 0];
           const pos = el ? el.queue.findIndex((q) => q.heroId === h.id) + 1 : 1;
-          cstatus.textContent = `🛗 Czeka: Winda ${h.assignedElevIdx === 1 ? "B" : "A"} (#${Math.max(1, pos)})`;
+          cstatus.textContent = `🛗 Czeka #${Math.max(1, pos)}`;
         }
-        else if (h.aiPhase === "working") cstatus.textContent = `Naprawia (${Math.round(h.workProgress * 100)}%)`;
-        else if (h.targetRoomId) cstatus.textContent = `Idzie → ${roomMap[h.targetRoomId]?.short}`;
-        else if (h.id === state.selectedHeroId) cstatus.textContent = `Sterujesz (P${h.floor})`;
-        else cstatus.textContent = `Piętro ${h.floor === 0 ? "Parter" : h.floor}`;
+        else if (h.aiPhase === "working") cstatus.textContent = `🔧 ${Math.round(h.workProgress * 100)}%`;
+        else if (h.targetRoomId) cstatus.textContent = `→ ${roomMap[h.targetRoomId]?.short || "cel"}`;
+        else if (h.id === state.selectedHeroId) cstatus.textContent = `● Aktywny`;
+        else cstatus.textContent = `Gotowy`;
       }
-      const enBar = document.getElementById(`cbar-en-${h.id}`);
-      if (enBar) enBar.style.width = `${Math.round(h.energy)}%`;
+      const flPill = document.getElementById(`cfloor-${h.id}`);
+      if (flPill) {
+        const roomNow = detectCurrentRoom(h.x3d, h.z3d, h.floor);
+        flPill.textContent = h.id === state.selectedHeroId
+          ? "TY"
+          : (roomNow && roomNow.outdoor ? "DWÓR" : (h.floor === 0 ? "PARTER" : `P${h.floor}`));
+      }
+      const ring = document.getElementById(`cring-${h.id}`);
+      if (ring) {
+        const en = Math.max(0, Math.min(100, Math.round(h.energy)));
+        const rCol = en < 28 ? "#ef4444" : h.color;
+        ring.style.background = `conic-gradient(${rCol} ${en}%, rgba(148,163,184,0.18) 0)`;
+      }
       if (h.id === "mirek") {
         const nicBar = document.getElementById(`cbar-nic-${h.id}`);
         if (nicBar) nicBar.style.width = `${Math.round(h.nicotine)}%`;
@@ -3261,7 +3443,7 @@
       const skBtn = document.getElementById(`cskill-${h.id}`);
       if (skBtn) {
         skBtn.disabled = h.cooldown > 0;
-        skBtn.textContent = h.cooldown > 0 ? `${Math.ceil(h.cooldown)}s` : "⚡ Umiej.";
+        skBtn.textContent = h.cooldown > 0 ? `${Math.ceil(h.cooldown)}s` : "⚡";
       }
       const card = document.getElementById(`crew-card-${h.id}`);
       if (card) card.classList.toggle("afk", h.afk);
@@ -3299,7 +3481,7 @@
   }
 
   function openPauseMenu() {
-    if (!state.running || MG.active || state.dialogueOpen) return;
+    if (!state.running || MG.active || state.dialogueOpen || state.cutsceneOpen) return;
     state.paused = true;
     if (cluesModal) cluesModal.classList.add("hidden");
     document.getElementById("pause-day-info").textContent = state.storyMode
@@ -3309,7 +3491,7 @@
   }
 
   function openCluesModal() {
-    if (!state.storyMode || !S || !cluesModal || state.dialogueOpen || MG.active) return;
+    if (!state.storyMode || !S || !cluesModal || state.dialogueOpen || MG.active || state.cutsceneOpen) return;
     state.paused = true;
     pauseModal.classList.add("hidden");
     const allClues = Object.values(S.CLUES);
@@ -3352,6 +3534,13 @@
   }
 
   function exitToMainMenu() {
+    if (_activeCutscene) { _activeCutscene = null; if (W3D.clearCutsceneCamera) W3D.clearCutsceneCamera(); }
+    state.cutsceneOpen = false;
+    if (cutsceneOverlay) cutsceneOverlay.classList.add("hidden");
+    const ctrlHintExit = document.getElementById("controls-hint");
+    if (ctrlHintExit) ctrlHintExit.classList.remove("hidden");
+    const crossExit = document.getElementById("fpp-crosshair");
+    if (crossExit) crossExit.classList.remove("hidden");
     state.running = false;
     state.paused = false;
     state.dialogueOpen = false;
@@ -3367,7 +3556,7 @@
   }
 
   function openShop() {
-    if (MG.active || state.dialogueOpen) return;
+    if (MG.active || state.dialogueOpen || state.cutsceneOpen) return;
     state.paused = true;
     pauseModal.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
@@ -3431,6 +3620,10 @@
     state.decisions = [];
     state.endingId = null;
     state.dialogueOpen = false;
+    state.cutsceneOpen = false;
+    _activeCutscene = null;
+    if (W3D.clearCutsceneCamera) W3D.clearCutsceneCamera();
+    if (cutsceneOverlay) cutsceneOverlay.classList.add("hidden");
     state.storyToastTimer = 0;
     if (dialogueModal) dialogueModal.classList.add("hidden");
     if (storyToast) storyToast.classList.add("hidden");
@@ -3481,8 +3674,15 @@
         updateInteractionUI(activeH);
       }
       const act1 = S.ACTS[0];
-      showStoryToast("AKT 1 / 5", act1.title);
-      addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
+      const showIntroToast = () => {
+        showStoryToast("AKT 1 / 5", act1.title);
+        addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
+      };
+      if (CS && CS.cs_intro) {
+        playCutscene("cs_intro", showIntroToast);
+      } else {
+        showIntroToast();
+      }
     } else {
       updateCrewCardsUI();
       updateHUD();
@@ -3592,9 +3792,14 @@
     });
     document.getElementById("btn-exit-to-menu").addEventListener("click", exitToMainMenu);
 
+    const btnCsNext = document.getElementById("btn-cs-next");
+    if (btnCsNext) btnCsNext.addEventListener("click", advanceCutscene);
+    const btnCsSkip = document.getElementById("btn-cs-skip");
+    if (btnCsSkip) btnCsSkip.addEventListener("click", stopCutscene);
+
     document.getElementById("btn-exit-swag").addEventListener("click", () => {
       if (state.storyMode && getActiveMainQuest()?.id === "q2_mirek") {
-        startStoryQuest("q2_mirek");
+        startStoryQuest("q2_mirek", true);
       } else {
         openMirekSmokeNegotiation(null, null);
       }
@@ -3653,6 +3858,12 @@
     });
 
     window.addEventListener("keydown", (e) => {
+      if (state.cutsceneOpen) {
+        if (e.repeat) return;
+        if (e.code === "Escape") { e.preventDefault(); stopCutscene(); }
+        else if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); advanceCutscene(); }
+        return;
+      }
       if (state.dialogueOpen) {
         if (e.repeat) return;
         if (e.code === "Enter" || e.code === "Space") {

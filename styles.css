@@ -1245,7 +1245,165 @@ body.camera-dragging #scene-container canvas {
   transition: filter 0.15s ease;
 }
 
-.quest-primary-btn:hover { filter: brightness(1.12); }
+.quest-primary-btn:hover:not(:disabled) { filter: brightness(1.12); }
+
+.quest-primary-btn.locked-remote,
+.quest-card.main .quest-primary-btn.locked-remote {
+  background: rgba(30, 41, 69, 0.78);
+  border: 1px dashed rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+}
+
+.quest-primary-btn.locked-remote:hover,
+.quest-card.main .quest-primary-btn.locked-remote:hover {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+}
+
+.quest-loc-hint {
+  font-size: 10px;
+  font-weight: 600;
+  color: #93c5fd;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.3;
+}
+
+.quest-loc-hint.here { color: #6ee7b7; }
+
+/* ==================== KINOWE CUT-SCENKI 3D ==================== */
+#cutscene-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.cs-bar {
+  background: rgba(2, 6, 23, 0.97);
+  pointer-events: auto;
+  padding: 12px 20px;
+}
+
+.cs-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.25);
+}
+
+.cs-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cs-rec {
+  color: #ef4444;
+  font-size: 12px;
+}
+
+.cs-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  color: #fbbf24;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cs-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cs-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cs-btn {
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  color: #fef3c7;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cs-btn:hover { background: rgba(245, 158, 11, 0.36); }
+
+.cs-btn.ghost {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #cbd5e1;
+}
+
+.cs-btn.ghost:hover {
+  border-color: #cbd5e1;
+  color: #fff;
+}
+
+.cs-bottom {
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  padding: 14px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-caption {
+  max-width: 780px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.cs-speaker {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.9px;
+  color: #fbbf24;
+  margin-bottom: 4px;
+}
+
+.cs-text {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.42;
+  color: #f8fafc;
+}
+
+.cs-progress-bg {
+  height: 3px;
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cs-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #fbbf24, #38bdf8);
+  transition: width 0.08s linear;
+}
 
 .quest-card.main .quest-primary-btn {
   background: linear-gradient(135deg, #b45309, #d97706);
@@ -1762,50 +1920,99 @@ body.camera-dragging #scene-container canvas {
   user-select: text;
 }
 
-/* ---------------- BOTTOM CREW PANEL ---------------- */
+/* ---------------- NOWOCZESNY DOCK BOHATERÓW (STYLE RPG / PERSONA) ---------------- */
 #crew-panel {
-  height: 114px;
-  background: #0f172a;
-  border-top: 2px solid var(--border);
-  padding: 8px 12px;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  height: 88px;
+  background: radial-gradient(ellipse at 50% 0%, #15223d 0%, #090e1a 78%);
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  padding: 9px 14px 10px;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
   gap: 10px;
   flex-shrink: 0;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
 }
 
 .crew-card {
-  background: var(--bg-card);
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 9px;
+  --hc: #38bdf8;
+  flex: 1;
+  max-width: 248px;
+  min-width: 0;
+  background: linear-gradient(155deg, rgba(22, 33, 56, 0.94) 0%, rgba(11, 17, 30, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-bottom: 3px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  padding: 7px 9px 7px 8px;
   display: flex;
+  align-items: center;
   gap: 9px;
   cursor: pointer;
-  transition: transform 0.1s, border-color 0.15s;
   position: relative;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
-.crew-card:hover { border-color: #64748b; transform: translateY(-1px); }
+.crew-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--hc) 65%, transparent);
+  background: linear-gradient(155deg, rgba(29, 44, 74, 0.96) 0%, rgba(14, 22, 38, 0.98) 100%);
+}
+
 .crew-card.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--hc) 82%, white 10%);
+  border-bottom-color: var(--hc);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.45),
+    0 0 18px color-mix(in srgb, var(--hc) 34%, transparent);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--hc) 18%, #131f36) 0%, #0d1527 100%);
 }
 
 .crew-card.afk {
-  border-color: var(--red);
-  background: #2b1622;
+  border-color: rgba(248, 113, 113, 0.85);
+  border-bottom-color: #ef4444;
+  background: linear-gradient(155deg, #3b1724 0%, #1b0b12 100%);
+}
+
+.crew-avatar-ring {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  padding: 3px;
+  background: conic-gradient(var(--hc) 100%, rgba(148, 163, 184, 0.18) 0);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 
 .crew-portrait {
-  width: 46px;
-  height: 54px;
-  background: #0b101b;
-  border-radius: 6px;
-  border: 1px solid #334155;
+  width: 100%;
+  height: 100%;
+  background: #0b1220;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.9);
+}
+
+.crew-key-badge {
+  position: absolute;
+  left: -3px;
+  bottom: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #0f172a;
+  border: 1.5px solid var(--hc);
+  color: #f8fafc;
+  font-size: 9.5px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
 }
 
 .crew-info {
@@ -1813,71 +2020,114 @@ body.camera-dragging #scene-container canvas {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 2px;
 }
 
 .crew-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
-.crew-name { font-weight: 800; font-size: 13px; }
-.crew-key {
-  font-size: 10px;
-  background: #0b101b;
-  padding: 1px 5px;
-  border-radius: 4px;
-  color: var(--text-muted);
-}
-
-.crew-role {
-  font-size: 10px;
-  color: var(--text-muted);
+.crew-name {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.1px;
+  color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.crew-floor-pill {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.crew-card.selected .crew-floor-pill {
+  background: color-mix(in srgb, var(--hc) 25%, transparent);
+  color: #f8fafc;
+  border-color: color-mix(in srgb, var(--hc) 60%, transparent);
 }
 
 .crew-status {
-  font-size: 10px;
-  font-weight: 700;
-  color: #bae6fd;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.crew-bars {
+.crew-card.selected .crew-status { color: #e2e8f0; }
+
+.crew-nic-row {
   display: flex;
-  gap: 5px;
   align-items: center;
+  gap: 4px;
+  margin-top: 1px;
 }
+
+.crew-nic-icon { font-size: 9px; line-height: 1; opacity: 0.85; }
 
 .mini-bar-wrap {
   flex: 1;
-  height: 6px;
-  background: #090d16;
-  border-radius: 3px;
+  height: 4px;
+  background: rgba(15, 23, 42, 0.9);
+  border-radius: 999px;
   overflow: hidden;
 }
 
-.mini-bar-fill { height: 100%; transition: width 0.2s; }
+.mini-bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
 
 .skill-btn {
-  background: #1e3a8a;
-  border: 1px solid #3b82f6;
-  color: #dbeafe;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 3px 6px;
-  border-radius: 4px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--hc) 20%, #0f172a);
+  border: 1px solid color-mix(in srgb, var(--hc) 60%, transparent);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, background 0.12s ease, filter 0.12s ease;
 }
 
-.skill-btn:hover:not(:disabled) { background: #2563eb; }
-.skill-btn:disabled { opacity: 0.45; cursor: not-allowed; background: #1e293b; border-color: #334155; }
+.skill-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hc) 38%, #0f172a);
+  transform: scale(1.06);
+}
+
+.skill-btn:disabled {
+  font-size: 10px;
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: rgba(15, 23, 42, 0.8);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+}
+
+@media (max-width: 1080px) {
+  #crew-panel { height: 78px; padding: 7px 8px; gap: 6px; }
+  .crew-card { padding: 6px; gap: 6px; border-radius: 11px; }
+  .crew-avatar-ring { width: 40px; height: 40px; padding: 2px; }
+  .crew-key-badge { width: 16px; height: 16px; font-size: 8.5px; }
+  .crew-name { font-size: 11.5px; }
+  .crew-floor-pill { display: none; }
+  .crew-status { font-size: 9.5px; }
+  .skill-btn { width: 28px; height: 28px; font-size: 11px; border-radius: 8px; }
+}
 
 /* ---------------- MODALS ---------------- */
 .modal-overlay {
