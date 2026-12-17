@@ -222,6 +222,8 @@
         nicotine: smokingStart ? 100 : 75,
         cooldown: 0,
         talkCooldown: 0,
+        facePlayerTimer: 0,
+        talkAnimTimer: 0,
         buffTimer: 0,
         smokeSpeedMult: 1.0,
         smokeEffectTimer: 0,
@@ -2120,7 +2122,7 @@
 
     if (near.type === "kinga") {
       const kingaNpc = W3D.getNPCs().find((n) => n.name === "Kinga");
-      if (kingaNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(kingaNpc);
+      if (kingaNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(kingaNpc, h.x3d, h.z3d);
       if (state.kingaTalkCooldown > 0) {
         SFX.click();
         addLog(`💁‍♀️ Kinga: „Na razie cisza na łączach, wpadnij za ${Math.ceil(state.kingaTalkCooldown)}s!”`, "info");
@@ -2158,7 +2160,7 @@
     if (near.type === "npc") {
       const npcLine = getNPCContextLine(near.npc);
       SFX.click();
-      if (W3D.triggerNPCWave) W3D.triggerNPCWave(near.npc);
+      if (W3D.triggerNPCWave) W3D.triggerNPCWave(near.npc, h.x3d, h.z3d);
       W3D.showNPCSpeech3D(near.npc, npcLine);
       const unitTxt = near.npc.unit ? ` [${near.npc.unit}]` : "";
       addLog(`💬 ${near.npc.name}${unitTxt}: „${npcLine}”`, "info");
@@ -2167,6 +2169,9 @@
 
     const target = near.hero;
     const ctxLine = getHeroContextLine(target);
+    // Jeśli bohater stoi (lub został właśnie wybudzony z AFK), płynnie odwróć go twarzą do gracza!
+    target.facePlayerTimer = 5.5;
+    target.talkAnimTimer = 2.8;
     if (target.afk) {
       target.afk = false;
       target.nicotine = Math.max(target.nicotine, 70);
@@ -2338,25 +2343,31 @@
     }
     const ux = dx / dist;
     const uz = dz / dist;
-    // Wektor w prawo (prostopadły) do płynnego wymijania innych postaci!
+    // Wektor w prawo (prostopadły) do płynnego wymijania innych postaci i naturalnego łuku!
     const rx = -uz;
     const rz = ux;
     let steerX = 0;
     let steerZ = 0;
+    let nearObstacle = false;
 
     for (const other of state.heroes) {
       if (other.id === h.id || other.floor !== h.floor || other.aiPhase === "riding_elev") continue;
       const ox = other.x3d - h.x3d;
       const oz = other.z3d - h.z3d;
       const od = Math.hypot(ox, oz);
-      if (od > 0.01 && od < 1.55) {
+      if (od > 0.01 && od < 1.85) {
         const ahead = (ox * ux + oz * uz) / od;
         if (ahead > -0.15) {
-          const w = (1.55 - od) / 1.55;
-          const canRight = W3D.canStandAt(h.x3d + rx * 0.6, h.z3d + rz * 0.6, h, state);
-          const side = canRight ? 1 : -1;
-          steerX += rx * side * w * 1.45 - (ox / od) * w * 0.5;
-          steerZ += rz * side * w * 1.45 - (oz / od) * w * 0.5;
+          nearObstacle = true;
+          const w = (1.85 - od) / 1.85;
+          // Stały wybór strony mijania (brak szarpania lewo↔prawo!)
+          if (!h._avoidSide || h._avoidTimer <= 0) {
+            const canRight = W3D.canStandAt(h.x3d + rx * 0.65, h.z3d + rz * 0.65, h, state);
+            h._avoidSide = canRight ? 1 : -1;
+            h._avoidTimer = 0.85;
+          }
+          steerX += rx * h._avoidSide * w * 1.45 - (ox / od) * w * 0.45;
+          steerZ += rz * h._avoidSide * w * 1.45 - (oz / od) * w * 0.45;
         }
       }
     }
@@ -2365,13 +2376,25 @@
       const ox = npc.curX - h.x3d;
       const oz = npc.curZ - h.z3d;
       const od = Math.hypot(ox, oz);
-      if (od > 0.01 && od < 1.15) {
+      if (od > 0.01 && od < 1.35) {
         const ahead = (ox * ux + oz * uz) / od;
         if (ahead > -0.15) {
-          const w = (1.15 - od) / 1.15;
-          steerX += rx * w * 1.2;
-          steerZ += rz * w * 1.2;
+          nearObstacle = true;
+          const w = (1.35 - od) / 1.35;
+          const side = (ox * rx + oz * rz) >= 0 ? -1 : 1;
+          steerX += rx * side * w * 1.15;
+          steerZ += rz * side * w * 1.15;
         }
+      }
+    }
+
+    // Subtelny naturalny wężyk na prostych odcinkach (zanika blisko drzwi/celu, żeby przejścia były czyste!)
+    if (!nearObstacle && dist > 2.2) {
+      h._wanderPhase = (h._wanderPhase || (h.id.charCodeAt(0) * 0.7)) + dt * 1.15;
+      const weave = Math.sin(h._wanderPhase) * 0.14;
+      if (W3D.canStandAt(h.x3d + rx * weave * 2.5, h.z3d + rz * weave * 2.5, h, state)) {
+        steerX += rx * weave;
+        steerZ += rz * weave;
       }
     }
 
@@ -2381,7 +2404,10 @@
     vx /= vlen;
     vz /= vlen;
 
-    const step = Math.min(dist, speed * dt);
+    // Płynne rozpędzanie i łagodne hamowanie przed zakrętem / celem
+    const targetSpd = speed * (dist < 1.15 ? (0.45 + 0.55 * (dist / 1.15)) : 1.0);
+    h._curSpeed = (h._curSpeed !== undefined ? h._curSpeed : 0) + (targetSpd - (h._curSpeed || 0)) * (1 - Math.exp(-7.5 * dt));
+    const step = Math.min(dist, h._curSpeed * dt);
     const nx = h.x3d + vx * step;
     const nz = h.z3d + vz * step;
     if (W3D.canStandAt(nx, nz, h, state)) {
@@ -2395,7 +2421,10 @@
       h.x3d += ux * step;
       h.z3d += uz * step;
     }
-    h.rotY = Math.atan2(vx, vz);
+    // Płynny obrót w stronę ruchu zamiast natychmiastowego przeskoku kąta!
+    const targetYaw = Math.atan2(vx, vz);
+    const yawDiff = Math.atan2(Math.sin(targetYaw - (h.rotY || 0)), Math.cos(targetYaw - (h.rotY || 0)));
+    h.rotY = (h.rotY || 0) + yawDiff * (1 - Math.exp(-9.0 * dt));
     h.isMoving = true;
     return false;
   }
@@ -2403,6 +2432,9 @@
   function updateHero(h, dt) {
     if (h.cooldown > 0) h.cooldown = Math.max(0, h.cooldown - dt);
     if (h.talkCooldown > 0) h.talkCooldown = Math.max(0, h.talkCooldown - dt);
+    if (h.facePlayerTimer > 0) h.facePlayerTimer = Math.max(0, h.facePlayerTimer - dt);
+    if (h.talkAnimTimer > 0) h.talkAnimTimer = Math.max(0, h.talkAnimTimer - dt);
+    if (h._avoidTimer > 0) h._avoidTimer = Math.max(0, h._avoidTimer - dt);
     if (h.buffTimer > 0) h.buffTimer = Math.max(0, h.buffTimer - dt);
     if (h.smokeEffectTimer > 0) {
       h.smokeEffectTimer = Math.max(0, h.smokeEffectTimer - dt);
@@ -2540,7 +2572,17 @@
       h.energy = Math.max(10, h.energy - dt * 2.8);
       if (h.workProgress >= 1) completeTicket(t.id, h, 1.0);
     } else {
+      h._curSpeed = (h._curSpeed || 0) * Math.exp(-10 * dt);
       h.energy = Math.min(100, h.energy + dt * 6);
+      // Jeśli inny bohater stoi i rozmawia z graczem — płynnie obraca całe ciało w stronę gracza!
+      if (h.id !== state.selectedHeroId && h.facePlayerTimer > 0 && !h.isSmoking && !h.afk) {
+        const player = state.heroes.find((x) => x.id === state.selectedHeroId);
+        if (player && player.floor === h.floor) {
+          const wantYaw = Math.atan2(player.x3d - h.x3d, player.z3d - h.z3d);
+          const diff = Math.atan2(Math.sin(wantYaw - (h.rotY || 0)), Math.cos(wantYaw - (h.rotY || 0)));
+          h.rotY = (h.rotY || 0) + diff * (1 - Math.exp(-7.5 * dt));
+        }
+      }
     }
   }
 

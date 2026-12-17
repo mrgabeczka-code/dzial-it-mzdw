@@ -731,28 +731,92 @@ window.WorldAssets = (function () {
     carryBoxes.visible = false;
     torsoGroup.add(carryBoxes);
 
-    // Ekstra Mirka (smartfon Tinder + papieros + dym + okulary Swag + łańcuch)
+    // Ekstra Mirka (smartfon Tinder + realistyczny papieros z filtrem/żarem + podwójny dym + okulary Wayfarer + złoty łańcuch)
     let phoneProp = null, swagExtras = null;
     if (id === "mirek") {
       phoneProp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.018), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
       phoneProp.position.set(0, -0.27, 0.07); phoneProp.rotation.x = -Math.PI * 0.35; phoneProp.visible = false;
       armL.elbow.add(phoneProp);
-      const cigGroup = new THREE.Group(); cigGroup.position.set(0, -0.26, 0.08);
-      addM(cigGroup, new THREE.CylinderGeometry(0.014, 0.014, 0.18, 6), MAT.whiteMatte, 0, 0, 0, Math.PI / 2, 0, 0);
+
+      // Slim papieros trzymany między palcami prawej dłoni (filtr korkowy + bibułka + popiół + żar + poświata)
+      const cigGroup = new THREE.Group();
+      cigGroup.position.set(-0.012, -0.285, 0.044);
+      cigGroup.rotation.set(0.18, -0.14, 0.08);
+      const filterMat = new THREE.MeshLambertMaterial({ color: 0xc28046 });
+      const ashMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
       const emberMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
-      addM(cigGroup, new THREE.SphereGeometry(0.02, 6, 6), emberMat, 0, 0, 0.09);
-      cigGroup.visible = false; armR.elbow.add(cigGroup);
-      const smokeGroup = new THREE.Group(), smokePuffs = [];
-      for (let i = 0; i < 6; i++) {
-        const pf = new THREE.Mesh(new THREE.SphereGeometry(0.05 + i * 0.02, 6, 6), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.5 }));
-        smokeGroup.add(pf); smokePuffs.push(pf);
+      const emberGlowMat = new THREE.MeshBasicMaterial({ color: 0xffb74d, transparent: true, opacity: 0.35, depthWrite: false });
+      // Filtr (tył, przy palcach)
+      addM(cigGroup, new THREE.CylinderGeometry(0.0058, 0.0058, 0.028, 8), filterMat, 0, 0, 0.014, Math.PI / 2, 0, 0);
+      // Biała bibułka
+      addM(cigGroup, new THREE.CylinderGeometry(0.0056, 0.0056, 0.068, 8), MAT.whiteMatte, 0, 0, 0.062, Math.PI / 2, 0, 0);
+      // Popiół
+      addM(cigGroup, new THREE.CylinderGeometry(0.0054, 0.0056, 0.012, 8), ashMat, 0, 0, 0.102, Math.PI / 2, 0, 0);
+      // Żarząca końcówka + miękka poświata
+      const emberMesh = addM(cigGroup, new THREE.SphereGeometry(0.0068, 8, 8), emberMat, 0, 0, 0.109);
+      const emberGlow = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 8, 8), emberGlowMat);
+      emberGlow.position.set(0, 0, 0.111);
+      cigGroup.add(emberGlow);
+      const emberTip = new THREE.Object3D();
+      emberTip.position.set(0, 0, 0.116);
+      cigGroup.add(emberTip);
+      cigGroup.visible = false;
+      armR.elbow.add(cigGroup);
+
+      // Kotwica ust (do wypuszczania dymu dokładnie z ust Mirka)
+      const mouthAnchor = new THREE.Object3D();
+      mouthAnchor.position.set(0, 0.142, 0.145);
+      headGroup.add(mouthAnchor);
+
+      // Podwójny system dymu w przestrzeni świata (zarządzany w world3d.js!)
+      const smokeGroup = new THREE.Group();
+      const cigSmokePuffs = [];
+      const puffGeo = new THREE.SphereGeometry(0.036, 8, 6);
+      for (let i = 0; i < 8; i++) {
+        const pf = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0, depthWrite: false }));
+        smokeGroup.add(pf);
+        cigSmokePuffs.push({ mesh: pf, phase: i / 8, x: 0, y: 0, z: 0, age: (i / 8) });
       }
-      smokeGroup.visible = false; torsoGroup.add(smokeGroup);
-      const swagShades = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.065, 0.03), new THREE.MeshBasicMaterial({ color: 0x020617 }));
-      swagShades.position.set(0, 0.222, 0.155); swagShades.visible = false; headGroup.add(swagShades);
-      const goldChain = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 6, 12), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-      goldChain.rotation.x = Math.PI / 2.6; goldChain.position.set(0, 0.44, 0.09); goldChain.visible = false; torsoGroup.add(goldChain);
-      swagExtras = { cigGroup, smokeGroup, smokePuffs, emberMat, swagShades, goldChain };
+      const mouthSmokePuffs = [];
+      const exhGeo = new THREE.SphereGeometry(0.048, 8, 6);
+      for (let i = 0; i < 10; i++) {
+        const pf = new THREE.Mesh(exhGeo, new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0, depthWrite: false }));
+        smokeGroup.add(pf);
+        mouthSmokePuffs.push({ mesh: pf, age: 1.5, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, seed: i * 1.73 });
+      }
+      smokeGroup.visible = false;
+
+      // Rzeźbione okulary przeciwsłoneczne Wayfarer (dwa szkła, mostek, zauszniki, błysk)
+      const swagShades = new THREE.Group();
+      const shFrameMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+      const shLensMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+      const shGlintMat = new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.45 });
+      for (const s of [-1, 1]) {
+        addM(swagShades, new THREE.BoxGeometry(0.068, 0.048, 0.012), shFrameMat, s * 0.042, 0.222, 0.153);
+        addM(swagShades, new THREE.BoxGeometry(0.056, 0.036, 0.014), shLensMat, s * 0.042, 0.221, 0.154);
+        addM(swagShades, new THREE.BoxGeometry(0.022, 0.008, 0.015), shGlintMat, s * 0.042 - 0.012, 0.231, 0.155, 0, 0, 0.45);
+        addM(swagShades, new THREE.BoxGeometry(0.009, 0.01, 0.135), shFrameMat, s * 0.075, 0.231, 0.09);
+      }
+      addM(swagShades, new THREE.BoxGeometry(0.026, 0.01, 0.012), shFrameMat, 0, 0.236, 0.154);
+      addM(swagShades, new THREE.BoxGeometry(0.145, 0.011, 0.011), shFrameMat, 0, 0.244, 0.153);
+      swagShades.visible = false;
+      headGroup.add(swagShades);
+
+      // Stylowy złoty łańcuch z zawieszką (dopasowany do kołnierza)
+      const goldChain = new THREE.Group();
+      const goldMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.3 });
+      const chT = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.011, 6, 18), goldMat);
+      chT.rotation.x = Math.PI / 2.25;
+      chT.position.set(0, 0.46, 0.055);
+      goldChain.add(chT);
+      const pendant = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), goldMat);
+      pendant.position.set(0, 0.38, 0.155);
+      pendant.scale.set(0.85, 1.15, 0.45);
+      goldChain.add(pendant);
+      goldChain.visible = false;
+      torsoGroup.add(goldChain);
+
+      swagExtras = { cigGroup, emberTip, emberMesh, emberGlow, emberMat, emberGlowMat, mouthAnchor, smokeGroup, cigSmokePuffs, mouthSmokePuffs, swagShades, goldChain, exhaleTimer: 0 };
     }
 
     group.add(body);

@@ -61,6 +61,8 @@ window.World3D = (function () {
   const _v2 = new THREE.Vector3();
   const _v3 = new THREE.Vector3();
   const _v4 = new THREE.Vector3();
+  const _v5 = new THREE.Vector3();
+  const _v6 = new THREE.Vector3();
   let _doorIds = [], _beaconIds = [], _arrowIds = [], _screenIds = [], _fxIds = [];
   let _xmasObjRef = null;
   let _wallsByFloor = [];
@@ -188,6 +190,11 @@ window.World3D = (function () {
 
   function damp(cur, target, rate, dt) {
     return cur + (target - cur) * (1 - Math.exp(-rate * dt));
+  }
+
+  function dampAngle(cur, target, rate, dt) {
+    const diff = Math.atan2(Math.sin(target - cur), Math.cos(target - cur));
+    return cur + diff * (1 - Math.exp(-rate * dt));
   }
 
   const texCache = {};
@@ -1382,12 +1389,14 @@ window.World3D = (function () {
     rig.rightKnee.rotation.x = damp(rig.rightKnee.rotation.x, Math.PI / 2, 10, dt);
   }
 
-  function applyStandPose(rig, yBase, dt = 0.016) {
+  function applyStandPose(rig, yBase, dt = 0.016, keepLegs = false) {
     rig.group.position.y = damp(rig.group.position.y, yBase, 12, dt);
-    rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, 0, 12, dt);
-    rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, 0, 12, dt);
-    rig.leftKnee.rotation.x = damp(rig.leftKnee.rotation.x, 0, 12, dt);
-    rig.rightKnee.rotation.x = damp(rig.rightKnee.rotation.x, 0, 12, dt);
+    if (!keepLegs) {
+      rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, 0, 12, dt);
+      rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, 0, 12, dt);
+      rig.leftKnee.rotation.x = damp(rig.leftKnee.rotation.x, 0, 12, dt);
+      rig.rightKnee.rotation.x = damp(rig.rightKnee.rotation.x, 0, 12, dt);
+    }
   }
 
   function updateBlink(rig, timeSec) {
@@ -1445,9 +1454,13 @@ window.World3D = (function () {
       typeSpeed: 0.72 + Math.random() * 0.72,
       mouseSpeed: 0.65 + Math.random() * 0.8,
       seatRotY: opts.rotY !== undefined ? opts.rotY : 0,
+      curRotY: opts.rotY !== undefined ? opts.rotY : 0,
+      walkSpeedCur: 0,
+      moveArcSide: (seed % 2 > 1 ? 1 : -1),
       seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z,
       bubbleSprite: null, bubbleTimer: 0, talkAnimTimer: 0,
-      talkingToPlayerTimer: 0, meetingLookX: null, meetingLookZ: null,
+      talkingToPlayerTimer: 0, facePlayerTimer: 0, facePlayerX: null, facePlayerZ: null,
+      meetingLookX: null, meetingLookZ: null,
       glanceTimer: 0, sawPlayerThisVisit: false
     };
     npcList.push(entry);
@@ -2339,7 +2352,7 @@ window.World3D = (function () {
 
     // Zadaszenie wejścia + Wiata Palarni na placu frontowym (12.5, 22.8)
     addBox(0, 3.0, 12.1, 4.8, 0.16, 2.6, MAT.darkTrim);
-    addBox(12.5, 0, 22.8, 4.4, 0.1, 3.2, new THREE.MeshLambertMaterial({ color: 0x64748b }));
+    addBox(12.5, -0.08, 22.8, 4.4, 0.09, 3.2, new THREE.MeshLambertMaterial({ color: 0x64748b }));
     addBox(12.5, 2.35, 22.8, 4.4, 0.12, 3.2, MAT.darkTrim);
     const pSign = new THREE.Mesh(
       new THREE.PlaneGeometry(2.6, 0.56),
@@ -2406,6 +2419,9 @@ window.World3D = (function () {
       labelSprite.position.set(0, 2.04 * rig.heightScale, 0);
       rig.group.add(labelSprite);
       scene.add(rig.group);
+      if (rig.swagExtras && rig.swagExtras.smokeGroup) {
+        scene.add(rig.swagExtras.smokeGroup);
+      }
       heroMeshes[h.id] = { ...rig, labelSprite, bubbleSprite: null, bubbleTimer: 0 };
     });
   }
@@ -3517,6 +3533,7 @@ window.World3D = (function () {
       }
       if (npc.talkAnimTimer > 0) npc.talkAnimTimer = Math.max(0, npc.talkAnimTimer - dt);
       if (npc.talkingToPlayerTimer > 0) npc.talkingToPlayerTimer = Math.max(0, npc.talkingToPlayerTimer - dt);
+      if (npc.facePlayerTimer > 0) npc.facePlayerTimer = Math.max(0, npc.facePlayerTimer - dt);
 
       const npcFloor = Math.round(npc.y / FLOOR_H);
       const visibleFloor = camState.switching || npcFloor === activeFloor || (activeFloor === 0 && npc.roomId === "f1_recepcja_kinga");
@@ -3567,11 +3584,38 @@ window.World3D = (function () {
       const dx = tx - npc.curX;
       const dz = tz - npc.curZ;
       const dist = Math.hypot(dx, dz);
-      npc.curX = damp(npc.curX, tx, 5.5, dt);
-      npc.curZ = damp(npc.curZ, tz, 5.5, dt);
+
+      // Płynny, zakrzywiony ruch NPC-a (łagodny łuk omijający krzesło, naturalne rozpędzanie/hamowanie i obrót w kierunku marszu!)
+      const isNpcWalking = dist > 0.06;
+      if (isNpcWalking) {
+        const ux = dx / dist, uz = dz / dist;
+        const targetSpd = Math.min(2.15, dist * 3.1 + 0.35);
+        npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, targetSpd, 6.5, dt);
+        const arc = Math.sin(Math.min(1, dist / 1.45) * Math.PI) * 0.24 * (npc.moveArcSide || 1);
+        const mx = ux - uz * arc;
+        const mz = uz + ux * arc;
+        const mLen = Math.hypot(mx, mz) || 1;
+        const step = Math.min(dist, npc.walkSpeedCur * dt);
+        npc.curX += (mx / mLen) * step;
+        npc.curZ += (mz / mLen) * step;
+        const moveYaw = Math.atan2(mx, mz);
+        npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, moveYaw, 7.5, dt);
+      } else {
+        npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, 0, 9, dt);
+        npc.curX = damp(npc.curX, tx, 8, dt);
+        npc.curZ = damp(npc.curZ, tz, 8, dt);
+        const isStandingNow = !npc.isSeatedNPC || heroTakingSeat;
+        let desiredRot = npc.seatRotY;
+        const shouldFacePlayer = isStandingNow && activeHero && activeFloor === npcFloor &&
+          (npc.facePlayerTimer > 0 || npc.talkingToPlayerTimer > 0);
+        if (shouldFacePlayer) {
+          desiredRot = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ);
+        }
+        npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, desiredRot, shouldFacePlayer ? 6.8 : 4.2, dt);
+      }
       npc.group.position.x = npc.curX;
       npc.group.position.z = npc.curZ;
-      npc.group.rotation.y = npc.seatRotY;
+      npc.group.rotation.y = npc.curRotY;
       if (playerDist < 9.0) updateBlink(npc, timeSec);
 
       // ★ Jednorazowa pauza 1s przy pierwszym spojrzeniu po wejściu do pokoju; potem NPC dalej pracuje na naszych oczach!
@@ -3592,42 +3636,53 @@ window.World3D = (function () {
       const playerNoticed = npc.glanceTimer > 0;
       const trackPlayer = activeHero && activeFloor === npcFloor && (inSameRoom || playerDist < 4.2);
 
-      if (dist > 0.08) {
-        // NPC faktycznie idzie krokami, ustępując bohaterowi miejsca!
-        applyStandPose(npc, npc.y, dt);
-        npc.walkPhase += dt * 9.5;
+      if (isNpcWalking) {
+        // Realistyczny krok bez podskakiwania (miednica opada przy kontakcie, kolana z opóźnieniem fazy, miękkie przejścia damp!)
+        applyStandPose(npc, npc.y, dt, true);
+        const spdRatio = Math.max(0.45, Math.min(1.25, (npc.walkSpeedCur || 1.2) / 1.55));
+        npc.walkPhase += dt * 7.2 * spdRatio;
         const p = npc.walkPhase;
-        npc.leftLeg.rotation.x = Math.sin(p) * 0.45;
-        npc.rightLeg.rotation.x = -Math.sin(p) * 0.45;
-        npc.leftKnee.rotation.x = Math.max(0, -Math.sin(p)) * 0.55;
-        npc.rightKnee.rotation.x = Math.max(0, Math.sin(p)) * 0.55;
-        npc.leftArm.rotation.x = -Math.sin(p) * 0.35;
-        npc.rightArm.rotation.x = Math.sin(p) * 0.35;
-        npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.04, 10, dt);
-        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.04, 10, dt);
-        npc.leftElbow.rotation.x = -0.35;
-        npc.rightElbow.rotation.x = -0.35;
-        npc.torsoGroup.rotation.x = 0.06;
-        npc.torsoGroup.position.y = 0.9 + Math.abs(Math.sin(p)) * 0.03;
+        const sA = Math.sin(p);
+        const amp = 0.42 * Math.min(1.0, spdRatio);
+        npc.leftLeg.rotation.x = damp(npc.leftLeg.rotation.x, sA * amp, 14, dt);
+        npc.rightLeg.rotation.x = damp(npc.rightLeg.rotation.x, -sA * amp, 14, dt);
+        npc.leftKnee.rotation.x = damp(npc.leftKnee.rotation.x, Math.max(0, -Math.sin(p + 0.42)) * 0.62 * spdRatio, 14, dt);
+        npc.rightKnee.rotation.x = damp(npc.rightKnee.rotation.x, Math.max(0, Math.sin(p + 0.42)) * 0.62 * spdRatio, 14, dt);
+        npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -sA * amp * 0.68, 12, dt);
+        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, sA * amp * 0.68, 12, dt);
+        npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.05, 10, dt);
+        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.05, 10, dt);
+        npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.24 - Math.max(0, sA) * 0.2, 12, dt);
+        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.24 - Math.max(0, -sA) * 0.2, 12, dt);
+        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.05, 10, dt);
+        npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, -sA * 0.06, 10, dt);
+        npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, Math.cos(p) * 0.02, 10, dt);
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.886 - Math.cos(p * 2) * 0.013 * spdRatio, 14, dt);
+        npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, sA * 0.04, 8, dt);
       } else if (npc.talkAnimTimer > 0) {
         // Animacja rozmowy / gestykulacji podczas spotkania lub zaczepki [F]!
         if (npc.isSeatedNPC && !heroTakingSeat) applySitPose(npc, npc.y, dt);
         else applyStandPose(npc, npc.y, dt);
-        const wv = Math.sin(timeSec * (npc.talkingToPlayerTimer > 0 ? 12 : 7.5));
-        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 3.0) * 0.014, 8, dt);
+        const wv = Math.sin(timeSec * (npc.talkingToPlayerTimer > 0 ? 9.5 : 7.0));
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 2.6) * 0.01, 8, dt);
         npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, npc.isMeeting ? 0.1 : 0.02, 8, dt);
+        npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, npc.talkingToPlayerTimer > 0 && npc.isSeatedNPC ? 0 : Math.sin(timeSec * 1.4) * 0.04, 8, dt);
         if (npc.talkingToPlayerTimer > 0) {
-          // Zaczepka [F] — spokojny gest dłonią (armR/leftArm bez wbijania w blat)
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -1.1 + wv * 0.12, 12, dt);
-          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.25 + wv * 0.2, 12, dt);
-          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95, 12, dt);
+          // Zaczepka [F] — spokojny gest dłonią + pełne zwrócenie głowy ku graczowi
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.96 + wv * 0.11, 10, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.22 + wv * 0.16, 10, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95 + Math.cos(timeSec * 6.5) * 0.08, 10, dt);
           npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.32, 10, dt);
-          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.06, 10, dt);
-          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.12, 10, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.07, 10, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.05, 10, dt);
           if (activeHero) {
-            const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
+            const baseYaw = npc.isSeatedNPC && !heroTakingSeat ? npc.seatRotY : npc.curRotY;
+            const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - baseYaw;
             const wrap = Math.atan2(Math.sin(toH), Math.cos(toH));
-            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.85, Math.min(0.85, wrap)), 10, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.88, Math.min(0.88, wrap)), 10, dt);
+            if (npc.isSeatedNPC && !heroTakingSeat) {
+              npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, Math.max(-0.32, Math.min(0.32, wrap * 0.45)), 8, dt);
+            }
           }
         } else {
           // Spokojna dyskusja nad stołem konferencyjnym (dłonie ponad blatem!)
@@ -3782,16 +3837,25 @@ window.World3D = (function () {
         }
       } else {
         applyStandPose(npc, npc.y, dt);
-        const breath = Math.sin(timeSec * 1.8 + ni * 0.9);
-        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + breath * 0.012, 8, dt);
-        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0, 8, dt);
-        npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.15, 8, dt);
-        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.15, 8, dt);
+        const breath = Math.sin(timeSec * 1.65 + ni * 0.9);
+        const sway = Math.sin(timeSec * 0.65 + ni * 1.7);
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + breath * 0.01, 8, dt);
+        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.01 * breath, 8, dt);
+        npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, sway * 0.018, 6, dt);
+        npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, sway * 0.03, 6, dt);
+        npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.06 + breath * 0.02, 8, dt);
+        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.06 - breath * 0.02, 8, dt);
         npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.06, 8, dt);
         npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.06, 10, dt);
-        npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.25, 8, dt);
-        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
-        npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 1.3 + ni) * 0.28, 6, dt);
+        npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.2, 8, dt);
+        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.2, 8, dt);
+        let headLookY = Math.sin(timeSec * 0.9 + ni) * 0.24;
+        if (trackPlayer && activeHero && playerDist < 4.5) {
+          const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.curRotY;
+          const wrapH = Math.atan2(Math.sin(toH), Math.cos(toH));
+          if (Math.abs(wrapH) < 1.5) headLookY = Math.max(-0.78, Math.min(0.78, wrapH));
+        }
+        npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, headLookY, 6, dt);
       }
     });
 
@@ -3830,48 +3894,189 @@ window.World3D = (function () {
         }
       }
 
-      // Specjalna realistyczna animacja palenia i tańca Swag Life Mirka!
+      // Realistyczna 4-fazowa choreografia palenia i tańca Thriller / Swag Life Mirka!
       if (h.id === "mirek" && hm.swagExtras) {
         const sx = hm.swagExtras;
         sx.cigGroup.visible = !!h.isSmoking;
-        sx.smokeGroup.visible = !!h.isSmoking;
+        sx.smokeGroup.visible = !!h.isSmoking && (camState.switching || activeFloor === h.floor);
         sx.swagShades.visible = !!h.isSmoking;
         sx.goldChain.visible = !!h.isSmoking;
         if (h.isSmoking) {
-          applyStandPose(hm, h.y3d, dt);
-          const puffCycle = (timeSec * 0.45) % 1; // 0..0.38 zaciąganie, 0.38..1 wypuszczanie dymu
-          const inhaling = puffCycle < 0.38;
-          const inhaleAmt = inhaling ? Math.sin((puffCycle / 0.38) * Math.PI) : 0;
-          sx.emberMat.color.setHex(inhaleAmt > 0.45 ? 0xfef08a : 0xf97316);
-          sx.smokePuffs.forEach((puff, pi) => {
-            const age = (timeSec * 0.55 + pi / sx.smokePuffs.length) % 1;
-            puff.position.set(
-              (inhaleAmt > 0.3 ? 0.08 : 0.34) + Math.sin(timeSec * 2.6 + pi * 1.4) * 0.14,
-              0.9 + age * 1.25,
-              0.38 + age * 0.25
-            );
-            puff.scale.setScalar(0.55 + age * 1.9);
-            puff.material.opacity = (1 - age) * 0.52;
+          applyStandPose(hm, h.y3d, dt, true);
+          // 14.4s cykl: 0-4.2 zaciągnięcie+wydech+strząsanie popiołu | 4.2-8.4 Thriller claws | 8.4-11.6 Swag moonwalk/shoulder pop | 11.6-14.4 drugi buch + luz
+          const cyc = timeSec % 14.4;
+          const inhaleA = cyc >= 0.4 && cyc < 1.9 ? Math.sin(((cyc - 0.4) / 1.5) * Math.PI) : 0;
+          const inhaleB = cyc >= 11.9 && cyc < 13.1 ? Math.sin(((cyc - 11.9) / 1.2) * Math.PI) : 0;
+          const inhaleAmt = Math.max(inhaleA, inhaleB);
+          const exhaling = (cyc >= 2.15 && cyc < 3.45) || (cyc >= 13.25 && cyc < 14.2);
+          const ashFlick = cyc >= 3.6 && cyc < 4.15 ? Math.sin(((cyc - 3.6) / 0.55) * Math.PI * 4) * 0.16 : 0;
+
+          // Żar papierosa i pulsowanie poświaty podczas zaciągania
+          const hot = Math.min(1, inhaleAmt * 1.15);
+          sx.emberMat.color.setHex(hot > 0.5 ? 0xfef08a : hot > 0.2 ? 0xfb923c : 0xea580c);
+          sx.emberGlowMat.opacity = 0.18 + hot * 0.44;
+          sx.emberGlow.scale.setScalar(0.72 + hot * 0.55);
+
+          // Aktualizacja macierzy przed pobraniem world pos końcówki żaru i ust
+          hm.group.updateMatrixWorld(true);
+          sx.emberTip.getWorldPosition(_v4);
+          sx.mouthAnchor.getWorldPosition(_v5);
+          const headFwdX = Math.sin(hm.group.rotation.y + hm.torsoGroup.rotation.y + hm.headGroup.rotation.y);
+          const headFwdZ = Math.cos(hm.group.rotation.y + hm.torsoGroup.rotation.y + hm.headGroup.rotation.y);
+
+          // Dymek z żarzącej się końcówki papierosa (spływa w świecie z lekkim wiatrem)
+          sx.cigSmokePuffs.forEach((pf, pi) => {
+            if (!pf.init) {
+              pf.init = true;
+              pf.age = pi / sx.cigSmokePuffs.length;
+              pf.x = _v4.x; pf.y = _v4.y; pf.z = _v4.z;
+            }
+            pf.age += dt * 0.55;
+            if (pf.age >= 1.0) {
+              pf.age = 0;
+              pf.x = _v4.x; pf.y = _v4.y; pf.z = _v4.z;
+            }
+            const a = pf.age;
+            const driftX = Math.sin(timeSec * 1.7 + pi * 1.9) * 0.08 * a + 0.09 * a;
+            const driftZ = Math.cos(timeSec * 1.3 + pi * 1.5) * 0.05 * a;
+            pf.mesh.position.set(pf.x + driftX, pf.y + a * 0.62, pf.z + driftZ);
+            pf.mesh.scale.setScalar(0.35 + a * 1.65);
+            pf.mesh.material.opacity = (1 - a) * (0.14 + hot * 0.14);
           });
-          const groove = Math.sin(timeSec * 5.2);
-          hm.torsoGroup.position.y = 0.9 + Math.abs(groove) * 0.045;
-          hm.torsoGroup.rotation.z = groove * 0.1;
-          hm.torsoGroup.rotation.x = 0.06;
-          hm.torsoGroup.rotation.y = Math.cos(timeSec * 2.6) * 0.15;
-          hm.headGroup.rotation.x = -0.05 + inhaleAmt * -0.14 + Math.sin(timeSec * 5.2) * 0.06;
-          hm.headGroup.rotation.y = Math.sin(timeSec * 2.6) * 0.22;
-          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.55 + Math.sin(timeSec * 5.2) * 0.35, 10, dt);
-          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.28 + Math.cos(timeSec * 5.2) * 0.14, 10, dt);
-          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.95, 10, dt);
-          // Prawa ręka z papierosem podnosi się płynnie do ust i opada!
-          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.78 - inhaleAmt * 0.85, 12, dt);
-          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.12 - inhaleAmt * 0.22, 12, dt);
-          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.75 - inhaleAmt * 0.7, 12, dt);
-          hm.leftLeg.rotation.x = Math.sin(timeSec * 5.2) * 0.22;
-          hm.rightLeg.rotation.x = -Math.sin(timeSec * 5.2) * 0.22;
-          hm.leftKnee.rotation.x = Math.max(0, Math.sin(timeSec * 5.2)) * 0.35;
-          hm.rightKnee.rotation.x = Math.max(0, -Math.sin(timeSec * 5.2)) * 0.35;
+
+          // Gęsta chmura wydechu bezpośrednio z ust Mirka!
+          sx.exhaleTimer -= dt;
+          if (exhaling && sx.exhaleTimer <= 0) {
+            sx.exhaleTimer = 0.085;
+            const slot = sx.mouthSmokePuffs.find((m) => m.age >= 1.0) || sx.mouthSmokePuffs[0];
+            if (slot) {
+              slot.age = 0;
+              slot.x = _v5.x + headFwdX * 0.05;
+              slot.y = _v5.y;
+              slot.z = _v5.z + headFwdZ * 0.05;
+              slot.vx = headFwdX * (0.58 + Math.random() * 0.22) + (Math.random() - 0.5) * 0.16;
+              slot.vy = 0.18 + Math.random() * 0.14;
+              slot.vz = headFwdZ * (0.58 + Math.random() * 0.22) + (Math.random() - 0.5) * 0.16;
+            }
+          }
+          sx.mouthSmokePuffs.forEach((pf) => {
+            if (pf.age < 1.0) {
+              pf.age += dt * 0.62;
+              const a = Math.min(1, pf.age);
+              const drag = 1 - a * 0.55;
+              pf.x += pf.vx * dt * drag;
+              pf.y += (pf.vy + a * 0.34) * dt;
+              pf.z += pf.vz * dt * drag;
+              pf.mesh.position.set(pf.x + Math.sin(timeSec * 2.1 + pf.seed) * 0.04 * a, pf.y, pf.z);
+              pf.mesh.scale.setScalar(0.5 + a * 2.75);
+              pf.mesh.material.opacity = Math.sin((1 - a) * Math.PI * 0.5) * (a < 0.18 ? a / 0.18 : 1) * 0.42;
+            } else {
+              pf.mesh.material.opacity = 0;
+            }
+          });
+
+          const beat = timeSec * 5.6; // ~107 BPM funk/Thriller feel
+          const bSin = Math.sin(beat);
+          const bCos = Math.cos(beat);
+          const bHalf = Math.sin(beat * 0.5);
+
+          let ty = 0.885, trx = 0.04, tryaw = 0, trz = 0;
+          let hrx = -0.02, hry = 0, hrz = 0;
+          let lAx = -0.35, lAz = 0.14, lEx = -0.55;
+          let rAx = -0.62, rAz = -0.14, rEx = -0.68;
+          let lLx = 0, rLx = 0, lKx = 0.08, rKx = 0.08;
+
+          if (cyc < 4.2 || cyc >= 11.6) {
+            // Faza A/D: realistyczne zaciągnięcie, odchylenie głowy, spokojny bujający groove i strząsanie popiołu
+            const nod = bSin * 0.05;
+            ty = 0.882 - Math.abs(bSin) * 0.016;
+            trx = 0.02 - inhaleAmt * 0.08 + (exhaling ? 0.06 : 0);
+            tryaw = bHalf * 0.14;
+            trz = bHalf * 0.055;
+            hrx = -0.04 - inhaleAmt * 0.14 + (exhaling ? -0.12 : nod);
+            hry = Math.sin(timeSec * 1.9) * 0.2 - inhaleAmt * 0.12;
+            hrz = bHalf * 0.05;
+            // Lewa ręka na luzie (lekko zgięta, rytmicznie kiwa)
+            lAx = -0.24 + bSin * 0.1;
+            lAz = 0.18 + Math.abs(bCos) * 0.06;
+            lEx = -0.68 + bCos * 0.12;
+            // Prawa ręka płynie z papierosem do ust, a potem strząsa popiół
+            rAx = -0.45 - inhaleAmt * 0.78 + ashFlick;
+            rAz = -0.18 - inhaleAmt * 0.26;
+            rEx = -0.62 - inhaleAmt * 0.82 - ashFlick * 0.8;
+            // Nogi uziemione, delikatny bujający ciężar ciała
+            lLx = bHalf * 0.1;
+            rLx = -bHalf * 0.1;
+            lKx = 0.06 + Math.max(0, bHalf) * 0.14;
+            rKx = 0.06 + Math.max(0, -bHalf) * 0.14;
+          } else if (cyc < 8.4) {
+            // Faza B: kultowy "Thriller Claw Groove" — zgięte kolana, dłonie-szpony w bok, rytmiczne popnięcia głowy!
+            const side = bHalf >= 0 ? 1 : -1;
+            const snap = Math.sin(beat) * 0.18;
+            ty = 0.842 + Math.cos(beat * 2) * 0.018; // uziemione, zgięte kolana (zero podskakiwania!)
+            trx = 0.14 + Math.abs(bSin) * 0.05;
+            tryaw = bHalf * 0.34;
+            trz = -bHalf * 0.11;
+            hrx = -0.06 + bSin * 0.08;
+            hry = -bHalf * 0.28;
+            hrz = side * 0.14 + snap * 0.35;
+            // Charakterystyczne szerokie ręce „zombie claws” przerzucane wyraźnie lewo↔prawo
+            lAx = -1.28 + snap * 0.5;
+            lAz = 0.62 + bHalf * 0.45;
+            lEx = -0.82 - Math.abs(bSin) * 0.22;
+            rAx = -1.22 - snap * 0.45;
+            rAz = -0.62 + bHalf * 0.45;
+            rEx = -0.76 - Math.abs(bCos) * 0.22;
+            // Szeroki krok i naprzemienna pompa kolanami
+            lLx = bSin * 0.32 - 0.12;
+            rLx = -bSin * 0.32 - 0.12;
+            lKx = 0.28 + Math.max(0, -bSin) * 0.36;
+            rKx = 0.28 + Math.max(0, bSin) * 0.36;
+          } else {
+            // Faza C: "Swag Step / Moonwalk Shoulder Pop" — ślizg stóp, zwrot barków i szpanerski gest z fajką
+            const pop = Math.sin(beat * 2) * 0.08;
+            ty = 0.865 - Math.cos(beat * 2) * 0.015;
+            trx = -0.03 + Math.abs(bSin) * 0.04;
+            tryaw = bSin * 0.32;
+            trz = bCos * 0.08;
+            hrx = -0.08 + pop * 0.6;
+            hry = -bSin * 0.22;
+            hrz = bCos * 0.08;
+            // Lewa dłoń stylowo przy klatce/pasku, prawa z fajką zatacza szeroki łuk!
+            lAx = -0.58 + pop;
+            lAz = 0.34;
+            lEx = -1.48;
+            rAx = -0.82 + bCos * 0.24;
+            rAz = -0.48 - Math.abs(bSin) * 0.28;
+            rEx = -0.48 + bSin * 0.26;
+            // Płynny ślizg moonwalk przód/tył
+            lLx = bSin * 0.38;
+            rLx = -bSin * 0.38;
+            lKx = Math.max(0, -bSin) * 0.56 + 0.08;
+            rKx = Math.max(0, bSin) * 0.56 + 0.08;
+          }
+
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, ty, 12, dt);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, trx, 10, dt);
+          hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, tryaw, 10, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, trz, 10, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, hrx, 10, dt);
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, hry, 10, dt);
+          hm.headGroup.rotation.z = damp(hm.headGroup.rotation.z, hrz, 10, dt);
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, lAx, 11, dt);
+          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, lAz, 11, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, lEx, 11, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, rAx, 11, dt);
+          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, rAz, 11, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, rEx, 11, dt);
+          hm.leftLeg.rotation.x = damp(hm.leftLeg.rotation.x, lLx, 12, dt);
+          hm.rightLeg.rotation.x = damp(hm.rightLeg.rotation.x, rLx, 12, dt);
+          hm.leftKnee.rotation.x = damp(hm.leftKnee.rotation.x, lKx, 12, dt);
+          hm.rightKnee.rotation.x = damp(hm.rightKnee.rotation.x, rKx, 12, dt);
           return;
+        } else if (sx.cigSmokePuffs[0] && sx.cigSmokePuffs[0].init) {
+          sx.cigSmokePuffs.forEach((pf) => { pf.init = false; pf.mesh.material.opacity = 0; });
+          sx.mouthSmokePuffs.forEach((pf) => { pf.age = 1.5; pf.mesh.material.opacity = 0; });
         }
       }
 
@@ -4012,54 +4217,77 @@ window.World3D = (function () {
           }
         }
       } else {
-        applyStandPose(hm, h.y3d, dt);
         if (h.isMoving) {
+          applyStandPose(hm, h.y3d, dt, true);
           const sprinting = h.buffTimer > 0;
-          const freq = sprinting ? 14.5 : 10.2;
-          const amp = sprinting ? 0.72 : 0.56;
+          const spd = h._curSpeed !== undefined ? h._curSpeed : (sprinting ? 6.4 : 4.4);
+          const spdNorm = Math.max(0.45, Math.min(1.45, spd / 4.4));
+          const freq = (sprinting ? 10.2 : 7.6) * Math.min(1.22, spdNorm);
+          const amp = (sprinting ? 0.62 : 0.48) * Math.min(1.12, spdNorm);
           hm.walkPhase += dt * freq;
           const p = hm.walkPhase;
-          const legSwing = Math.sin(p) * amp;
-          hm.leftLeg.rotation.x = legSwing;
-          hm.rightLeg.rotation.x = -legSwing;
-          // Kolana zginają się wyłącznie do tyłu podczas przenoszenia nogi!
-          hm.leftKnee.rotation.x = Math.max(0, -Math.sin(p)) * (sprinting ? 0.95 : 0.72);
-          hm.rightKnee.rotation.x = Math.max(0, Math.sin(p)) * (sprinting ? 0.95 : 0.72);
-          // Przeciwny wymach ramion + zgięte łokcie
-          hm.leftArm.rotation.x = -legSwing * 0.78;
-          hm.rightArm.rotation.x = legSwing * 0.78;
-          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.04, 10, dt);
-          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.04, 10, dt);
-          hm.leftElbow.rotation.x = -0.32 - Math.max(0, Math.sin(p)) * (sprinting ? 0.65 : 0.35);
-          hm.rightElbow.rotation.x = -0.32 - Math.max(0, -Math.sin(p)) * (sprinting ? 0.65 : 0.35);
-          // Sprężysty krok, pochylenie tułowia i skręt barków
-          hm.torsoGroup.position.y = 0.9 + Math.abs(Math.sin(p)) * (sprinting ? 0.075 : 0.048);
-          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, sprinting ? 0.18 : 0.08, 10, dt);
-          hm.torsoGroup.rotation.y = -Math.sin(p) * (sprinting ? 0.12 : 0.07);
-          hm.torsoGroup.rotation.z = Math.cos(p) * 0.03;
-          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(p) * 0.04, 8, dt);
-          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, sprinting ? -0.08 : -0.03, 8, dt);
+          const sA = Math.sin(p);
+          const legSwing = sA * amp;
+          // Miękkie dampowanie nóg i rąk — brak szarpnięć przy ruszaniu i zatrzymywaniu!
+          hm.leftLeg.rotation.x = damp(hm.leftLeg.rotation.x, legSwing, 16, dt);
+          hm.rightLeg.rotation.x = damp(hm.rightLeg.rotation.x, -legSwing, 16, dt);
+          // Kolana zginają się z naturalnym opóźnieniem fazy podczas przenoszenia stopy nad ziemią
+          hm.leftKnee.rotation.x = damp(hm.leftKnee.rotation.x, Math.max(0, -Math.sin(p + 0.42)) * (sprinting ? 0.86 : 0.66), 16, dt);
+          hm.rightKnee.rotation.x = damp(hm.rightKnee.rotation.x, Math.max(0, Math.sin(p + 0.42)) * (sprinting ? 0.86 : 0.66), 16, dt);
+          // Naturalny przeciwstawny wymach ramion
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -legSwing * 0.72, 13, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, legSwing * 0.72, 13, dt);
+          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.05, 10, dt);
+          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.05, 10, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.24 - Math.max(0, sA) * (sprinting ? 0.5 : 0.24), 13, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.24 - Math.max(0, -sA) * (sprinting ? 0.5 : 0.24), 13, dt);
+          // Uziemiona biomechanika miednicy: opada na kontakcie stopy (cos 2p = +1), unosi do ~0.90 w przejściu — ZERO skakania!
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.886 - Math.cos(p * 2) * (sprinting ? 0.018 : 0.012), 14, dt);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, sprinting ? 0.14 : 0.055, 10, dt);
+          hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, -sA * (sprinting ? 0.095 : 0.062), 10, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, Math.cos(p) * 0.022, 10, dt);
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, sA * 0.035, 8, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, sprinting ? -0.06 : -0.02, 8, dt);
+          hm.headGroup.rotation.z = damp(hm.headGroup.rotation.z, 0, 8, dt);
           if (hm.ponyGroup) {
-            hm.ponyGroup.rotation.z = Math.cos(p) * 0.25;
-            hm.ponyGroup.rotation.x = 0.18 + Math.abs(Math.sin(p)) * 0.22;
+            hm.ponyGroup.rotation.z = damp(hm.ponyGroup.rotation.z, Math.cos(p) * 0.18, 10, dt);
+            hm.ponyGroup.rotation.x = damp(hm.ponyGroup.rotation.x, 0.12 + Math.max(0, -Math.cos(p * 2)) * 0.1, 10, dt);
           }
         } else {
-          // Realistyczne oddychanie, przenoszenie ciężaru i rozglądanie (zwłaszcza czekając na windę!)
-          const breath = Math.sin(timeSec * 1.9 + hi * 1.3);
-          const sway = Math.sin(timeSec * 0.7 + hi * 2.1);
-          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + breath * 0.015, 8, dt);
-          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.015 * breath, 8, dt);
-          hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, sway * 0.04, 8, dt);
-          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, sway * 0.02, 8, dt);
-          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.04 + breath * 0.03, 8, dt);
-          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.04 - breath * 0.03, 8, dt);
-          hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.06, 8, dt);
-          hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.06, 8, dt);
-          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.18, 8, dt);
-          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.18, 8, dt);
-          const lookAmp = h.aiPhase === "waiting_elev" ? 0.42 : 0.22;
-          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 0.9 + hi) * lookAmp, 6, dt);
-          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, h.aiPhase === "waiting_elev" ? -0.12 : breath * 0.025, 6, dt);
+          applyStandPose(hm, h.y3d, dt);
+          // Realistyczne oddychanie, przenoszenie ciężaru i reakcja na rozmowę z graczem [F]
+          const breath = Math.sin(timeSec * 1.7 + hi * 1.3);
+          const sway = Math.sin(timeSec * 0.65 + hi * 2.1);
+          const chatting = h.talkAnimTimer > 0 && h.id !== state.selectedHeroId;
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + breath * 0.011, 8, dt);
+          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.012 * breath, 8, dt);
+          hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, chatting ? 0 : sway * 0.035, 8, dt);
+          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, sway * 0.016, 8, dt);
+          if (chatting) {
+            const wv = Math.sin(timeSec * 8.5 + hi);
+            hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.78 + wv * 0.1, 10, dt);
+            hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.18 + wv * 0.12, 10, dt);
+            hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.88 + Math.cos(timeSec * 6) * 0.08, 10, dt);
+            hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.22, 8, dt);
+            hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.08, 8, dt);
+            hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.55, 8, dt);
+          } else {
+            hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.04 + breath * 0.025, 8, dt);
+            hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.04 - breath * 0.025, 8, dt);
+            hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.06, 8, dt);
+            hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.06, 8, dt);
+            hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.18, 8, dt);
+            hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.18, 8, dt);
+          }
+          let lookY = Math.sin(timeSec * 0.85 + hi) * (h.aiPhase === "waiting_elev" ? 0.42 : 0.2);
+          if (h.facePlayerTimer > 0 && activeHero && h.id !== state.selectedHeroId) {
+            const toP = Math.atan2(activeHero.x3d - h.x3d, activeHero.z3d - h.z3d) - (h.rotY || 0);
+            const wrapP = Math.atan2(Math.sin(toP), Math.cos(toP));
+            lookY = Math.max(-0.7, Math.min(0.7, wrapP));
+          }
+          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, lookY, 7, dt);
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, h.aiPhase === "waiting_elev" ? -0.12 : breath * 0.02, 6, dt);
+          hm.headGroup.rotation.z = damp(hm.headGroup.rotation.z, 0, 6, dt);
           if (hm.ponyGroup) {
             hm.ponyGroup.rotation.z = damp(hm.ponyGroup.rotation.z, sway * 0.08, 6, dt);
             hm.ponyGroup.rotation.x = damp(hm.ponyGroup.rotation.x, 0.04, 6, dt);
@@ -4094,16 +4322,21 @@ window.World3D = (function () {
       }
 
       if (mirekSwagCam && !camState.switching) {
-        camState.swagOrbitAngle += dt * 0.55;
-        const dist = 3.6;
-        const target = _v1.set(activeHero.x3d, activeHero.y3d + 1.38, activeHero.z3d);
+        const cyc = timeSec % 14.4;
+        const isClaw = cyc >= 4.2 && cyc < 8.4;
+        const isPuff = (cyc >= 0.3 && cyc < 3.5) || cyc >= 11.8;
+        camState.swagOrbitAngle += dt * (isClaw ? 0.42 : 0.28);
+        const dist = isPuff ? 2.55 : isClaw ? 3.25 : 2.95;
+        const lookY = isPuff ? activeHero.y3d + 1.42 : activeHero.y3d + 1.16;
+        const camY = isPuff ? activeHero.y3d + 1.62 : isClaw ? activeHero.y3d + 1.38 : activeHero.y3d + 1.5;
+        const target = _v1.set(activeHero.x3d, lookY, activeHero.z3d);
         const camP = _v2.set(
           activeHero.x3d + Math.sin(camState.swagOrbitAngle) * dist,
-          activeHero.y3d + 1.72 + Math.sin(timeSec * 1.4) * 0.14,
+          camY + Math.sin(timeSec * 1.1) * 0.08,
           activeHero.z3d + Math.cos(camState.swagOrbitAngle) * dist
         );
-        camState.currentPos.lerp(camP, 1 - Math.exp(-6 * dt));
-        camState.currentLook.lerp(target, 1 - Math.exp(-8 * dt));
+        camState.currentPos.lerp(camP, 1 - Math.exp(-3.8 * dt));
+        camState.currentLook.lerp(target, 1 - Math.exp(-5.5 * dt));
         camera.position.copy(camState.currentPos);
         camera.lookAt(camState.currentLook);
         renderer.render(scene, camera);
@@ -4143,11 +4376,11 @@ window.World3D = (function () {
         }
       }
 
-      // Realistyczne kołysanie kamery FPP (head-bob przy chodzeniu + subtelny oddech na postoju!)
-      const bobTarget = activeHero.isMoving ? (activeHero.buffTimer > 0 ? 1.45 : 1.0) : 0.0;
-      camState.bobAmp = damp(camState.bobAmp, bobTarget, 10, dt);
-      if (activeHero.isMoving) camState.bobPhase += dt * (activeHero.buffTimer > 0 ? 14.5 : 10.2);
-      const bobY = Math.sin(camState.bobPhase * 2) * 0.03 * camState.bobAmp + Math.sin(timeSec * 1.9) * 0.008;
+      // Naturalny, uziemiony krok kamery FPP (subtelne kołysanie zamiast podskakiwania!)
+      const bobTarget = activeHero.isMoving ? (activeHero.buffTimer > 0 ? 1.25 : 1.0) : 0.0;
+      camState.bobAmp = damp(camState.bobAmp, bobTarget, 6.8, dt);
+      if (activeHero.isMoving) camState.bobPhase += dt * (activeHero.buffTimer > 0 ? 10.0 : 7.5);
+      const bobY = Math.sin(camState.bobPhase * 2) * 0.012 * camState.bobAmp + Math.sin(timeSec * 1.45) * 0.004;
       // Subtelny ruch kamery FPP podczas wykonywania interakcji z obiektem [E]
       let iPitch = 0, iDip = 0;
       if (activeHero.interactAnim && activeHero.interactAnim.timer > 0) {
@@ -4168,7 +4401,7 @@ window.World3D = (function () {
       }
       const rightX = Math.cos(camState.yaw);
       const rightZ = -Math.sin(camState.yaw);
-      const bobSide = Math.cos(camState.bobPhase) * 0.016 * camState.bobAmp;
+      const bobSide = Math.cos(camState.bobPhase) * 0.011 * camState.bobAmp;
 
       const eyeH = activeHero.id === "maciek2" ? 1.88 : 1.62;
       const eyePos = _v1.set(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY + iDip, activeHero.z3d + rightZ * bobSide);
@@ -4301,7 +4534,18 @@ window.World3D = (function () {
     hasLineOfSight,
     getLookDot,
     getNearestInteractive: (h, maxDist = 1.32) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
-    triggerNPCWave: (npc) => { if (npc) { npc.talkAnimTimer = 2.0; npc.talkingToPlayerTimer = 2.2; npc.glanceTimer = 1.0; npc.sawPlayerThisVisit = true; } },
+    triggerNPCWave: (npc, px = null, pz = null) => {
+      if (!npc) return;
+      npc.talkAnimTimer = 2.6;
+      npc.talkingToPlayerTimer = 3.2;
+      npc.facePlayerTimer = 5.5;
+      npc.glanceTimer = 1.0;
+      npc.sawPlayerThisVisit = true;
+      if (px !== null && pz !== null) {
+        npc.facePlayerX = px;
+        npc.facePlayerZ = pz;
+      }
+    },
     getMeetingGroups: () => meetingGroups,
     FLOOR_H,
     COFFEE_POS,

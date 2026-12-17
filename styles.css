@@ -567,30 +567,33 @@ body.camera-dragging #scene-container canvas {
 
 #swag-overlay {
   position: absolute;
-  bottom: 58px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  background: linear-gradient(90deg, rgba(88, 28, 135, 0.92), rgba(15, 23, 42, 0.94));
-  border: 2px solid #f59e0b;
-  border-radius: 12px;
-  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(90deg, rgba(59, 7, 100, 0.82), rgba(15, 23, 42, 0.86));
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  border-radius: 999px;
+  padding: 6px 10px 6px 16px;
   z-index: 18;
-  text-align: center;
-  box-shadow: 0 0 30px rgba(245, 158, 11, 0.45);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  max-width: 92%;
 }
 
 .swag-banner {
-  font-size: 16px;
+  font-size: 12px;
   font-weight: 900;
-  letter-spacing: 1px;
+  letter-spacing: 0.7px;
   color: #fbbf24;
-  text-shadow: 0 2px 6px #000;
+  text-shadow: 0 1px 4px #000;
+  white-space: nowrap;
 }
 
 .swag-sub {
-  font-size: 11px;
-  color: #e9d5ff;
-  margin: 4px 0 8px;
+  display: none;
 }
 
 #gta-switch-overlay {
