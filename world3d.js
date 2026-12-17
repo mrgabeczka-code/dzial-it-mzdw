@@ -2822,32 +2822,39 @@ window.World3D = (function () {
     } else if (t === "double_open") {
       // Obie ręce chwytają uchwyty szafy/komody i otwierają na boki
       const out = Math.max(0, Math.min(1, (p - 0.2) * 1.4));
-      _setArmPose(fppL, -0.1 - out * 0.22, -0.25 + env * 0.14, -0.42 + out * 0.16, 0.12, -out * 0.35, 0.15);
-      _setArmPose(fppR, 0.1 + out * 0.22, -0.25 + env * 0.14, -0.42 + out * 0.16, 0.12, out * 0.35, -0.15);
+      _setArmPose(fppL, -0.1 - out * 0.22, -0.16 + env * 0.14, -0.46 + out * 0.16, 0.12, -out * 0.35, 0.15);
+      _setArmPose(fppR, 0.1 + out * 0.22, -0.16 + env * 0.14, -0.46 + out * 0.16, 0.12, out * 0.35, -0.15);
     } else if (t === "double_close") {
       const inn = Math.max(0, Math.min(1, (p - 0.15) * 1.4));
-      _setArmPose(fppL, -0.32 + inn * 0.2, -0.25 + env * 0.14, -0.28 - inn * 0.18, 0.16, -0.35 + inn * 0.35, 0.1);
-      _setArmPose(fppR, 0.32 - inn * 0.2, -0.25 + env * 0.14, -0.28 - inn * 0.18, 0.16, 0.35 - inn * 0.35, -0.1);
+      _setArmPose(fppL, -0.32 + inn * 0.2, -0.16 + env * 0.14, -0.3 - inn * 0.18, 0.16, -0.35 + inn * 0.35, 0.1);
+      _setArmPose(fppR, 0.32 - inn * 0.2, -0.16 + env * 0.14, -0.3 - inn * 0.18, 0.16, 0.35 - inn * 0.35, -0.1);
     } else if (t === "slide_open" || t === "slide_close") {
       const dir = t === "slide_open" ? -1 : 1;
       const slide = (p - 0.5) * 0.28 * dir;
       _setArmPose(fppR, 0.16 + slide, -0.24 + env * 0.16, -0.44, 0.08, -slide * 0.5, 0.0);
     } else if (t === "drawer_open" || t === "drawer_pull") {
       const pull = Math.sin(p * Math.PI);
-      _setArmPose(fppL, -0.14, -0.34 + env * 0.14, -0.48 + pull * 0.24, -0.12, 0, 0.08);
-      _setArmPose(fppR, 0.14, -0.34 + env * 0.14, -0.48 + pull * 0.24, -0.12, 0, -0.08);
+      _setArmPose(fppL, -0.14, -0.2 + env * 0.15, -0.5 + pull * 0.24, -0.12, 0, 0.08);
+      _setArmPose(fppR, 0.14, -0.2 + env * 0.15, -0.5 + pull * 0.24, -0.12, 0, -0.08);
     } else if (t === "drawer_close") {
       const push = Math.sin(p * Math.PI);
-      _setArmPose(fppL, -0.14, -0.34 + env * 0.12, -0.26 - push * 0.24, 0.05, 0, 0.08);
-      _setArmPose(fppR, 0.14, -0.34 + env * 0.12, -0.26 - push * 0.24, 0.05, 0, -0.08);
+      _setArmPose(fppL, -0.14, -0.2 + env * 0.14, -0.28 - push * 0.24, 0.05, 0, 0.08);
+      _setArmPose(fppR, 0.14, -0.2 + env * 0.14, -0.28 - push * 0.24, 0.05, 0, -0.08);
+    } else if (t === "rack_slide_open" || t === "rack_slide_close") {
+      const dir = t === "rack_slide_open" ? 1 : -1;
+      const pull = Math.sin(p * Math.PI);
+      const hy = -0.16 + env * 0.14;
+      const hz = t === "rack_slide_open" ? (-0.54 + pull * 0.24) : (-0.3 - pull * 0.24);
+      _setArmPose(fppL, -0.175, hy, hz, 0.08 * dir, 0.12, 0.14);
+      _setArmPose(fppR, 0.175, hy, hz, 0.08 * dir, -0.12, -0.14);
     } else if (t === "box_lift" || t === "box_put") {
-      const h = t === "box_lift" ? env * 0.18 : (1 - env * 0.12) * 0.08;
-      _setArmPose(fppL, -0.19, -0.34 + h, -0.44, 0.05, 0.1, 0.12);
-      _setArmPose(fppR, 0.19, -0.34 + h, -0.44, 0.05, -0.1, -0.12);
+      const h = t === "box_lift" ? env * 0.18 : (1 - env * 0.1) * 0.1;
+      _setArmPose(fppL, -0.18, -0.22 + h, -0.48, 0.06, 0.12, 0.12);
+      _setArmPose(fppR, 0.18, -0.22 + h, -0.48, 0.06, -0.12, -0.12);
     } else if (t === "box_lid_open" || t === "box_lid_close") {
       const dir = t === "box_lid_open" ? 1 : -1;
-      _setArmPose(fppL, -0.18, -0.3 + env * 0.18 * dir, -0.42 + wave * 0.05, 0.25 * dir, 0.08, 0.15);
-      _setArmPose(fppR, 0.18, -0.3 + env * 0.18 * dir, -0.42 + wave * 0.05, 0.25 * dir, -0.08, -0.15);
+      _setArmPose(fppL, -0.18, -0.18 + env * 0.16 * dir, -0.46 + wave * 0.05, 0.25 * dir, 0.08, 0.15);
+      _setArmPose(fppR, 0.18, -0.18 + env * 0.16 * dir, -0.46 + wave * 0.05, 0.25 * dir, -0.08, -0.15);
     } else if (t === "push_cart") {
       const push = Math.sin(p * Math.PI);
       _setArmPose(fppL, -0.2, -0.3 + env * 0.1, -0.34 - push * 0.2, 0.04, 0, 0.08);
@@ -2856,7 +2863,7 @@ window.World3D = (function () {
       // Potrząśnięcie czarnym tonerem i wsunięcie do drukarki!
       const shk = p < 0.5 ? Math.sin(p * Math.PI * 10) * 0.04 : 0;
       const ins = p >= 0.5 ? (p - 0.5) * 0.34 : 0;
-      const py = -0.22 + env * 0.12 + shk * 0.5;
+      const py = -0.14 + env * 0.12 + shk * 0.5;
       const pz = -0.42 - ins;
       _setArmPose(fppL, -0.175, py, pz + 0.05, 0.08, 0.15, 0.12);
       _setArmPose(fppR, 0.175, py, pz + 0.05, 0.08, -0.15, -0.12);
@@ -2866,8 +2873,8 @@ window.World3D = (function () {
     } else if (t === "swap_paper") {
       // Włożenie ryzy papieru POLSPEED A4 obiema rękami do szuflady!
       const push = p > 0.3 ? Math.sin(((p - 0.3) / 0.7) * Math.PI) * 0.18 : 0;
-      const py = -0.28 + env * 0.14;
-      const pz = -0.4 - push;
+      const py = -0.18 + env * 0.14;
+      const pz = -0.42 - push;
       _setArmPose(fppL, -0.15, py, pz + 0.04, 0.15, 0.1, 0.1);
       _setArmPose(fppR, 0.15, py, pz + 0.04, 0.15, -0.1, -0.1);
       fppProps.paperReam.visible = true;
@@ -2925,8 +2932,8 @@ window.World3D = (function () {
     } else if (t === "wash_hands" || t === "dry_hands") {
       // Obie dłonie pocierają się nad umywalką / pod strumieniem suszarki!
       const rub = Math.sin(p * Math.PI * (t === "dry_hands" ? 10 : 8)) * 0.045;
-      _setArmPose(fppL, -0.085 + rub * 0.4, -0.26 + env * 0.14 + rub * 0.3, -0.44 - rub * 0.6, 0.08, -0.35, 0.25);
-      _setArmPose(fppR, 0.085 - rub * 0.4, -0.26 + env * 0.14 - rub * 0.3, -0.44 + rub * 0.6, 0.08, 0.35, -0.25);
+      _setArmPose(fppL, -0.085 + rub * 0.4, -0.18 + env * 0.14 + rub * 0.3, -0.44 - rub * 0.6, 0.08, -0.35, 0.25);
+      _setArmPose(fppR, 0.085 - rub * 0.4, -0.18 + env * 0.14 - rub * 0.3, -0.44 + rub * 0.6, 0.08, 0.35, -0.25);
     } else if (t === "toss_trash") {
       // Rzut kulką papieru do kosza!
       const flick = Math.sin(p * Math.PI);
@@ -2997,11 +3004,11 @@ window.World3D = (function () {
     let hasPos = false;
     let destX = hero.x3d, destZ = hero.z3d;
     const hitCol = (px, pz) => furnColsByFloor[hero.floor] ? furnColsByFloor[hero.floor].some((c) => px >= c.minX && px <= c.maxX && pz >= c.minZ && pz <= c.maxZ) : false;
-    if (dist > standDist + 0.08) {
-      for (const sd of [standDist, standDist + 0.14, standDist + 0.28]) {
+    if (forceSideX !== null || dist > standDist + 0.06) {
+      for (const sd of [standDist, standDist + 0.12, standDist + 0.24, standDist + 0.36, standDist + 0.48]) {
         const cx = tx + ux * sd;
         const cz = tz + uz * sd;
-        if (canStandAt(hero.floor, cx, cz) && !hitCol(cx, cz) && hasLineOfSight(hero.floor, hero.x3d, hero.z3d, cx, cz)) {
+        if (canStandAt(hero.floor, cx, cz) && !hitCol(cx, cz)) {
           destX = cx; destZ = cz; hasPos = true; break;
         }
       }
@@ -3033,7 +3040,7 @@ window.World3D = (function () {
     if (obj.kind === "artwork" || obj.kind === "clock" || obj.kind === "xmas_tree") return;
     const hMap = {
       cabinet_rodo: 1.06, credenza: 0.68, vitrine: 1.08, locker_bhp: 1.02,
-      lateral_4: 0.68, map_a0: 0.62, pedestal: 0.48, rack: 0.95,
+      lateral_4: 0.68, map_a0: 0.62, pedestal: 0.48, rack: 1.06,
       banker_box: 0.42, euro_crate: 0.42, pallet: 0.65, cart: 0.82,
       printer_toner: 0.22, mfp_finisher: 0.95, zebra: 0.16, scanner: 0.16,
       shredder: 0.62, ups_tower: 0.58, laptop: 0.14, power_strip: 0.08,
@@ -3043,14 +3050,29 @@ window.World3D = (function () {
       sink: 0.94, hand_dryer: 0.05, urinal: 1.12
     };
     const dMap = {
-      whiteboard: 0.95, tv_conf: 1.05, toilet: 0.98, rack: 0.92,
-      pallet: 0.95, cart: 0.92, credenza: 0.88, map_a0: 0.95,
-      cabinet_rodo: 0.88, sink: 0.84, fridge: 0.86, fire_ext: 0.72
+      whiteboard: 0.88, tv_conf: 0.95, toilet: 0.95, rack: 0.76,
+      pallet: 0.88, cart: 0.85, credenza: 0.76, map_a0: 0.85,
+      cabinet_rodo: 0.76, sink: 0.78, fridge: 0.78, fire_ext: 0.66,
+      mfp_finisher: 0.82, lateral_4: 0.76, locker_bhp: 0.74, vitrine: 0.76
     };
     const baseY = obj.floor * FLOOR_H + (obj.yOff || 0);
-    const ty = baseY + (hMap[obj.kind] !== undefined ? hMap[obj.kind] : 0.9);
-    const sd = dMap[obj.kind] !== undefined ? dMap[obj.kind] : 0.78;
-    startPointApproach(hero, obj.x, ty, obj.z, sd);
+    let tx = obj.x, tz = obj.z;
+    let ty = baseY + (hMap[obj.kind] !== undefined ? hMap[obj.kind] : 0.9);
+    let fSx = null, fSz = null;
+    if (obj.group) {
+      const ry = obj.group.rotation.y || 0;
+      fSx = Math.sin(ry);
+      fSz = Math.cos(ry);
+      // Użyj rzeczywistej pozycji animowanego elementu (np. karton MIKROTIK na regale!)
+      const focusPart = obj.anim && (obj.anim.slideBox || obj.anim.drawer || obj.anim.toner || obj.anim.tray || obj.anim.lid);
+      if (focusPart && focusPart.getWorldPosition) {
+        obj.group.updateMatrixWorld(true);
+        focusPart.getWorldPosition(_v4);
+        tx = _v4.x; ty = _v4.y; tz = _v4.z;
+      }
+    }
+    const sd = dMap[obj.kind] !== undefined ? dMap[obj.kind] : 0.74;
+    startPointApproach(hero, tx, ty, tz, sd, fSx, fSz);
   }
 
   function init(containerEl, data) {
@@ -4192,7 +4214,7 @@ window.World3D = (function () {
     renderer.autoClear = true;
   }
 
-  function getNearestDoor(h, maxDist = 1.42) {
+  function getNearestDoor(h, maxDist = 1.28) {
     const cp = Math.cos(camState.pitch || 0);
     const fwdX = -Math.sin(camState.yaw) * cp;
     const fwdY = Math.sin(camState.pitch || 0);
@@ -4278,7 +4300,7 @@ window.World3D = (function () {
     getCameraYaw: () => camState.yaw,
     hasLineOfSight,
     getLookDot,
-    getNearestInteractive: (h, maxDist = 1.42) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
+    getNearestInteractive: (h, maxDist = 1.32) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
     triggerNPCWave: (npc) => { if (npc) { npc.talkAnimTimer = 2.0; npc.talkingToPlayerTimer = 2.2; npc.glanceTimer = 1.0; npc.sawPlayerThisVisit = true; } },
     getMeetingGroups: () => meetingGroups,
     FLOOR_H,

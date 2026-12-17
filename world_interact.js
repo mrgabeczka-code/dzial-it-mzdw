@@ -98,7 +98,7 @@ window.WorldInteract = (function () {
     }
   }
 
-  function getNearest(hero, camYaw, maxDist = 1.42, camPitch = 0, camPos = null, losFn = null) {
+  function getNearest(hero, camYaw, maxDist = 1.32, camPitch = 0, camPos = null, losFn = null) {
     if (!hero || hero.aiPhase === "working" || hero.aiPhase === "riding_elev") return null;
     const cp = Math.cos(camPitch || 0);
     const fwdX = -Math.sin(camYaw) * cp;
@@ -117,7 +117,7 @@ window.WorldInteract = (function () {
       const dzH = it.z - hero.z3d;
       const dist = Math.hypot(dxH, dzH);
       const isWallHigh = it.kind === "artwork" || it.kind === "clock";
-      const limit = Math.min(isWallHigh ? Math.max(maxDist, 1.85) : maxDist, it.radius);
+      const limit = Math.min(isWallHigh ? Math.max(maxDist, 1.55) : maxDist, it.radius);
       if (dist > limit) continue;
       // Brak ściany / zamkniętych drzwi między graczem a obiektem!
       if (losFn && !losFn(hero.x3d, hero.z3d, it.x, it.z)) continue;
@@ -220,7 +220,7 @@ window.WorldInteract = (function () {
         break;
       case "rack":
         obj.open = !obj.open;
-        heroAnimType = obj.open ? "box_lift" : "box_put"; heroAnimDur = 0.95;
+        heroAnimType = obj.open ? "rack_slide_open" : "rack_slide_close"; heroAnimDur = 1.05;
         logMsg = obj.open ? "📦 Wysunięto karton ze switchami MikroTik z regału." : "📦 Odłożono karton równo na półkę MDF.";
         break;
       case "banker_box":

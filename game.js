@@ -1117,10 +1117,10 @@
     if (call) return { type: "elev_call", call };
     const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
     const hasFixableTicket = curRoom && state.tickets.some((t) => t.roomId === curRoom.id && t.best.includes(h.id));
-    const doorMaxDist = hasFixableTicket ? 1.25 : 1.42;
+    const doorMaxDist = hasFixableTicket ? 1.15 : 1.28;
     const door = W3D.getNearestDoor(h, doorMaxDist);
     if (door) return { type: "door", door };
-    const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.25 : 1.42) : null;
+    const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.18 : 1.32) : null;
     if (intHit && (!hasFixableTicket || intHit.dot > 0.45)) {
       return { type: "interact", item: intHit };
     }
