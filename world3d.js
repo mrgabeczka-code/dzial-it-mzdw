@@ -474,8 +474,8 @@ window.World3D = (function () {
     MAT.floorCarpet = new THREE.MeshLambertMaterial({ color: 0x22252b, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     MAT.floorCore = new THREE.MeshLambertMaterial({ color: 0x334155 });
     MAT.floorWC = new THREE.MeshLambertMaterial({ color: 0x7a8594 });
-    MAT.glass = new THREE.MeshPhongMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28, shininess: 110, depthWrite: false });
-    MAT.glassDark = new THREE.MeshPhongMaterial({ color: 0x243447, transparent: true, opacity: 0.56, shininess: 130, depthWrite: false });
+    MAT.glass = new THREE.MeshLambertMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28, depthWrite: false });
+    MAT.glassDark = new THREE.MeshLambertMaterial({ color: 0x243447, transparent: true, opacity: 0.56, depthWrite: false });
     MAT.redLeather = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
     MAT.deskBody = new THREE.MeshLambertMaterial({ color: 0xdde2e8 });     // stonowana lada recepcji/ochrony
     MAT.deskTop = new THREE.MeshLambertMaterial({ color: 0x64748b });      // kontrastowy blat
@@ -627,7 +627,8 @@ window.World3D = (function () {
         signMesh.position.set(sx, sy, zPos + outDir * (WALL_T / 2 + 0.028));
         signMesh.rotation.y = labelFacesPosZ ? 0 : Math.PI;
         protect(signMesh);
-        addArch(signMesh);
+        if (!doorId.startsWith("f0_exit") && interiorGroups[floor]) interiorGroups[floor].add(signMesh);
+        else addArch(signMesh);
       } else {
         signWide = true;
         signMesh = new THREE.Mesh(
@@ -637,7 +638,8 @@ window.World3D = (function () {
         signMesh.position.set(doorX, y + doorH + 0.36, zPos + outDir * (WALL_T / 2 + 0.02));
         signMesh.rotation.y = labelFacesPosZ ? 0 : Math.PI;
         protect(signMesh);
-        addArch(signMesh);
+        if (!doorId.startsWith("f0_exit") && interiorGroups[floor]) interiorGroups[floor].add(signMesh);
+        else addArch(signMesh);
       }
     }
     roomDoors[doorId].signMesh = signMesh;
@@ -704,7 +706,8 @@ window.World3D = (function () {
         signMesh.position.set(xPos + outDir * (WALL_T / 2 + 0.028), sy, sz);
         signMesh.rotation.y = labelFacesPosX ? Math.PI / 2 : -Math.PI / 2;
         protect(signMesh);
-        addArch(signMesh);
+        if (!doorId.startsWith("f0_exit") && interiorGroups[floor]) interiorGroups[floor].add(signMesh);
+        else addArch(signMesh);
       } else {
         signWide = true;
         signMesh = new THREE.Mesh(
@@ -714,7 +717,8 @@ window.World3D = (function () {
         signMesh.position.set(xPos + outDir * (WALL_T / 2 + 0.02), y + doorH + 0.36, doorZ);
         signMesh.rotation.y = labelFacesPosX ? Math.PI / 2 : -Math.PI / 2;
         protect(signMesh);
-        addArch(signMesh);
+        if (!doorId.startsWith("f0_exit") && interiorGroups[floor]) interiorGroups[floor].add(signMesh);
+        else addArch(signMesh);
       }
     }
     roomDoors[doorId].signMesh = signMesh;
@@ -3150,7 +3154,7 @@ window.World3D = (function () {
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.1));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
     container.appendChild(renderer.domElement);
     buildFPPRig();
 
@@ -3245,6 +3249,7 @@ window.World3D = (function () {
     if (typeof console !== "undefined" && console.info) {
       console.info(`[Opt] Architektura scalona: ${ra.before} -> ${ra.after}; łącznie: ${totB} -> ${totA} draw calli`);
     }
+    try { renderer.compile(scene, camera); } catch (_) {}
 
     if (!_eventsBound) {
       _eventsBound = true;
@@ -3366,6 +3371,42 @@ window.World3D = (function () {
           interiorGroups[fl].visible = _showAll || fl === _af || (_af === 0 && fl === 1) || (_af === 1 && fl === 0);
         }
       }
+    }
+    // Wewnętrzne drzwi ukryte na niewidocznych kondygnacjach (drzwi wejściowe f0_exit zawsze widoczne!)
+    for (let di = 0; di < _doorIds.length; di++) {
+      const did = _doorIds[di];
+      const rd = roomDoors[did];
+      if (!rd || !rd.pivot) continue;
+      if (did.startsWith("f0_exit")) {
+        rd.pivot.visible = true;
+      } else {
+        rd.pivot.visible = !!(interiorGroups[rd.floor] && interiorGroups[rd.floor].visible);
+      }
+    }
+
+    // Szybka ścieżka dla cut-scenki 3D: pomija 116 NPC-ów, raycasty po 407 ścianach i logikę rozgrywki!
+    if (cutsceneCam) {
+      if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
+      if (fppRig) fppRig.visible = false;
+      for (let ni = 0; ni < npcList.length; ni++) {
+        const npc = npcList[ni];
+        const nf = Math.round(npc.y / FLOOR_H);
+        npc.group.visible = cutsceneCam.floors.includes(nf);
+      }
+      state.heroes.forEach((h) => {
+        const hm = heroMeshes[h.id];
+        if (!hm) return;
+        const outdoorHero = h.floor === 0 && h.z3d > 11.2;
+        hm.group.visible = outdoorHero || cutsceneCam.floors.includes(h.floor);
+        if (hm.group.visible) {
+          hm.group.position.set(h.x3d, h.y3d, h.z3d);
+          hm.group.rotation.y = h.rotY || 0;
+        }
+      });
+      camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
+      camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
+      renderer.render(scene, camera);
+      return;
     }
 
     xmasMode = _xmasObjRef ? _xmasObjRef.stateIdx : 0;
@@ -3590,20 +3631,7 @@ window.World3D = (function () {
 
       // Subtelna etykieta AA/AAA — widoczna tylko z bliska i wyraźniejsza po najechaniu celownikiem
       let playerDist = 99, lookDot = -1, npcFrontDot = -1;
-      if (cutsceneCam) {
-      if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
-      if (fppRig) fppRig.visible = false;
-      state.heroes.forEach((h) => {
-        const hm = heroMeshes[h.id];
-        if (hm) hm.group.visible = cutsceneCam.floors.includes(h.floor);
-      });
-      camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
-      camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
-      renderer.render(scene, camera);
-      return;
-    }
-
-    if (activeHero) {
+      if (activeHero) {
         const vx = npc.curX - camPx;
         const vy = (npc.y + 1.18) - camPy;
         const vz = npc.curZ - camPz;
@@ -3736,20 +3764,7 @@ window.World3D = (function () {
           npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.32, 10, dt);
           npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.07, 10, dt);
           npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.05, 10, dt);
-          if (cutsceneCam) {
-      if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
-      if (fppRig) fppRig.visible = false;
-      state.heroes.forEach((h) => {
-        const hm = heroMeshes[h.id];
-        if (hm) hm.group.visible = cutsceneCam.floors.includes(h.floor);
-      });
-      camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
-      camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
-      renderer.render(scene, camera);
-      return;
-    }
-
-    if (activeHero) {
+          if (activeHero) {
             const baseYaw = npc.isSeatedNPC && !heroTakingSeat ? npc.seatRotY : npc.curRotY;
             const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - baseYaw;
             const wrap = Math.atan2(Math.sin(toH), Math.cos(toH));
@@ -4360,19 +4375,6 @@ window.World3D = (function () {
       } else {
         fbEl.classList.add("hidden");
       }
-    }
-
-    if (cutsceneCam) {
-      if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
-      if (fppRig) fppRig.visible = false;
-      state.heroes.forEach((h) => {
-        const hm = heroMeshes[h.id];
-        if (hm) hm.group.visible = cutsceneCam.floors.includes(h.floor);
-      });
-      camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
-      camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
-      renderer.render(scene, camera);
-      return;
     }
 
     if (activeHero) {

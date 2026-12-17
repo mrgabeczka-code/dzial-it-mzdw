@@ -12,7 +12,7 @@ window.MZDW_CUTSCENES = {
       {
         duration: 4.8,
         floor: 0,
-        floors: [0],
+        floors: [],
         fromPos: [23.0, 6.2, 34.0],
         toPos: [16.8, 2.8, 26.8],
         fromLook: [10.0, 3.8, 16.0],
@@ -56,7 +56,7 @@ window.MZDW_CUTSCENES = {
       {
         duration: 4.6,
         floor: 0,
-        floors: [0],
+        floors: [],
         fromPos: [17.4, 2.2, 27.6],
         toPos: [14.8, 1.62, 24.5],
         fromLook: [12.5, 1.32, 22.8],
@@ -172,7 +172,7 @@ window.MZDW_CUTSCENES = {
       {
         duration: 5.2,
         floor: 0,
-        floors: [0],
+        floors: [],
         fromPos: [4.5, 2.8, 20.5],
         toPos: [25.0, 11.5, 42.0],
         fromLook: [0.0, 5.5, 6.0],
