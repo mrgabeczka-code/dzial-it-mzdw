@@ -29,10 +29,10 @@ window.MZDW_DATA = {
       locked: false,
       accessCard: true,
       rooms: [
-        { id: "f5_baza", num: "501", x: -21.1, z: 8.9, x1: -26.0, x2: -16.2, z1: 5.8, z2: 12.0, doorX: -17.2, doorZ: 5.8, side: "front", name: "501 • Pokój Wydziału Informatyki (Baza IT)", short: "501 Baza IT", icon: "💻", theme: "itbase", desc: "Nasz pokój IT na 5. piętrze: biurka ekipy, telefon i ekspres do kawy." },
-        { id: "f5_serwerownia", num: "520", x: -12.2, z: 0.0, x1: -16.2, x2: -8.2, z1: -3.8, z2: 3.8, doorX: -12.2, doorZ: 3.8, side: "core", name: "520 • Serwerownia (Proxmox / MikroTik / UPS)", short: "520 Serwerownia", icon: "🖥️", theme: "server", desc: "Bezokienna serwerownia w trzonie 5. piętra: Dell, Proxmox, Zabbix, Wazuh." },
-        { id: "f5_ploter", num: "502", x: -13.225, z: 8.9, x1: -16.2, x2: -10.25, z1: 5.8, z2: 12.0, doorX: -13.2, doorZ: 5.8, side: "front", name: "502 • Dokumentacja & Ploter Canon TX-3100", short: "502 Ploter/CAD", icon: "🖨️", theme: "plotter", desc: "Ploter Canon TX-3100 i stanowiska AutoCAD Geodezji." },
-        { id: "f5_drogi_prawne", num: "503", x: 7.275, z: 8.9, x1: 4.3, x2: 10.25, z1: 5.8, z2: 12.0, doorX: 7.3, doorZ: 5.8, side: "front", name: "503 • Drogi, Rowery & Biuro Prawne", short: "503 Drogi/Prawne", icon: "⚖️", theme: "roads", desc: "Mapy drogowe, trasy rowerowe (bonus Jacka!) i pisma Prawne." }
+        { id: "f5_baza", num: "501", x: -21.1, z: 8.9, x1: -26.0, x2: -16.2, z1: 5.8, z2: 12.0, doorX: -17.2, doorZ: 5.8, side: "front", unit: "Biuro ds. Technologicznych / Wydział Informatyki", name: "501 • Wydział Informatyki (Biuro ds. Technologicznych)", short: "501 Baza IT", icon: "💻", theme: "itbase", desc: "Nasz pokój IT na 5. piętrze: biurka ekipy, mikrofalówka, lodówka, telefon i ekspres do kawy." },
+        { id: "f5_serwerownia", num: "520", x: -12.2, z: 0.0, x1: -16.2, x2: -8.2, z1: -3.8, z2: 3.8, doorX: -12.2, doorZ: 3.8, side: "core", unit: "Biuro ds. Technologicznych — Serwerownia", name: "520 • Serwerownia (Proxmox / MikroTik / UPS)", short: "520 Serwerownia", icon: "🖥️", theme: "server", desc: "Bezokienna serwerownia w trzonie 5. piętra: Dell, Proxmox, Zabbix, Wazuh, UPS APC." },
+        { id: "f5_ploter", num: "502", x: -13.225, z: 8.9, x1: -16.2, x2: -10.25, z1: 5.8, z2: 12.0, doorX: -13.2, doorZ: 5.8, side: "front", unit: "Wydział Dokumentacji i Przygotowania Inwestycji", name: "502 • Wydział Dokumentacji & Ploter Canon TX-3100", short: "502 Ploter/CAD", icon: "🖨️", theme: "plotter", desc: "Ploter Canon TX-3100, szafa mapowa A0 i stanowiska AutoCAD." },
+        { id: "f5_drogi_prawne", num: "503", x: 7.275, z: 8.9, x1: 4.3, x2: 10.25, z1: 5.8, z2: 12.0, doorX: 7.3, doorZ: 5.8, side: "front", unit: "Wydział Utrzymania Dróg i Mostów & Prawne", name: "503 • Utrzymanie Dróg, Rowery & Biuro Prawne", short: "503 Drogi/Prawne", icon: "⚖️", theme: "roads", desc: "Mapy drogowe, trasy rowerowe (bonus Jacka!) i pisma Prawne." }
       ]
     },
     { level: 4, name: "PIĘTRO 4", zone: "Obca Firma (Brak Dostępu)", color: "#64748b", locked: true, rooms: [] },
@@ -45,9 +45,9 @@ window.MZDW_DATA = {
       locked: false,
       accessCard: true,
       rooms: [
-        { id: "f2_finanse", num: "201", x: -13.225, z: 8.9, x1: -16.2, x2: -10.25, z1: 5.8, z2: 12.0, doorX: -13.2, doorZ: 5.8, side: "front", name: "201 • Wydział Finansowo-Księgowy & Płac", short: "201 Finanse", icon: "💰", theme: "finance", desc: "Excel przed przelewami i podejrzane załączniki." },
-        { id: "f2_zamowienia", num: "202", x: 7.275, z: 8.9, x1: 4.3, x2: 10.25, z1: 5.8, z2: 12.0, doorX: 7.3, doorZ: 5.8, side: "front", name: "202 • Wydział Zamówień Publicznych", short: "202 Przetargi", icon: "📑", theme: "tenders", desc: "Przetargi na 14:55 i zablokowany podpis PDF." },
-        { id: "f2_projekty", num: "203", x: 13.225, z: 8.9, x1: 10.25, x2: 16.2, z1: 5.8, z2: 12.0, doorX: 13.2, doorZ: 5.8, side: "front", name: "203 • Biuro Finansowania Projektów", short: "203 Projekty", icon: "🌐", theme: "projects", desc: "Portale zewnętrzne i tunele VPN." }
+        { id: "f2_finanse", num: "201", x: -13.225, z: 8.9, x1: -16.2, x2: -10.25, z1: 5.8, z2: 12.0, doorX: -13.2, doorZ: 5.8, side: "front", unit: "Wydział Planowania Finansowego i Analiz", name: "201 • Wydział Planowania Finansowego i Analiz", short: "201 Finanse", icon: "💰", theme: "finance", desc: "Excel przed przelewami, MFP z finisherem i podejrzane załączniki." },
+        { id: "f2_zamowienia", num: "202", x: 7.275, z: 8.9, x1: 4.3, x2: 10.25, z1: 5.8, z2: 12.0, doorX: 7.3, doorZ: 5.8, side: "front", unit: "Wydział Zamówień Publicznych", name: "202 • Wydział Zamówień Publicznych", short: "202 Przetargi", icon: "📑", theme: "tenders", desc: "Przetargi na 14:55 i zablokowany podpis PDF." },
+        { id: "f2_projekty", num: "203", x: 13.225, z: 8.9, x1: 10.25, x2: 16.2, z1: 5.8, z2: 12.0, doorX: 13.2, doorZ: 5.8, side: "front", unit: "Biuro Finansowania Projektów", name: "203 • Biuro Finansowania Projektów", short: "203 Projekty", icon: "🌐", theme: "projects", desc: "Portale zewnętrzne UE i tunele VPN." }
       ]
     },
     {
@@ -58,10 +58,10 @@ window.MZDW_DATA = {
       locked: false,
       accessCard: true,
       rooms: [
-        { id: "f1_recepcja_kinga", num: "104", x: 0.0, z: -8.3, x1: -4.3, x2: 4.3, z1: -10.8, z2: -5.8, doorX: 0.0, doorZ: -5.8, side: "rear_open", openFront: true, name: "104 • Recepcja MZDW (Kinga — otwarta sala)", short: "104 Recepcja Kinga", icon: "💁‍♀️", theme: "reception", desc: "Otwarta sala po wyjściu z windy: stół w literę L z Kingą i choinka w lewym tylnym rogu!" },
-        { id: "f1_dyrektor", num: "105", x: 7.275, z: 8.9, x1: 4.3, x2: 10.25, z1: 5.8, z2: 12.0, doorX: 7.3, doorZ: 5.8, side: "front", name: "105 • Gabinet Dyrektora", short: "105 Dyrektor", icon: "👔", theme: "director", desc: "Najwyższy priorytet! Gabinet Dyrektora na 1. piętrze." },
-        { id: "f1_kadry", num: "106", x: -13.225, z: 8.9, x1: -16.2, x2: -10.25, z1: 5.8, z2: 12.0, doorX: -13.2, doorZ: 5.8, side: "front", name: "106 • Wydział Administracji & Kadr", short: "106 Kadry", icon: "🪪", theme: "hr", desc: "Nowi pracownicy w AD, laptopy z pendrive i Płatnik." },
-        { id: "f1_audyt", num: "107", x: 13.225, z: 8.9, x1: 10.25, x2: 16.2, z1: 5.8, z2: 12.0, doorX: 13.2, doorZ: 5.8, side: "front", name: "107 • Audyt Wewnętrzny & IOD", short: "107 Audyt/IOD", icon: "🛡️", theme: "audit", desc: "Kontrole KRI/KSC i pytania o RODO." }
+        { id: "f1_recepcja_kinga", num: "104", x: 0.0, z: -8.3, x1: -4.3, x2: 4.3, z1: -10.8, z2: -5.8, doorX: 0.0, doorZ: -5.8, side: "rear_open", openFront: true, unit: "Biuro Organizacji — Recepcja", name: "104 • Recepcja MZDW (Biuro Organizacji — Kinga)", short: "104 Recepcja Kinga", icon: "💁‍♀️", theme: "reception", desc: "Otwarta sala po wyjściu z windy: stół w literę L z Kingą i choinka w lewym tylnym rogu!" },
+        { id: "f1_dyrektor", num: "105", x: 7.275, z: 8.9, x1: 4.3, x2: 10.25, z1: 5.8, z2: 12.0, doorX: 7.3, doorZ: 5.8, side: "front", unit: "Kierownictwo MZDW — Dyrektor", name: "105 • Gabinet Dyrektora MZDW", short: "105 Dyrektor", icon: "👔", theme: "director", desc: "Najwyższy priorytet! Gabinet Dyrektora na 1. piętrze." },
+        { id: "f1_kadry", num: "106", x: -13.225, z: 8.9, x1: -16.2, x2: -10.25, z1: 5.8, z2: 12.0, doorX: -13.2, doorZ: 5.8, side: "front", unit: "Biuro Organizacji — Kadry i Administracja", name: "106 • Biuro Organizacji & Kadr", short: "106 Kadry", icon: "🪪", theme: "hr", desc: "Nowi pracownicy w AD, laptopy z pendrive i Płatnik." },
+        { id: "f1_audyt", num: "107", x: 13.225, z: 8.9, x1: 10.25, x2: 16.2, z1: 5.8, z2: 12.0, doorX: 13.2, doorZ: 5.8, side: "front", unit: "Biuro Kontroli / Audyt Wewn. & IOD", name: "107 • Biuro Kontroli, Audyt Wewnętrzny & IOD", short: "107 Audyt/IOD", icon: "🛡️", theme: "audit", desc: "Kontrole KRI/KSC i pytania o RODO." }
       ]
     },
     {

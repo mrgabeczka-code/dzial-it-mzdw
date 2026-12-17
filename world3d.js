@@ -40,6 +40,7 @@ window.World3D = (function () {
   let coffeeSteam = [];
   let collectibles = [];
   let xmasStar = null;
+  let xmasMode = 0;
 
   let walkBoxesByFloor = [];
   let doorBridgesByFloor = [];
@@ -476,6 +477,195 @@ window.World3D = (function () {
 
     scene.add(grp);
     addFurnCollider(floor, x, z, 1.15, 1.15);
+    if (window.WorldInteract) {
+      window.WorldInteract.register({
+        id: "xmas_tree_104", kind: "xmas_tree", floor, x, z,
+        label: "Choinka w Recepcji 104", group: grp, anim: {}, radius: 2.3
+      });
+    }
+  }
+
+  function placeInt(id, kind, floor, x, z, ry, label, built, opts = {}) {
+    if (!built || !built.group) return null;
+    const y = floor * FLOOR_H + (opts.yOff || 0);
+    built.group.position.set(x, y, z);
+    built.group.rotation.y = ry || 0;
+    scene.add(built.group);
+    if (!opts.noCol && built.w && built.d) {
+      const cw = Math.abs(Math.cos(ry || 0)) * built.w + Math.abs(Math.sin(ry || 0)) * built.d;
+      const cd = Math.abs(Math.sin(ry || 0)) * built.w + Math.abs(Math.cos(ry || 0)) * built.d;
+      addFurnCollider(floor, x, z, Math.max(0.25, cw * 0.92), Math.max(0.25, cd * 0.92));
+    }
+    if (window.WorldInteract) {
+      return window.WorldInteract.register({
+        id, kind, floor, x, z, label, group: built.group, anim: built.anim,
+        radius: opts.radius || 2.15, meta: opts.meta || {}
+      });
+    }
+    return null;
+  }
+
+  function populateRichBuildingObjects() {
+    const WA = window.WorldAssets;
+    if (!WA || !window.WorldInteract) return;
+    const arts = WA.initShared().TEX.artworks;
+
+    // --- PARTER (0): Hol Główny (001) & Hol Tylny (004 — bez NPC!) ---
+    placeInt("p0_water", "water_cooler", 0, 1.55, 4.2, 0, "Dystrybutor wody 19L", WA.buildWaterCooler());
+    placeInt("p0_bins", "bins", 0, 2.65, 4.2, 0, "Kosze do segregacji", WA.buildRecyclingBins());
+    placeInt("p0_fire", "fire_ext", 0, 3.68, 4.2, 0, "Gaśnice ABC / CO₂", WA.buildFireExtinguishers());
+    placeInt("p0_palm", "plant", 0, 3.55, 9.75, 0, "Palma Areka (Hol)", WA.buildPlant("palm"));
+    placeInt("p0_snake", "plant", 0, 3.55, 5.2, 0, "Sansewieria (Hol)", WA.buildPlant("snake"));
+    placeInt("p0_coat", "coat_rack", 0, 3.65, 8.2, 0, "Wieszak w Holu", WA.buildCoatRack());
+    placeInt("p0_art_lob", "artwork", 0, 4.12, 8.85, -Math.PI / 2, arts[0].title, WA.buildFramedArt(arts[0], 2.2, 1.38), { yOff: 1.85, noCol: true, meta: { short: "DW 747", title: arts[0].title, info: arts[0].info } });
+
+    // 004 Hol Tylny / Kancelaria (wyłącznie wyposażenie pocztowo-magazynowe, brak NPC)
+    placeInt("p0_cart", "cart", 0, -2.9, -7.8, 0.25, "Wózek platformowy", WA.buildPlatformCart());
+    placeInt("p0_pallet", "pallet", 0, -3.1, -9.6, 0, "Europaleta z dostawą", WA.buildPalletStack());
+    placeInt("p0_box004", "banker_box", 0, 3.5, -8.5, -Math.PI / 2, "Pudło Kancelaria 2026", WA.buildBankerBox("KANC. 2026"));
+    placeInt("p0_crate004", "euro_crate", 0, 3.45, -9.35, 0, "Euro-box (kable/poczta)", WA.buildEuroCrate());
+    placeInt("p0_cred004", "credenza", 0, 3.55, -6.95, -Math.PI / 2, "Komoda pocztowa", WA.buildCredenza());
+    placeInt("p0_zeb004", "zebra", 0, 3.55, -6.65, -Math.PI / 2, "Zebra ZD420 (etykiety)", WA.buildZebraPrinter(), { yOff: 0.8, noCol: true });
+    placeInt("p0_scn004", "scanner", 0, 3.55, -7.25, -Math.PI / 2, "Skaner A4 Kancelarii", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("p0_art004", "artwork", 0, -4.12, -7.3, Math.PI / 2, arts[2].title, WA.buildFramedArt(arts[2], 2.1, 1.32), { yOff: 1.8, noCol: true, meta: { short: "DW 634", title: arts[2].title, info: arts[2].info } });
+
+    // --- PIĘTRO 1: Kierownictwo, Organizacja, Kontrola ---
+    placeInt("p1_monstera", "plant", 1, 3.55, -9.9, 0, "Monstera (Recepcja 104)", WA.buildPlant("monstera"));
+    placeInt("p1_chair104", "chair", 1, -2.25, -7.2, 0.5, "Fotel gościa (104)", WA.buildSpinChair());
+    placeInt("p1_lap104", "laptop", 1, 0.68, -9.2, Math.PI / 2, "Ultrabook Kingi", WA.buildLaptop("ultrabook"), { yOff: 0.98, noCol: true });
+    placeInt("p1_clk104", "clock", 1, 4.14, -8.3, -Math.PI / 2, "Zegar w Recepcji 104", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("p1_art104", "artwork", 1, -4.12, -7.8, Math.PI / 2, arts[0].title, WA.buildFramedArt(arts[0], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 747", title: arts[0].title, info: arts[0].info } });
+
+    // 105 Dyrektor
+    placeInt("p1_dyr_rodo", "cabinet_rodo", 1, 5.05, 11.4, Math.PI, "Szafa RODO (Dyrektor)", WA.buildCabinetRODO());
+    placeInt("p1_dyr_vit", "vitrine", 1, 9.45, 11.4, Math.PI, "Witryna z segregatorami", WA.buildGlassVitrine());
+    placeInt("p1_dyr_cred", "credenza", 1, 9.65, 8.2, -Math.PI / 2, "Komoda gabinetowa", WA.buildCredenza());
+    placeInt("p1_dyr_palm", "plant", 1, 4.95, 6.65, 0, "Palma Areka (105)", WA.buildPlant("palm"));
+    placeInt("p1_dyr_lap", "laptop", 1, 7.82, 9.5, 0, "Ultrabook Dyrektora", WA.buildLaptop("ultrabook"), { yOff: 0.8, noCol: true });
+    placeInt("p1_dyr_ch", "chair", 1, 5.8, 8.0, 0.3, "Fotel gościa (105)", WA.buildSpinChair());
+    placeInt("p1_dyr_art", "artwork", 1, 10.08, 8.5, -Math.PI / 2, arts[1].title, WA.buildFramedArt(arts[1], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
+
+    // 106 Kadry & Administracja
+    placeInt("p1_hr_lock", "locker_bhp", 1, -15.45, 11.35, Math.PI, "Szafa socjalna BHP", WA.buildLockerBHP());
+    placeInt("p1_hr_rodo", "cabinet_rodo", 1, -11.05, 11.35, Math.PI, "Szafa aktowa RODO", WA.buildCabinetRODO());
+    placeInt("p1_hr_ped", "pedestal", 1, -11.8, 9.2, 0, "Kontenerek na kółkach", WA.buildRollingPedestal("ral9016"));
+    placeInt("p1_hr_shr", "shredder", 1, -15.45, 6.65, 0, "Niszczarka P-4 (Kadry)", WA.buildShredder());
+    placeInt("p1_hr_cred", "credenza", 1, -10.85, 8.2, -Math.PI / 2, "Komoda (106)", WA.buildCredenza());
+    placeInt("p1_hr_prn", "printer_toner", 1, -10.85, 8.2, -Math.PI / 2, "Drukarka A4 (Kadry)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("p1_hr_zami", "plant", 1, -15.45, 8.8, 0, "Zamiokulkas (106)", WA.buildPlant("zami"));
+
+    // 107 Audyt Wewnętrzny & IOD
+    placeInt("p1_aud_rodo", "cabinet_rodo", 1, 11.05, 11.35, Math.PI, "Szafa RODO (Audyt)", WA.buildCabinetRODO());
+    placeInt("p1_aud_lat", "lateral_4", 1, 15.35, 11.35, Math.PI, "Szufladowiec IOD", WA.buildLateralFile4());
+    placeInt("p1_aud_shr", "shredder", 1, 15.45, 6.65, 0, "Niszczarka RODO (IOD)", WA.buildShredder());
+    placeInt("p1_aud_box", "banker_box", 1, 11.05, 6.65, 0, "Pudło AUDYT KRI", WA.buildBankerBox("AUDYT KRI"));
+    placeInt("p1_aud_clk", "clock", 1, 10.42, 8.5, Math.PI / 2, "Zegar Audyt", WA.buildWallClock(), { yOff: 2.25, noCol: true });
+
+    // 103 Ewidencja, 108 Sala Narad, 120 Archiwum P1, Korytarze P1
+    placeInt("p1_103_vit", "vitrine", 1, -9.4, 11.35, Math.PI, "Witryna Ewidencji", WA.buildGlassVitrine());
+    placeInt("p1_103_ped", "pedestal", 1, -5.85, 9.2, 0, "Kontenerek Caddy", WA.buildRollingPedestal("oak", true));
+    placeInt("p1_108_tv", "tv_conf", 1, 24.8, 9.1, -Math.PI / 2, "TV 65\" Wideokonf.", WA.buildConfTV());
+    placeInt("p1_108_wb", "whiteboard", 1, 17.1, 10.8, 0.3, "Tablica magnetyczna", WA.buildWhiteboard());
+    placeInt("p1_108_yuc", "plant", 1, 24.9, 6.7, 0, "Dracena / Juka", WA.buildPlant("yucca"));
+    placeInt("p1_120_r1", "rack", 1, -14.8, -1.8, 0, "Regał archiwalny A", WA.buildWarehouseRack());
+    placeInt("p1_120_r2", "rack", 1, -12.4, -1.8, 0, "Regał archiwalny B", WA.buildWarehouseRack());
+    placeInt("p1_120_bx", "banker_box", 1, -9.2, -1.4, 0, "Pudło AKTA 2024", WA.buildBankerBox("AKTA 2024"));
+    placeInt("p1_120_cr", "euro_crate", 1, -9.3, 1.2, 0, "Euro-box P1", WA.buildEuroCrate());
+    placeInt("p1_120_ct", "cart", 1, -14.2, 1.6, 0, "Wózek archiwum P1", WA.buildPlatformCart());
+    placeInt("p1_cor_art1", "artwork", 1, -9.5, -3.66, 0, arts[3].title, WA.buildFramedArt(arts[3], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Obwodnice", title: arts[3].title, info: arts[3].info } });
+    placeInt("p1_cor_art2", "artwork", 1, 12.2, -3.66, 0, arts[4].title, WA.buildFramedArt(arts[4], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Rowery", title: arts[4].title, info: arts[4].info } });
+    placeInt("p1_cor_fire", "fire_ext", 1, 1.55, -4.15, Math.PI, "Gaśnice P1 (Hol Wind)", WA.buildFireExtinguishers());
+
+    // --- PIĘTRO 2: Finanse, Zamówienia, Projekty ---
+    placeInt("p2_fin_rodo", "cabinet_rodo", 2, -11.05, 11.35, Math.PI, "Szafa RODO (Finanse)", WA.buildCabinetRODO());
+    placeInt("p2_fin_ped", "pedestal", 2, -11.9, 9.2, 0, "Kontenerek (Finanse)", WA.buildRollingPedestal("ral7016"));
+    placeInt("p2_fin_mfp", "mfp_finisher", 2, -15.1, 6.9, Math.PI / 2, "MFP Ricoh + Finisher", WA.buildMFPFinisher());
+    placeInt("p2_fin_shr", "shredder", 2, -15.45, 11.2, Math.PI, "Niszczarka (Finanse)", WA.buildShredder());
+    placeInt("p2_fin_ps", "power_strip", 2, -12.6, 9.2, 0, "Listwa zasilająca", WA.buildPowerStrip(), { yOff: 0.8, noCol: true });
+    placeInt("p2_fin_snk", "plant", 2, -10.95, 6.7, 0, "Sansewieria (201)", WA.buildPlant("snake"));
+
+    placeInt("p2_zam_vit", "vitrine", 2, 5.05, 11.35, Math.PI, "Witryna SIWZ (202)", WA.buildGlassVitrine());
+    placeInt("p2_zam_lat", "lateral_4", 2, 9.45, 11.35, Math.PI, "Szufladowiec przetargowy", WA.buildLateralFile4());
+    placeInt("p2_zam_cred", "credenza", 2, 9.6, 8.2, -Math.PI / 2, "Komoda (202)", WA.buildCredenza());
+    placeInt("p2_zam_prn", "printer_toner", 2, 9.6, 8.2, -Math.PI / 2, "Drukarka przetargowa", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("p2_zam_box", "banker_box", 2, 5.1, 6.65, 0, "Pudło SIWZ 2026", WA.buildBankerBox("SIWZ 2026"));
+    placeInt("p2_zam_lap", "laptop", 2, 7.8, 9.2, 0, "Laptop Zamówień", WA.buildLaptop("thinkpad"), { yOff: 0.8, noCol: true });
+
+    placeInt("p2_prj_cred", "credenza", 2, 15.5, 8.2, -Math.PI / 2, "Komoda (203)", WA.buildCredenza());
+    placeInt("p2_prj_scn", "scanner", 2, 15.5, 8.2, -Math.PI / 2, "Skaner A4 (Projekty)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("p2_prj_mon", "plant", 2, 11.0, 11.2, 0, "Monstera (203)", WA.buildPlant("monstera"));
+    placeInt("p2_prj_wb", "whiteboard", 2, 15.35, 10.9, -Math.PI / 2, "Tablica UE", WA.buildWhiteboard());
+    placeInt("p2_prj_art", "artwork", 2, 10.42, 8.5, Math.PI / 2, arts[5].title, WA.buildFramedArt(arts[5], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "Mapa DW", title: arts[5].title, info: arts[5].info } });
+
+    placeInt("p2_204_rodo", "cabinet_rodo", 2, -9.4, 11.35, Math.PI, "Szafa Płac RODO", WA.buildCabinetRODO());
+    placeInt("p2_204_ped", "pedestal", 2, -5.85, 9.2, 0, "Kontenerek Płac", WA.buildRollingPedestal("oak", true));
+    placeInt("p2_205_tv", "tv_conf", 2, 24.8, 9.1, -Math.PI / 2, "TV 65\" Przetargowy", WA.buildConfTV());
+    placeInt("p2_205_wb", "whiteboard", 2, 17.1, 10.8, 0.3, "Tablica przetargów", WA.buildWhiteboard());
+    placeInt("p2_205_wat", "water_cooler", 2, 24.9, 6.65, 0, "Dystrybutor wody P2", WA.buildWaterCooler());
+    placeInt("p2_220_r1", "rack", 2, -14.8, -1.8, 0, "Regał magazynowy A", WA.buildWarehouseRack());
+    placeInt("p2_220_r2", "rack", 2, -12.4, -1.8, 0, "Regał magazynowy B", WA.buildWarehouseRack());
+    placeInt("p2_220_pal", "pallet", 2, -9.6, -1.4, 0, "Europaleta P2", WA.buildPalletStack());
+    placeInt("p2_220_cr", "euro_crate", 2, -9.3, 1.5, 0, "Euro-box P2", WA.buildEuroCrate());
+    placeInt("p2_220_ct", "cart", 2, -14.2, 1.6, 0, "Wózek magazynowy P2", WA.buildPlatformCart());
+    placeInt("p2_cor_art1", "artwork", 2, -9.5, -3.66, 0, arts[2].title, WA.buildFramedArt(arts[2], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 634", title: arts[2].title, info: arts[2].info } });
+    placeInt("p2_cor_art2", "artwork", 2, 12.2, -3.66, 0, arts[1].title, WA.buildFramedArt(arts[1], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
+    placeInt("p2_cor_clk", "clock", 2, -0.4, -3.65, 0, "Zegar P2", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("p2_cor_fire", "fire_ext", 2, 1.55, -4.15, Math.PI, "Gaśnice P2", WA.buildFireExtinguishers());
+
+    // --- PIĘTRO 5: Baza IT (501), Serwerownia (520), Ploter (502), Drogi (503), Geodezja (504), Inwestycje (505) ---
+    placeInt("p5_it_micro", "microwave", 5, -25.3, 9.85, Math.PI / 2, "Mikrofalówka (Baza IT)", WA.buildMicrowave(), { yOff: 0.84, noCol: true });
+    placeInt("p5_it_fridge", "fridge", 5, -25.3, 9.85, Math.PI / 2, "Lodówka IT", WA.buildMiniFridge());
+    placeInt("p5_it_water", "water_cooler", 5, -16.9, 10.6, -Math.PI / 2, "Dystrybutor wody (501)", WA.buildWaterCooler());
+    placeInt("p5_it_bins", "bins", 5, -18.3, 11.35, Math.PI, "Segregacja (Baza IT)", WA.buildRecyclingBins());
+    placeInt("p5_it_ped1", "pedestal", 5, -21.65, 9.2, 0, "Kontenerek Maćka", WA.buildRollingPedestal("ral9016"));
+    placeInt("p5_it_ped2", "pedestal", 5, -24.65, 9.2, 0, "Kontenerek Jacka", WA.buildRollingPedestal("oak", true));
+    placeInt("p5_it_lap1", "laptop", 5, -19.95, 9.2, 0, "ThinkPad Maćka", WA.buildLaptop("thinkpad"), { yOff: 0.8, noCol: true });
+    placeInt("p5_it_lap2", "laptop", 5, -23.5, 9.2, 0, "Laptop serwisowy SSH", WA.buildLaptop("ssh"), { yOff: 0.8, noCol: true });
+    placeInt("p5_it_ps", "power_strip", 5, -20.1, 9.5, 0, "Listwa IT (czerwony!)", WA.buildPowerStrip(), { yOff: 0.8, noCol: true });
+    placeInt("p5_it_cred", "credenza", 5, -16.95, 8.2, -Math.PI / 2, "Komoda IT", WA.buildCredenza());
+    placeInt("p5_it_zeb", "zebra", 5, -16.95, 8.2, -Math.PI / 2, "Zebra ZD420 (IT)", WA.buildZebraPrinter(), { yOff: 0.8, noCol: true });
+    placeInt("p5_it_wb", "whiteboard", 5, -25.3, 7.6, Math.PI / 2, "Tablica Sprint IT", WA.buildWhiteboard());
+    placeInt("p5_it_pur", "purifier", 5, -18.85, 6.75, 0, "Oczyszczacz powietrza", WA.buildAirPurifier());
+    placeInt("p5_it_coat", "coat_rack", 5, -16.65, 7.1, 0, "Wieszak IT", WA.buildCoatRack());
+    placeInt("p5_it_clk", "clock", 5, -21.1, 11.82, Math.PI, "Zegar w Bazie IT", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("p5_it_mon", "plant", 5, -19.3, 11.35, 0, "Monstera (Baza IT)", WA.buildPlant("monstera"));
+    placeInt("p5_it_art", "artwork", 5, -22.2, 5.96, 0, arts[5].title, WA.buildFramedArt(arts[5], 2.2, 1.38), { yOff: 1.85, noCol: true, meta: { short: "Sieć DW", title: arts[5].title, info: arts[5].info } });
+
+    // 520 Serwerownia
+    placeInt("p5_srv_ups", "ups_tower", 5, -9.15, 1.25, -Math.PI / 2, "UPS APC Smart-UPS", WA.buildUPSTower());
+    placeInt("p5_srv_fire", "fire_ext", 5, -9.15, 2.55, -Math.PI / 2, "Gaśnice CO₂ Serwerownia", WA.buildFireExtinguishers());
+    placeInt("p5_srv_crate", "euro_crate", 5, -15.35, 2.2, 0, "Euro-box (Patchcordy)", WA.buildEuroCrate());
+    placeInt("p5_srv_rack", "rack", 5, -8.65, -2.4, -Math.PI / 2, "Regał części IT", WA.buildWarehouseRack());
+
+    // 502 Ploter Canon & Dokumentacja
+    placeInt("p5_plt_map", "map_a0", 5, -15.2, 7.8, Math.PI / 2, "Szafa mapowa A0 (502)", WA.buildMapCabinetA0());
+    placeInt("p5_plt_cr", "euro_crate", 5, -15.45, 10.6, 0, "Euro-box (rolki/tusze)", WA.buildEuroCrate());
+    placeInt("p5_plt_bx", "banker_box", 5, -10.95, 6.75, 0, "Pudło MAPY A0", WA.buildBankerBox("MAPY A0"));
+    placeInt("p5_plt_cred", "credenza", 5, -10.85, 8.6, -Math.PI / 2, "Komoda (502)", WA.buildCredenza());
+    placeInt("p5_plt_lap", "laptop", 5, -10.85, 8.6, -Math.PI / 2, "Pancerny Laptop GIS", WA.buildLaptop("rugged"), { yOff: 0.8, noCol: true });
+    placeInt("p5_plt_art", "artwork", 5, -10.42, 9.6, -Math.PI / 2, arts[0].title, WA.buildFramedArt(arts[0], 1.85, 1.15), { yOff: 1.85, noCol: true, meta: { short: "DW 747", title: arts[0].title, info: arts[0].info } });
+
+    // 503 Drogi, Rowery & Prawne
+    placeInt("p5_drg_rodo", "cabinet_rodo", 5, 5.05, 11.35, Math.PI, "Szafa RODO (Prawne)", WA.buildCabinetRODO());
+    placeInt("p5_drg_yuc", "plant", 5, 9.45, 11.2, 0, "Dracena (503)", WA.buildPlant("yucca"));
+    placeInt("p5_drg_ch", "chair", 5, 8.6, 7.2, 0.2, "Fotel gościa (503)", WA.buildSpinChair());
+    placeInt("p5_drg_art", "artwork", 5, 4.46, 8.5, Math.PI / 2, arts[4].title, WA.buildFramedArt(arts[4], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "Rowery", title: arts[4].title, info: arts[4].info } });
+
+    // 504 Geodezja, 505 Inwestycje, 506 Sala Techniczna
+    placeInt("p5_504_map", "map_a0", 5, -9.15, 11.15, Math.PI, "Szafa mapowa Geodezji", WA.buildMapCabinetA0());
+    placeInt("p5_504_lap", "laptop", 5, -6.7, 9.2, 0, "Toughbook Geodezji", WA.buildLaptop("rugged"), { yOff: 0.8, noCol: true });
+    placeInt("p5_505_mfp", "mfp_finisher", 5, 15.1, 6.9, -Math.PI / 2, "MFP z finisherem (505)", WA.buildMFPFinisher());
+    placeInt("p5_505_wb", "whiteboard", 5, 11.0, 11.1, Math.PI, "Tablica Inwestycji", WA.buildWhiteboard());
+    placeInt("p5_506_tv", "tv_conf", 5, 24.8, 9.1, -Math.PI / 2, "TV 65\" Techniczny", WA.buildConfTV());
+    placeInt("p5_506_pur", "purifier", 5, 17.2, 10.6, 0, "Oczyszczacz (506)", WA.buildAirPurifier());
+    placeInt("p5_506_plm", "plant", 5, 24.9, 6.7, 0, "Palma Areka (506)", WA.buildPlant("palm"));
+
+    // Galeria ścienna MZDW na korytarzu P5 (zero blokowania korytarza!)
+    [[arts[0], -12.0, -3.66, 0, "DW 747"], [arts[1], -5.8, -3.66, 0, "DW 627"], [arts[2], 10.2, -3.66, 0, "DW 634"], [arts[3], 14.2, -3.66, 0, "Obwodnice"], [arts[4], -17.98, 2.5, Math.PI / 2, "Rowery"], [arts[5], 17.98, 2.5, -Math.PI / 2, "Sieć DW"]].forEach(([art, ax, az, ary, sh], idx) => {
+      placeInt(`p5_gal_${idx}`, "artwork", 5, ax, az, ary, art.title, WA.buildFramedArt(art, 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: sh, title: art.title, info: art.info } });
+    });
+    placeInt("p5_cor_fire", "fire_ext", 5, 1.55, -4.15, Math.PI, "Gaśnice P5 (Hol Wind)", WA.buildFireExtinguishers());
+    placeInt("p5_cor_clk", "clock", 5, -0.4, -3.65, 0, "Zegar P5", WA.buildWallClock(), { yOff: 2.35, noCol: true });
   }
 
   function addDeskAndPC(roomId, floor, x, z, registerScreen = false, facingPosZ = false) {
@@ -510,212 +700,17 @@ window.World3D = (function () {
   }
 
   // --------------------------------------------------------------------------
-  // POSTACIE: BOHATEROWIE I NPC-e
+  // POSTACIE V2: BOHATEROWIE I NPC-e (GŁADKIE MODELE ANATOMICZNE Z WorldAssets!)
   // --------------------------------------------------------------------------
   function createCharacterMesh(heroDef) {
-    const group = new THREE.Group();
-    const id = heroDef.id;
-    const heightScale = id === "maciek2" ? 1.18 : 1.0;
-    const widthScale = id === "jacek" ? 1.32 : id === "maciek2" ? 0.92 : 1.0;
-
-    const body = new THREE.Group();
-    body.scale.set(widthScale, heightScale, widthScale);
-
-    const legMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const shoeMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
-    const skinMat = new THREE.MeshLambertMaterial({ color: heroDef.skin });
-    const shirtMat = new THREE.MeshLambertMaterial({ color: heroDef.shirt });
-
-    function makeLeg(xOff) {
-      const hip = new THREE.Group();
-      hip.position.set(xOff, 0.78, 0);
-      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.24), legMat);
-      thigh.position.set(0, -0.21, 0);
-      const knee = new THREE.Group();
-      knee.position.set(0, -0.40, 0);
-      const shin = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.36, 0.21), legMat);
-      shin.position.set(0, -0.18, 0);
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.1, 0.32), shoeMat);
-      shoe.position.set(0, -0.35, 0.05);
-      knee.add(shin, shoe);
-      hip.add(thigh, knee);
-      return { hip, knee };
+    if (window.WorldAssets && window.WorldAssets.createCharacterV2) {
+      return window.WorldAssets.createCharacterV2(heroDef);
     }
-    const legL = makeLeg(-0.16);
-    const legR = makeLeg(0.16);
-    body.add(legL.hip, legR.hip);
-
-    // Górna część ciała obraca się wokół pasa (y = 0.78) — naturalny pochyl przy chodzeniu, pisaniu i noszeniu!
-    const torsoGroup = new THREE.Group();
-    torsoGroup.position.set(0, 0.78, 0);
-    body.add(torsoGroup);
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.84, 0.38), shirtMat);
-    torso.position.set(0, 0.42, 0);
-    torsoGroup.add(torso);
-
-    if (id === "daniel" || id === "jacek") {
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(id === "jacek" ? 0.33 : 0.26, 12, 10), shirtMat);
-      belly.scale.set(1.05, 0.95, 0.85);
-      belly.position.set(0, 0.25, 0.16);
-      torsoGroup.add(belly);
-    }
-
-    // Przegubowe ramiona + łokcie + dłonie (obrót z barku, nie ze środka!)
-    function makeArm(xOff) {
-      const shoulder = new THREE.Group();
-      shoulder.position.set(xOff, 0.76, 0);
-      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.36, 0.2), shirtMat);
-      upperArm.position.set(0, -0.18, 0);
-      const elbow = new THREE.Group();
-      elbow.position.set(0, -0.34, 0);
-      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.3, 0.18), shirtMat);
-      forearm.position.set(0, -0.15, 0);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.14), skinMat);
-      hand.position.set(0, -0.31, 0.01);
-      elbow.add(forearm, hand);
-      shoulder.add(upperArm, elbow);
-      return { shoulder, elbow };
-    }
-    const armL = makeArm(-0.46);
-    const armR = makeArm(0.46);
-    torsoGroup.add(armL.shoulder, armR.shoulder);
-
-    // Przegubowa głowa (obraca się w szyi, kiwa, rozgląda i mruga!)
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 0.86, 0);
-    torsoGroup.add(headGroup);
-
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.22), skinMat);
-    neck.position.set(0, 0.02, 0);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
-    head.position.set(0, 0.24, 0);
-    headGroup.add(neck, head);
-
-    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-    const eyelids = [];
-    [-0.1, 0.1].forEach((ex) => {
-      const ew = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.02), eyeWhiteMat);
-      ew.position.set(ex, 0.28, 0.242);
-      const ep = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.025), pupilMat);
-      ep.position.set(ex, 0.28, 0.246);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.096, 0.076, 0.03), skinMat);
-      lid.position.set(ex, 0.28, 0.248);
-      lid.scale.y = 0.04;
-      eyelids.push(lid);
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.02), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-      brow.position.set(ex, 0.35, 0.245);
-      headGroup.add(ew, ep, lid, brow);
-    });
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.05), new THREE.MeshLambertMaterial({ color: 0xe6b89c }));
-    nose.position.set(0, 0.21, 0.255);
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x7f1d1d }));
-    mouth.position.set(0, 0.12, 0.245);
-    headGroup.add(nose, mouth);
-
-    if (id === "daniel") {
-      const gm = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-      const glL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), gm); glL.position.set(-0.1, 0.28, 0.255);
-      const glR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), gm); glR.position.set(0.1, 0.28, 0.255);
-      const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.03), gm); br.position.set(0, 0.29, 0.255);
-      headGroup.add(glL, glR, br);
-    }
-
-    const hairMat = new THREE.MeshLambertMaterial({ color: heroDef.hair });
-    let ponyGroup = null;
-    if (id === "mirek") {
-      const goatee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.03), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-      goatee.position.set(0, 0.05, 0.245);
-      headGroup.add(goatee);
-    } else if (id === "maciek") {
-      const hTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.56), hairMat); hTop.position.set(0, 0.54, -0.02);
-      const hQ = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.22), hairMat); hQ.position.set(0, 0.58, 0.22);
-      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.44), hairMat); hL.position.set(-0.26, 0.34, -0.04);
-      const hR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.44), hairMat); hR.position.set(0.26, 0.34, -0.04);
-      headGroup.add(hTop, hQ, hL, hR);
-    } else if (id === "maciek2") {
-      const hCap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.54), hairMat); hCap.position.set(0, 0.50, -0.02);
-      const hBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.12), hairMat); hBack.position.set(0, 0.28, -0.26);
-      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.08), new THREE.MeshBasicMaterial({ color: 0x06b6d4 })); tie.position.set(0, 0.10, -0.30);
-      ponyGroup = new THREE.Group();
-      ponyGroup.position.set(0, 0.10, -0.32);
-      const pony = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.12), hairMat); pony.position.set(0, -0.31, 0);
-      ponyGroup.add(pony);
-      headGroup.add(hCap, hBack, tie, ponyGroup);
-    } else {
-      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.52), hairMat); hair.position.set(0, 0.50, 0);
-      headGroup.add(hair);
-    }
-
-    // Stos 4 pudeł papieru (pokazuje się, gdy Kinga wręczy pudła: h.busyTimer > 0)
-    const carryBoxes = new THREE.Group();
-    carryBoxes.position.set(0, 0.28, 0.44);
-    const boxMatA = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-    const boxMatB = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
-    for (let bi = 0; bi < 4; bi++) {
-      const bx = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.38), bi % 2 === 0 ? boxMatA : boxMatB);
-      bx.position.set((bi % 2 - 0.5) * 0.03, bi * 0.145, 0);
-      carryBoxes.add(bx);
-    }
-    carryBoxes.visible = false;
-    torsoGroup.add(carryBoxes);
-
-    // Smartfon do Tindera (dla Mirka w stanie AFK)
-    let phoneProp = null;
-    let swagExtras = null;
-    if (id === "mirek") {
-      phoneProp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.03), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
-      phoneProp.position.set(0, -0.34, 0.1);
-      phoneProp.rotation.x = -Math.PI * 0.35;
-      phoneProp.visible = false;
-      armL.elbow.add(phoneProp);
-
-      const cigGroup = new THREE.Group();
-      cigGroup.position.set(0, -0.33, 0.11);
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 6), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-      stick.rotation.x = Math.PI / 2;
-      const emberMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
-      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), emberMat);
-      ember.position.set(0, 0, 0.13);
-      cigGroup.add(stick, ember);
-      cigGroup.visible = false;
-      armR.elbow.add(cigGroup);
-
-      const smokeGroup = new THREE.Group();
-      const smokePuffs = [];
-      for (let i = 0; i < 6; i++) {
-        const pMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55 });
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.07 + i * 0.025, 7, 7), pMat);
-        smokeGroup.add(puff);
-        smokePuffs.push(puff);
-      }
-      smokeGroup.visible = false;
-      torsoGroup.add(smokeGroup);
-
-      const swagShades = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.06), new THREE.MeshBasicMaterial({ color: 0x020617 }));
-      swagShades.position.set(0, 0.28, 0.26);
-      const goldChain = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 6, 12), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-      goldChain.rotation.x = Math.PI / 2.6; goldChain.position.set(0, 0.72, 0.16);
-      swagShades.visible = false; goldChain.visible = false;
-      headGroup.add(swagShades);
-      torsoGroup.add(goldChain);
-      swagExtras = { cigGroup, smokeGroup, smokePuffs, emberMat, swagShades, goldChain };
-    }
-
-    group.add(body);
-    return {
-      group, body, torsoGroup, headGroup, eyelids, ponyGroup, carryBoxes, phoneProp,
-      leftLeg: legL.hip, rightLeg: legR.hip, leftKnee: legL.knee, rightKnee: legR.knee,
-      leftArm: armL.shoulder, rightArm: armR.shoulder, leftElbow: armL.elbow, rightElbow: armR.elbow,
-      heightScale, swagExtras,
-      walkPhase: Math.random() * Math.PI * 2,
-      blinkPhase: Math.random() * 10
-    };
+    throw new Error("Brak WorldAssets.createCharacterV2 — upewnij się, że world_assets.js jest załadowany!");
   }
 
   function applySitPose(rig, yBase, dt = 0.016) {
-    rig.group.position.y = damp(rig.group.position.y, yBase - 0.31, 10, dt);
+    rig.group.position.y = damp(rig.group.position.y, yBase - 0.38, 10, dt);
     rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, -Math.PI / 2, 10, dt);
     rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, -Math.PI / 2, 10, dt);
     rig.leftKnee.rotation.x = damp(rig.leftKnee.rotation.x, Math.PI / 2, 10, dt);
@@ -731,28 +726,38 @@ window.World3D = (function () {
   }
 
   function updateBlink(rig, timeSec) {
-    const cycle = (timeSec + rig.blinkPhase) % 4.4;
-    const closed = cycle > 4.22 && cycle < 4.36 ? 1.0 : 0.04;
+    const cycle = (timeSec + rig.blinkPhase) % 4.1;
+    const blinkAmt = cycle > 3.94 && cycle < 4.07 ? Math.sin(((cycle - 3.94) / 0.13) * Math.PI) : 0;
+    const rotX = -0.78 + blinkAmt * 1.15;
     for (let i = 0; i < rig.eyelids.length; i++) {
-      rig.eyelids[i].scale.y = closed;
+      rig.eyelids[i].rotation.x = rotX;
     }
   }
 
   function spawnRoomNPC(roomId, name, shirt, hair, skin, x, y, z, standX, standZ, opts = {}) {
-    const npc = createCharacterMesh({ id: opts.meshId || "npc", shirt, hair, skin });
+    const npc = createCharacterMesh({
+      id: opts.meshId || "npc",
+      shirt, hair, skin,
+      female: opts.female, skirt: opts.skirt, heels: opts.heels,
+      hairStyle: opts.hairStyle, glasses: opts.glasses, roundGlasses: opts.roundGlasses,
+      beard: opts.beard, mustache: opts.mustache, vest: opts.vest, vestColor: opts.vestColor,
+      tie: opts.tie, shirtInner: opts.shirtInner, scarf: opts.scarf, pearls: opts.pearls,
+      policeBadge: opts.policeBadge, eyeCol: opts.eyeCol, lanyard: opts.lanyard,
+      w: opts.w, h: opts.h
+    });
     npc.group.position.set(x, y, z);
     npc.group.rotation.y = opts.rotY !== undefined ? opts.rotY : 0;
     const lbl = makeNameSprite(name, opts.badgeColor || "#94a3b8");
-    lbl.position.set(0, 2.38, 0);
+    lbl.position.set(0, 2.22 * (npc.heightScale || 1), 0);
     npc.group.add(lbl);
     scene.add(npc.group);
     npcList.push({
-      ...npc, name, roomId,
+      ...npc, name, unit: opts.unit || "Centrala MZDW", roomId,
       isPrimaryWorker: !!opts.isPrimaryWorker,
       isSeatedNPC: opts.seated !== false,
       seatRotY: opts.rotY !== undefined ? opts.rotY : 0,
       seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z,
-      bubbleSprite: null, bubbleTimer: 0
+      bubbleSprite: null, bubbleTimer: 0, talkAnimTimer: 0
     });
   }
 
@@ -785,7 +790,7 @@ window.World3D = (function () {
     addFurnCollider(0, -3.82, 5.45, 0.62, 1.16);
     // Krzesło i Pan z Ochrony za ladą patrzący na wejście (+Z)!
     addBox(-2.95, 0, 4.28, 0.46, 0.42, 0.46, MAT.darkTrim);
-    spawnRoomNPC("f0_recepcja", "Ochrona", "#0f172a", "#334155", "#f5cba7", -2.95, 0, 4.28, -2.95, 4.28, { seated: true, rotY: 0, badgeColor: "#f59e0b" });
+    spawnRoomNPC("f0_recepcja", "Ochrona", "#0f172a", "#334155", "#f5cba7", -2.95, 0, 4.28, -2.95, 4.28, { seated: true, rotY: 0, badgeColor: "#f59e0b", hairStyle: "cap", capCol: 0x0f172a, mustache: true, policeBadge: true, unit: "Biuro Organizacji — Ochrona" });
 
     // Niebieski totem informacyjny przy lewej ścianie
     addBox(-4.02, 0, 9.55, 0.16, 1.8, 0.62, new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
@@ -973,7 +978,7 @@ window.World3D = (function () {
       // Krzesło i Kinga siedząca ZA frontową ladą patrząca na wyjście z windy (+Z)!
       addBox(2.45, y, -8.18, 0.5, 0.44, 0.5, MAT.darkTrim);
       addBox(2.45, y + 0.44, -8.38, 0.5, 0.52, 0.08, MAT.darkTrim);
-      spawnRoomNPC("f1_recepcja_kinga", "Kinga", "#ec4899", "#fde047", "#fbd3b6", 2.45, y, -8.15, 3.45, -9.15, { seated: true, isPrimaryWorker: false, rotY: 0, badgeColor: "#ec4899" });
+      spawnRoomNPC("f1_recepcja_kinga", "Kinga", "#ec4899", "#fde047", "#fbd3b6", 2.45, y, -8.15, 3.45, -9.15, { seated: true, isPrimaryWorker: false, rotY: 0, badgeColor: "#ec4899", female: true, skirt: "pleated", hairStyle: "bob", pearls: true, unit: "Biuro Organizacji — Recepcja" });
 
       // Choinka w LEWYM TYLNYM ROGU (x = -3.25, z = -9.75)!
       buildChristmasTree(1, -3.25, -9.75);
@@ -1025,6 +1030,17 @@ window.World3D = (function () {
     registerWalkBox(L, 18.2, 26.0, -5.8, 5.8, null, `P${L} • ${L}15 Open Space Wsch.`);
     addDoorWallZ(`f${L}_emid`, L, 18.2, -5.8, 5.8, 0, MAT.wallInt, false, 1.55, 2.25, `${L}15 Open Space`, false);
     addConferenceTable(L, 22.2, 0, 2.0, 4.2);
+
+    if (L === 5) {
+      // Dodatkowi pracownicy rzeczywistych wydziałów MZDW (mzdw.pl) w Open Space P5!
+      spawnRoomNPC("f5_wmid", "Cykl. Bartek", "#059669", "#78350f", "#fbd3b6", -20.5, y, -2.5, -20.5, -2.5, { seated: false, rotY: 0, hairStyle: "curly", unit: "Wydział Rozwoju Tras Rowerowych", badgeColor: "#10b981" });
+      spawnRoomNPC("f5_wmid", "Inż. Sylwia", "#0284c7", "#451a03", "#fde2cc", -24.0, y, 0.2, -24.0, 0.2, { seated: false, rotY: Math.PI / 2, female: true, hairStyle: "bob", glasses: true, unit: "Wydział Inżynierii Ruchu", badgeColor: "#38bdf8" });
+      spawnRoomNPC("f5_wmid", "Eko. Natalia", "#15803d", "#27170a", "#fbd3b6", -20.5, y, 2.6, -20.5, 2.6, { seated: false, rotY: Math.PI, female: true, hairStyle: "long", scarf: 0xfde047, unit: "Wydział Ochrony Środowiska", badgeColor: "#22c55e" });
+
+      spawnRoomNPC("f5_emid", "Most. Grzegorz", "#334155", "#64748b", "#f5cba7", 20.5, y, -2.5, 20.5, -2.5, { seated: false, rotY: 0, hairStyle: "helmet", vest: true, beard: true, unit: "Wydział Remontów Dróg i Mostów", badgeColor: "#eab308" });
+      spawnRoomNPC("f5_emid", "Insp. Rafał", "#1e3a8a", "#1e293b", "#fbd3b6", 24.0, y, 0.2, 24.0, 0.2, { seated: false, rotY: -Math.PI / 2, shirtInner: 0xf8fafc, tie: 0x0ea5e9, unit: "Wydział Gwarancji i Jakości", badgeColor: "#60a5fa" });
+      spawnRoomNPC("f5_emid", "Spec. Dorota", "#7e22ce", "#9a3412", "#fde2cc", 20.5, y, 2.6, 20.5, 2.6, { seated: false, rotY: Math.PI, female: true, hairStyle: "bun", glasses: true, unit: "Wydział Uzgodnień", badgeColor: "#c084fc" });
+    }
   }
 
   function getFrontRoomsForFloor(L) {
@@ -1063,8 +1079,19 @@ window.World3D = (function () {
     const cx = (r.x1 + r.x2) / 2;
     if (r.theme === "conf") {
       addConferenceTable(floor, cx, 9.1, 3.4, 1.35);
+      if (r.id === "f1_sekret") {
+        spawnRoomNPC(r.id, "Rzecznik", "#0f766e", "#27170a", "#fbd3b6", cx - 1.0, y, 8.2, cx - 1.0, 8.2, { seated: false, rotY: Math.PI, female: true, hairStyle: "long", scarf: 0xfbbf24, unit: "Biuro Promocji i Komunikacji" });
+      }
     } else if (r.theme === "desk") {
       addDeskAndPC(null, floor, cx, 9.2, false, false);
+      const extraUnitNPC = {
+        f1_kanc1: ["Spec. Ewa M.", "#64748b", "#451a03", { female: true, hairStyle: "bob", glasses: true, unit: "Wydział Ewidencji" }],
+        f2_place: ["Pani Renata", "#9d174d", "#94a3b8", { female: true, skirt: "pencil", hairStyle: "bun", glasses: true, unit: "Wydział Płac" }],
+        f5_geo: ["Inż. Marek", "#1e3a8a", "#451a03", { hairStyle: "helmet", helmetCol: 0xfacc15, vest: true, vestColor: 0xf97316, mustache: true, unit: "Wydział Geodezji i Nieruchomości" }],
+        f5_inw: ["Kier. Katarzyna", "#065f46", "#3f2008", { female: true, skirt: "pencil", hairStyle: "ponytail", glasses: true, unit: "Wydział Realizacji Inwestycji" }]
+      };
+      const ed = extraUnitNPC[r.id];
+      if (ed) spawnRoomNPC(r.id, ed[0], ed[1], ed[2], "#fbd3b6", cx, y, 8.5, cx + 1.4, 8.4, { ...ed[3], rotY: 0, seated: true, badgeColor: "#38bdf8" });
     } else if (r.theme === "itbase") {
       // 501 Nasz Pokój IT (+ Ekspres do Kawy w lewym przednim rogu x=-24.2, z=10.6!)
       addDeskAndPC(r.id, floor, -20.5, 9.2, true, false);
@@ -1082,26 +1109,26 @@ window.World3D = (function () {
       scene.add(carriage);
       plotterAnim = { paper, baseZ: 10.15, carriage, baseX: cx };
       addFurnCollider(floor, cx, 10.6, 2.9, 1.05);
-      spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", cx - 1.9, y, 8.2, cx - 2.2, 7.6, { isPrimaryWorker: false, seated: false, rotY: 0 });
+      spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", cx - 1.9, y, 8.2, cx - 2.2, 7.6, { isPrimaryWorker: false, seated: false, rotY: 0, hairStyle: "helmet", vest: true, beard: true, unit: "Wydział Dokumentacji i Przygotowania Inwestycji" });
       taskStations[r.id] = { type: "plotter", heroX: cx, heroZ: 8.45, rotY: 0, camDx: 1.65, camDy: 1.85, camDz: -1.4, lookDx: 0, lookDy: 1.15, lookDz: 1.1 };
     } else if (r.theme === "director") {
       // 105 Gabinet Dyrektora (Piętro 1!)
       addDeskAndPC(r.id, floor, cx, 9.5, true, false);
-      spawnRoomNPC(r.id, "Dyrektor", "#1e293b", "#64748b", "#f5cba7", cx, y, 8.8, cx + 1.5, 8.6, { isPrimaryWorker: true, rotY: 0, badgeColor: "#ef4444" });
+      spawnRoomNPC(r.id, "Dyrektor", "#1e293b", "#64748b", "#f5cba7", cx, y, 8.8, cx + 1.5, 8.6, { isPrimaryWorker: true, rotY: 0, badgeColor: "#ef4444", shirtInner: 0xf8fafc, tie: 0x991b1b, glasses: true, unit: "Kierownictwo MZDW — Dyrektor" });
       taskStations[r.id] = { type: "pc", heroX: cx, heroZ: 8.8, rotY: 0, camDx: 1.5, camDy: 1.72, camDz: -1.45, lookDx: -0.1, lookDy: 1.05, lookDz: 0.45 };
     } else {
       addDeskAndPC(r.id, floor, cx, 9.2, true, false);
       const npcs = {
-        hr: ["Kadrowa Zofia", "#9333ea", "#451a03"],
-        audit: ["Audytor IOD", "#334155", "#1e293b"],
-        finance: ["Księgowa Ewa", "#be185d", "#451a03"],
-        tenders: ["Pan Tomek", "#6366f1", "#1e293b"],
-        projects: ["Koord. Ola", "#0891b2", "#92400e"],
-        roads: ["Prawnik Beata", "#1e293b", "#fde047"]
+        hr: ["Kadrowa Zofia", "#9333ea", "#451a03", { female: true, skirt: "pencil", hairStyle: "bob", unit: "Biuro Organizacji — Kadry i Administracja" }],
+        audit: ["Audytor IOD", "#334155", "#1e293b", { glasses: true, shirtInner: 0xf8fafc, tie: 0x0f172a, unit: "Biuro Kontroli / Audyt Wewnętrzny & IOD" }],
+        finance: ["Księgowa Ewa", "#be185d", "#94a3b8", { female: true, skirt: "pleated", hairStyle: "bun", glasses: true, roundGlasses: true, unit: "Wydział Planowania Finansowego i Analiz" }],
+        tenders: ["Pan Tomek", "#6366f1", "#1e293b", { shirtInner: 0xf8fafc, tie: 0x1e3a8a, glasses: true, unit: "Wydział Zamówień Publicznych" }],
+        projects: ["Koord. Ola", "#0891b2", "#92400e", { female: true, hairStyle: "long", scarf: 0x38bdf8, unit: "Biuro Finansowania Projektów" }],
+        roads: ["Prawnik Beata", "#1e293b", "#fde047", { female: true, skirt: "pencil", heels: true, hairStyle: "bun", glasses: true, unit: "Wydział Utrzymania Dróg i Mostów & Prawne" }]
       };
       const def = npcs[r.theme];
       if (def) {
-        spawnRoomNPC(r.id, def[0], def[1], def[2], "#fbd3b6", cx, y, 8.5, cx + 1.5, 8.4, { isPrimaryWorker: true, rotY: 0 });
+        spawnRoomNPC(r.id, def[0], def[1], def[2], "#fbd3b6", cx, y, 8.5, cx + 1.5, 8.4, { isPrimaryWorker: true, rotY: 0, ...def[3] });
       }
       taskStations[r.id] = { type: "pc", heroX: cx, heroZ: 8.5, rotY: 0, camDx: 1.5, camDy: 1.72, camDz: -1.45, lookDx: -0.1, lookDy: 1.05, lookDz: 0.45 };
     }
@@ -1441,7 +1468,7 @@ window.World3D = (function () {
     data.HEROES.forEach((h) => {
       const rig = createCharacterMesh(h);
       const labelSprite = makeNameSprite(h.name, h.color);
-      labelSprite.position.set(0, 2.65 * rig.heightScale, 0);
+      labelSprite.position.set(0, 2.28 * rig.heightScale, 0);
       rig.group.add(labelSprite);
       scene.add(rig.group);
       heroMeshes[h.id] = { ...rig, labelSprite, bubbleSprite: null, bubbleTimer: 0 };
@@ -1631,12 +1658,15 @@ window.World3D = (function () {
     furnColsByFloor = Array.from({ length: NUM_FLOORS }, () => []);
     roomMetaByFloor = Array.from({ length: NUM_FLOORS }, () => []);
 
+    if (window.WorldInteract) window.WorldInteract.reset();
+    if (window.WorldAssets) window.WorldAssets.initShared();
     initMaterials();
     buildExteriorYard();
     buildParterFloor();
     for (let fl = 1; fl < NUM_FLOORS; fl++) buildUpperFloor(fl);
     buildElevatorCabs();
     buildCollectiblesAndCoffee3D();
+    populateRichBuildingObjects();
     buildHeroes3D(data);
 
     window.addEventListener("resize", () => {
@@ -1722,13 +1752,19 @@ window.World3D = (function () {
   function update(dt, state, timeSec) {
     if (!renderer || !scene || !camera) return;
 
+    const xmasObj = window.WorldInteract ? window.WorldInteract.getAll().find((x) => x.id === "xmas_tree_104") : null;
+    xmasMode = xmasObj ? xmasObj.stateIdx : 0;
     if (xmasStar) {
-      xmasStar.rotation.y += dt * 1.4;
-      xmasStar.scale.setScalar(1 + Math.sin(timeSec * 3.5) * 0.08);
+      xmasStar.rotation.y += dt * (xmasMode === 1 ? 4.2 : 1.4);
+      xmasStar.scale.setScalar(1 + Math.sin(timeSec * (xmasMode === 1 ? 8 : 3.5)) * (xmasMode === 2 ? 0.16 : 0.08));
+      xmasStar.material.color.setHex(xmasMode === 2 ? 0xfbbf24 : 0xfde047);
     }
     xmasBaubles.forEach((b, bi) => {
-      b.scale.setScalar(0.9 + Math.sin(timeSec * 3.0 + bi * 1.3) * 0.14);
+      const spd = xmasMode === 1 ? 9.5 : 3.0;
+      b.scale.setScalar(0.9 + Math.sin(timeSec * spd + bi * 1.3) * (xmasMode === 1 ? 0.24 : 0.14));
+      if (xmasMode === 2) b.material.color.setHex(bi % 2 === 0 ? 0xfde047 : 0xfbbf24);
     });
+    if (window.WorldInteract) window.WorldInteract.update(dt, timeSec, state);
     hangingLamps.forEach((l) => {
       l.pivot.rotation.z = Math.sin(timeSec * 0.85 + l.phase) * 0.025;
       l.pivot.rotation.x = Math.cos(timeSec * 0.65 + l.phase) * 0.018;
@@ -1885,6 +1921,7 @@ window.World3D = (function () {
       npc.group.rotation.y = npc.seatRotY;
       updateBlink(npc, timeSec);
 
+      if (npc.talkAnimTimer > 0) npc.talkAnimTimer = Math.max(0, npc.talkAnimTimer - dt);
       if (npc.bubbleTimer > 0) {
         npc.bubbleTimer -= dt;
         if (npc.bubbleTimer <= 0 && npc.bubbleSprite) {
@@ -1907,19 +1944,37 @@ window.World3D = (function () {
         npc.leftElbow.rotation.x = -0.35;
         npc.rightElbow.rotation.x = -0.35;
         npc.torsoGroup.rotation.x = 0.06;
-        npc.torsoGroup.position.y = 0.78 + Math.abs(Math.sin(p)) * 0.03;
+        npc.torsoGroup.position.y = 0.9 + Math.abs(Math.sin(p)) * 0.03;
+      } else if (npc.talkAnimTimer > 0) {
+        // Animacja rozmowy / machania ręką i przytakiwania podczas [F]!
+        if (npc.isSeatedNPC && !heroTakingSeat) applySitPose(npc, npc.y, dt);
+        else applyStandPose(npc, npc.y, dt);
+        const wv = Math.sin(timeSec * 12);
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 3.0) * 0.014, 8, dt);
+        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.04, 8, dt);
+        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -1.25 + wv * 0.14, 12, dt);
+        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.35 + wv * 0.25, 12, dt);
+        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.85, 12, dt);
+        npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.25, 10, dt);
+        npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.35, 10, dt);
+        if (activeHero) {
+          const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
+          const wrap = Math.atan2(Math.sin(toH), Math.cos(toH));
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.85, Math.min(0.85, wrap)), 10, dt);
+        }
+        npc.headGroup.rotation.x = Math.sin(timeSec * 9.0) * 0.09;
       } else if (!heroTakingSeat && npc.isSeatedNPC) {
         applySitPose(npc, npc.y, dt);
         const breath = Math.sin(timeSec * 1.9 + ni * 1.1);
-        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.78 + breath * 0.012, 8, dt);
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + breath * 0.012, 8, dt);
         npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.08, 8, dt);
         npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, 0, 8, dt);
         const typeWave = Math.sin(timeSec * 11 + ni * 2.3);
         npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.58 + typeWave * 0.05, 10, dt);
         npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.58 - typeWave * 0.05, 10, dt);
+        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.06, 10, dt);
         npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.95 + Math.cos(timeSec * 14 + ni) * 0.14, 12, dt);
         npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95 - Math.cos(timeSec * 14 + ni) * 0.14, 12, dt);
-        // Rozglądanie się w stronę aktywnego bohatera gdy podejdzie blisko!
         let targetHeadY = Math.sin(timeSec * 0.7 + ni * 1.7) * 0.24;
         if (activeHero && activeHero.floor === Math.round(npc.y / FLOOR_H) && Math.hypot(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) < 3.8) {
           const toHero = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
@@ -1931,10 +1986,11 @@ window.World3D = (function () {
       } else {
         applyStandPose(npc, npc.y, dt);
         const breath = Math.sin(timeSec * 1.8 + ni * 0.9);
-        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.78 + breath * 0.012, 8, dt);
+        npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + breath * 0.012, 8, dt);
         npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0, 8, dt);
         npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.15, 8, dt);
         npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.15, 8, dt);
+        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.06, 10, dt);
         npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.25, 8, dt);
         npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
         npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 1.3 + ni) * 0.28, 6, dt);
@@ -1978,14 +2034,14 @@ window.World3D = (function () {
             const age = (timeSec * 0.55 + pi / sx.smokePuffs.length) % 1;
             puff.position.set(
               (inhaleAmt > 0.3 ? 0.08 : 0.34) + Math.sin(timeSec * 2.6 + pi * 1.4) * 0.14,
-              0.78 + age * 1.25,
+              0.9 + age * 1.25,
               0.38 + age * 0.25
             );
             puff.scale.setScalar(0.55 + age * 1.9);
             puff.material.opacity = (1 - age) * 0.52;
           });
           const groove = Math.sin(timeSec * 5.2);
-          hm.torsoGroup.position.y = 0.78 + Math.abs(groove) * 0.045;
+          hm.torsoGroup.position.y = 0.9 + Math.abs(groove) * 0.045;
           hm.torsoGroup.rotation.z = groove * 0.1;
           hm.torsoGroup.rotation.x = 0.06;
           hm.torsoGroup.rotation.y = Math.cos(timeSec * 2.6) * 0.15;
@@ -2007,11 +2063,37 @@ window.World3D = (function () {
       }
 
       // Reset przechyłów po wyjściu z trybu fajki
-      if (h.busyTimer > 0) {
+      if (h.interactAnim && h.interactAnim.timer > 0) {
+        h.interactAnim.timer = Math.max(0, h.interactAnim.timer - dt);
+        const ia = h.interactAnim;
+        const p = 1 - ia.timer / Math.max(0.1, ia.maxTimer);
+        const sw = Math.sin(p * Math.PI);
+        applyStandPose(hm, h.y3d, dt);
+        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 - (ia.type === "drawer_pull" || ia.type === "box_lift" ? sw * 0.08 : 0), 12, dt);
+        hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, ia.type === "look_art" ? -0.06 * sw : (ia.type === "drawer_pull" || ia.type === "box_lift" || ia.type === "swap_toner" ? 0.16 * sw : 0.06 * sw), 12, dt);
+        if (ia.type === "door_pull" || ia.type === "press_btn" || ia.type === "shred" || ia.type === "scan_doc" || ia.type === "spin_chair") {
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.15 * sw, 14, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.45 * sw, 14, dt);
+        } else if (ia.type === "slide_hand") {
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.05 * sw, 14, dt);
+          hm.rightArm.rotation.z = Math.sin(p * Math.PI * 2) * 0.35;
+        } else if (ia.type === "drink" || ia.type === "water_pour") {
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.35 * sw, 12, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -1.05 * sw, 12, dt);
+        } else if (ia.type === "swap_toner" || ia.type === "box_lift" || ia.type === "drawer_pull" || ia.type === "push_cart") {
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -1.12 * sw, 12, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.12 * sw, 12, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.65 * sw, 12, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.65 * sw, 12, dt);
+        } else if (ia.type === "look_art") {
+          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, -0.22 * sw, 10, dt);
+        }
+        if (ia.timer <= 0) h.interactAnim = null;
+      } else if (h.busyTimer > 0) {
         // Noszenie 4 pudeł papieru od Kingi
         applyStandPose(hm, h.y3d, dt);
         const bob = h.isMoving ? Math.abs(Math.sin(timeSec * 10)) * 0.04 : Math.sin(timeSec * 2) * 0.01;
-        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + bob, 10, dt);
+        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + bob, 10, dt);
         hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, -0.07, 8, dt);
         hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
         hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, 0, 8, dt);
@@ -2024,7 +2106,7 @@ window.World3D = (function () {
       } else if (h.afk) {
         // AFK: przeglądanie Tindera w telefonie!
         applyStandPose(hm, h.y3d, dt);
-        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + Math.sin(timeSec * 1.8) * 0.01, 8, dt);
+        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 1.8) * 0.01, 8, dt);
         hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.06, 8, dt);
         hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
         hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.78, 10, dt);
@@ -2043,7 +2125,7 @@ window.World3D = (function () {
           const pull = Math.sin(timeSec * 2.5);
           hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.12 - pull * 0.06, 8, dt);
           hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
-          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + Math.sin(timeSec * 2.5) * 0.02, 8, dt);
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 2.5) * 0.02, 8, dt);
           hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -1.1 + pull * 0.18, 10, dt);
           hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.1 - pull * 0.12, 10, dt);
           hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.45 + pull * 0.25, 10, dt);
@@ -2079,7 +2161,7 @@ window.World3D = (function () {
           applySitPose(hm, h.y3d, dt);
           const typeL = Math.sin(timeSec * 19 + hi);
           const typeR = Math.cos(timeSec * 21 + hi);
-          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + Math.sin(timeSec * 2.2) * 0.012, 8, dt);
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 2.2) * 0.012, 8, dt);
           hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.12, 8, dt);
           hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
           hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.64 + typeL * 0.04, 14, dt);
@@ -2111,7 +2193,7 @@ window.World3D = (function () {
           hm.leftElbow.rotation.x = -0.32 - Math.max(0, Math.sin(p)) * (sprinting ? 0.65 : 0.35);
           hm.rightElbow.rotation.x = -0.32 - Math.max(0, -Math.sin(p)) * (sprinting ? 0.65 : 0.35);
           // Sprężysty krok, pochylenie tułowia i skręt barków
-          hm.torsoGroup.position.y = 0.78 + Math.abs(Math.sin(p)) * (sprinting ? 0.075 : 0.048);
+          hm.torsoGroup.position.y = 0.9 + Math.abs(Math.sin(p)) * (sprinting ? 0.075 : 0.048);
           hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, sprinting ? 0.18 : 0.08, 10, dt);
           hm.torsoGroup.rotation.y = -Math.sin(p) * (sprinting ? 0.12 : 0.07);
           hm.torsoGroup.rotation.z = Math.cos(p) * 0.03;
@@ -2125,7 +2207,7 @@ window.World3D = (function () {
           // Realistyczne oddychanie, przenoszenie ciężaru i rozglądanie (zwłaszcza czekając na windę!)
           const breath = Math.sin(timeSec * 1.9 + hi * 1.3);
           const sway = Math.sin(timeSec * 0.7 + hi * 2.1);
-          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.78 + breath * 0.015, 8, dt);
+          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + breath * 0.015, 8, dt);
           hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.015 * breath, 8, dt);
           hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, sway * 0.04, 8, dt);
           hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, sway * 0.02, 8, dt);
@@ -2196,16 +2278,28 @@ window.World3D = (function () {
       camState.bobAmp = damp(camState.bobAmp, bobTarget, 10, dt);
       if (activeHero.isMoving) camState.bobPhase += dt * (activeHero.buffTimer > 0 ? 14.5 : 10.2);
       const bobY = Math.sin(camState.bobPhase * 2) * 0.03 * camState.bobAmp + Math.sin(timeSec * 1.9) * 0.008;
+      // Subtelny ruch kamery FPP podczas wykonywania interakcji z obiektem [E]
+      let iPitch = 0, iDip = 0;
+      if (activeHero.interactAnim && activeHero.interactAnim.timer > 0) {
+        const ip = 1 - activeHero.interactAnim.timer / Math.max(0.1, activeHero.interactAnim.maxTimer);
+        const iSw = Math.sin(ip * Math.PI);
+        if (activeHero.interactAnim.type === "look_art") iPitch = 0.14 * iSw;
+        else if (activeHero.interactAnim.type === "drawer_pull" || activeHero.interactAnim.type === "box_lift" || activeHero.interactAnim.type === "water_pour") {
+          iDip = -0.14 * iSw; iPitch = -0.09 * iSw;
+        } else {
+          iDip = -0.04 * iSw; iPitch = -0.04 * iSw;
+        }
+      }
       const rightX = Math.cos(camState.yaw);
       const rightZ = -Math.sin(camState.yaw);
       const bobSide = Math.cos(camState.bobPhase) * 0.016 * camState.bobAmp;
 
-      const eyeH = activeHero.id === "maciek2" ? 1.92 : 1.65;
-      const eyePos = new THREE.Vector3(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY, activeHero.z3d + rightZ * bobSide);
+      const eyeH = activeHero.id === "maciek2" ? 1.88 : 1.62;
+      const eyePos = new THREE.Vector3(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY + iDip, activeHero.z3d + rightZ * bobSide);
       const lookDir = new THREE.Vector3(
-        -Math.sin(camState.yaw) * Math.cos(camState.pitch),
-        Math.sin(camState.pitch),
-        -Math.cos(camState.yaw) * Math.cos(camState.pitch)
+        -Math.sin(camState.yaw) * Math.cos(camState.pitch + iPitch),
+        Math.sin(camState.pitch + iPitch),
+        -Math.cos(camState.yaw) * Math.cos(camState.pitch + iPitch)
       );
       const eyeLook = eyePos.clone().add(lookDir);
 
@@ -2284,6 +2378,8 @@ window.World3D = (function () {
     getCollectibles: () => collectibles,
     getElevatorsMeta: () => [{ id: 0, name: "Winda A", zCenter: 1.9 }, { id: 1, name: "Winda B", zCenter: -1.9 }],
     getCameraYaw: () => camState.yaw,
+    getNearestInteractive: (h, maxDist = 2.15) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist) : null,
+    triggerNPCWave: (npc) => { if (npc) npc.talkAnimTimer = 1.6; },
     FLOOR_H,
     COFFEE_POS,
     KINGA_POS,

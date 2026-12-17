@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Podgląd Modeli 3D — MZDW Edition (Teren Płaski)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
+      overflow: hidden;
+      height: 100vh;
+    }
+    #viewport { width: 100vw; height: 100vh; cursor: default; }
+    body.dragging, body.dragging #viewport, body.dragging #viewport canvas { cursor: none !important; }
+
+    #crosshair {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 16px;
+      pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      z-index: 15;
+    }
+
+    #hud-top {
+      position: fixed;
+      top: 12px; left: 12px;
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 14px;
+      max-width: 440px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    #hud-badge { font-size: 11px; font-weight: 800; color: #38bdf8; letter-spacing: 0.6px; }
+    #hud-zone { font-size: 16px; font-weight: 800; color: #fde68a; margin: 2px 0 4px; }
+    #hud-info { font-size: 11px; color: #cbd5e1; line-height: 1.4; }
+    #hud-stats { font-size: 11px; color: #94a3b8; font-family: Consolas, monospace; margin-top: 4px; }
+
+    #controls-bar {
+      position: fixed;
+      bottom: 14px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      backdrop-filter: blur(6px);
+      max-width: calc(100vw - 24px);
+    }
+    .btn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+    button {
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #475569;
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.14s ease;
+    }
+    button:hover { border-color: #38bdf8; background: #263556; }
+    button.active { border-color: #fbbf24; background: #422006; color: #fde68a; }
+    .hint { font-size: 11px; color: #cbd5e1; text-align: center; }
+
+    #legend-box {
+      position: fixed;
+      top: 12px; right: 12px;
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 12px;
+      width: 245px;
+      font-size: 11px;
+      color: #cbd5e1;
+      backdrop-filter: blur(6px);
+    }
+    #legend-box h3 { font-size: 12px; color: #38bdf8; margin-bottom: 6px; }
+    #legend-box ul { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+    #legend-box b { color: #f8fafc; }
+    #legend-box .note { margin-top: 7px; padding-top: 7px; border-top: 1px solid #334155; color: #94a3b8; font-size: 10.5px; }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="crosshair">+</div>
+
+  <div id="hud-top">
+    <div id="hud-badge">PODGLĄD MODELI 3D (OSOBNY PLIK — GŁÓWNA GRA NIETKNIĘTA)</div>
+    <div id="hud-zone">Widok Ogólny • Plac Ekspozycyjny (10 stref)</div>
+    <div id="hud-info">Przejdź się po płaskim terenie lub użyj skrótów poniżej, aby obejrzeć detale z bliska.</div>
+    <div id="hud-stats">Pozycja: X 2.5 • Y 22.0 • Z 50.5</div>
+  </div>
+
+  <div id="legend-box">
+    <h3>Zawartość katalogu 3D (10 stref)</h3>
+    <ul>
+      <li><b>1. Meble:</b> biurko, L-lada, stół konf., fotel siatkowy, szafa RODO</li>
+      <li><b>2. IT:</b> PC Midi/Mini, laptop, 27&quot; &amp; dual monitor, klawiatura 3D, myszy (zw. + pion.), USB, VoIP, listwa</li>
+      <li><b>3. Druk &amp; Rack:</b> laser A4, MFP A3, ploter Canon A0 (ruchomy!), szafa 42U</li>
+      <li><b>4. Ludzie (V2):</b> 22 gładko rzeźbione postacie na 2-rzędowym podeście (Lathe, Capsule, oczy z blikiem i mruganiem)</li>
+      <li><b>5. Galeria MZDW:</b> 6 dużych + 2 boczne obrazy dróg, mostów i tras rowerowych</li>
+      <li><b>6. Kontenerki &amp; Szafy:</b> 4 kontenerki na kółkach, RODO, witryna, BHP, szufladowiec, mapowa A0, komody</li>
+      <li><b>7. Laptopy &amp; Druk+:</b> 6 laptopów (w tym GIS Toughbook), Ricoh z finisherem, EcoTank, Zebra, skaner LED, niszczarka, UPS</li>
+      <li><b>8. Magazyn:</b> regały stalowe i archiwalne, pudła, Euro-box, europaleta, wózek</li>
+      <li><b>9. Kwiatki &amp; Ozdoby:</b> 7 gatunków roślin, ściana lameli, zegar, certyfikaty, globus, pachołek, wieszak</li>
+      <li><b>10. Socjalna &amp; BHP:</b> dystrybutor 19L, ekspres, mikrofalówka, segregacja, tablica, TV 65&quot;, gaśnice ABC/CO₂, lounge</li>
+    </ul>
+    <div class="note">Obrazy dróg/mostów inspirowane inwestycjami z <b>mzdw.pl</b> (DW 747, DW 627, DW 634, obwodnice Sierpca/Mławy, trasy rowerowe, mapa DW) — generowane lokalnie w 1024×640 bez zewnętrznych linków.</div>
+  </div>
+
+  <div id="controls-bar">
+    <div class="btn-row">
+      <button data-cam="overview" class="active">🔭 Panorama</button>
+      <button data-cam="furniture">🪑 Stoły &amp; Biurka</button>
+      <button data-cam="it">💻 PC / Monitory / Myszy</button>
+      <button data-cam="printers">🖨️ Drukarki &amp; Ploter A0</button>
+      <button data-cam="rack">🖥️ Szafa Rack 42U</button>
+      <button data-cam="people">👥 Pracownicy (22)</button>
+      <button data-extra-cam="people_close">🔍 Twarze Ekipy IT</button>
+      <button data-cam="gallery">🖼️ Galeria MZDW (Ściana)</button>
+    </div>
+    <div class="btn-row">
+      <button data-extra-cam="storage_furn">🗄️ Kontenerki &amp; Szafy</button>
+      <button data-extra-cam="laptops_printers">💼 Laptopy &amp; Drukarki+</button>
+      <button data-extra-cam="warehouse">📦 Regały &amp; Pudła</button>
+      <button data-extra-cam="plants_decor">🌿 Kwiatki &amp; Ozdoby</button>
+      <button data-extra-cam="social_bhp">☕ Socjalna, BHP &amp; Lounge</button>
+    </div>
+    <div class="hint"><b>WASD</b> Chodzenie • <b>Shift</b> Bieg • <b>Przytrzymaj LPM + Mysz</b> Obrót kamery • <b>Q/E</b> Wysokość • <b>R</b> Reset</div>
+  </div>
+
+  <script src="three.min.js"></script>
+  <script src="modele-preview.js"></script>
+  <script src="modele-preview-people.js"></script>
+  <script src="modele-preview-extra.js"></script>
+</body>
+</html>

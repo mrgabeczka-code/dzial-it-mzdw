@@ -1120,6 +1120,10 @@
     const doorMaxDist = hasFixableTicket ? 1.5 : 1.85;
     const door = W3D.getNearestDoor(h, doorMaxDist);
     if (door) return { type: "door", door };
+    const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.85 : 2.3) : null;
+    if (intHit && (!hasFixableTicket || intHit.dot > 0.45)) {
+      return { type: "interact", item: intHit };
+    }
     if (hasFixableTicket) return { type: "fix" };
     return null;
   }
@@ -1129,6 +1133,13 @@
     if (!act || act.type === "fix") return false;
     if (act.type === "elev_call") {
       if (act.call.qPos === -1) callElevatorToFloor(act.call.idx, h.floor);
+      return true;
+    }
+    if (act.type === "interact" && window.WorldInteract) {
+      window.WorldInteract.trigger(act.item.obj, h, {
+        addLog, SFX, state,
+        showSpeech: (hid, txt) => W3D.showSpeech3D(hid, txt)
+      });
       return true;
     }
     const res = W3D.toggleDoor(act.door.id);
@@ -1825,6 +1836,72 @@
         "Proszę nie mówić nikomu, że mamy dziś luz!",
         "Pieczątki ułożone równiutko, jak na audyt.",
         "Przynajmniej dziś nikt nie wnosi poprawek o 15:20."
+      ],
+      "Spec. Ewa M.": [
+        "Rejestr dróg wojewódzkich w Wydziale Ewidencji aktualny!",
+        "Sprawdzamy kilometry DW 634, DW 575 i DW 747.",
+        "Proszę nie przestawiać segregatorów w witrynie!",
+        "Baza ewidencyjna działa dzisiaj błyskawicznie."
+      ],
+      "Rzecznik": [
+        "Biuro Promocji szykuje komunikat o mostach na DW 747!",
+        "Mamy dziś zapytanie z prasy o trasy rowerowe Mazowsza.",
+        "Zaraz nagrywamy krótkie info na stronę mzdw.pl!",
+        "Wszystko musi wyglądać świetnie na TV konferencyjnym."
+      ],
+      "Pani Renata": [
+        "Wydział Płac liczy godziny — oby Excel wytrzymał!",
+        "Listy płac już prawie gotowe przed końcem miesiąca.",
+        "Dobrze, że macie szybki reset haseł w AD!",
+        "Komputer mruczy cichutko, dzisiaj dobry dzień."
+      ],
+      "Inż. Marek": [
+        "Wydział Geodezji i Nieruchomości działa w terenie i biurze!",
+        "Sprawdzamy działki pod przebudowę DW 627 i obwodnic.",
+        "Zajrzyj do szafy mapowej A0 obok — świeże wydruki!",
+        "Toughbook terenowy wreszcie trzyma baterię cały dzień."
+      ],
+      "Kier. Katarzyna": [
+        "Wydział Realizacji Inwestycji pilnuje harmonogramu budów!",
+        "Wykonawca DW 634 przesłał dziś raport z robót.",
+        "Finisher na MFP uratował nam dziś 200 stron protokołów.",
+        "Oby VPN działał sprawnie, bo zaraz odbiór z Rejonu."
+      ],
+      "Cykl. Bartek": [
+        "Wydział Rozwoju Tras Rowerowych — ponad 1000 km na Mazowszu!",
+        "Jacek zawsze zagląda tu pogadać o trasie wzdłuż Wisły.",
+        "Mapa EuroVelo drukowana, zero korków na ścieżkach!",
+        "Rower przed centralą czeka na powrót po 15:30."
+      ],
+      "Inż. Sylwia": [
+        "Wydział Inżynierii Ruchu — projekty organizacji ruchu w toku.",
+        "Analizujemy nowe ronda turbinowe na obwodnicach.",
+        "Dzisiaj wyjątkowo mało poprawek w znakach pionowych!",
+        "Dzięki za naprawienie mapy w portalu drogowym."
+      ],
+      "Eko. Natalia": [
+        "Wydział Ochrony Środowiska sprawdza ekrany akustyczne i zieleń.",
+        "Pamiętajcie o segregacji: papier, plastik, zmieszane!",
+        "Fajnie, że podlewacie rośliny w biurach — powietrze lepsze!",
+        "Decyzje środowiskowe już zarchiwizowane w szafie RODO."
+      ],
+      "Most. Grzegorz": [
+        "Wydział Remontów Dróg i Mostów kontroluje przeprawy!",
+        "Mosty na Iłżance i Krępiance wyglądają znakomicie.",
+        "Projekt Interreg PL–UA z mostem w Trembowli idzie zgodnie z planem.",
+        "Na Rejonie Ostrołęka i Radom wszystko pod nadzorem."
+      ],
+      "Insp. Rafał": [
+        "Wydział Gwarancji i Jakości sprawdza odbiory nawierzchni.",
+        "Testy grubości asfaltu zaliczone śpiewająco!",
+        "Lubię, jak i sprzęt IT działa zgodnie z normą ISO 9001.",
+        "Zero usterek na DW 616 — oby tak dalej!"
+      ],
+      "Spec. Dorota": [
+        "Wydział Uzgodnień ma dziś stos pism z gmin i powiatów.",
+        "Skaner dokumentów z tą zieloną listwą LED robi robotę!",
+        "Każde uzgodnienie wymaga pieczątki i numeru w rejestrze.",
+        "Dziękuję, że serwerownia dzisiaj się nie przegrzewa!"
       ]
     };
     return pickFresh(`npc_${npc.name}_ok`, npcCalm[npc.name] || [
@@ -1871,6 +1948,8 @@
     if (!near) return;
 
     if (near.type === "kinga") {
+      const kingaNpc = W3D.getNPCs().find((n) => n.name === "Kinga");
+      if (kingaNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(kingaNpc);
       if (state.kingaTalkCooldown > 0) {
         SFX.click();
         addLog(`💁‍♀️ Kinga: „Na razie cisza na łączach, wpadnij za ${Math.ceil(state.kingaTalkCooldown)}s!”`, "info");
@@ -1908,8 +1987,10 @@
     if (near.type === "npc") {
       const npcLine = getNPCContextLine(near.npc);
       SFX.click();
+      if (W3D.triggerNPCWave) W3D.triggerNPCWave(near.npc);
       W3D.showNPCSpeech3D(near.npc, npcLine);
-      addLog(`💬 ${near.npc.name}: „${npcLine}”`, "info");
+      const unitTxt = near.npc.unit ? ` [${near.npc.unit}]` : "";
+      addLog(`💬 ${near.npc.name}${unitTxt}: „${npcLine}”`, "info");
       return;
     }
 
@@ -2007,6 +2088,10 @@
       btnDoorAction.textContent = nearDoor.locked
         ? "🔒 Drzwi zamknięte"
         : (nearDoor.manualOpen ? "[E] Zamknij drzwi" : "[E] Otwórz drzwi");
+    } else if (eAct && eAct.type === "interact") {
+      doorPrompt.classList.remove("hidden");
+      btnDoorAction.disabled = false;
+      btnDoorAction.textContent = eAct.item.prompt;
     } else {
       doorPrompt.classList.add("hidden");
     }
@@ -2014,10 +2099,11 @@
     const nearNPC = getNearbyNPC(h);
     if (nearNPC && h.aiPhase !== "working") {
       talkPrompt.classList.remove("hidden");
+      const uSuffix = nearNPC.type === "npc" && nearNPC.npc.unit ? ` • ${nearNPC.npc.unit}` : "";
       btnTalkHero.textContent = nearNPC.type === "kinga"
-        ? "[F] Pogadaj z Kingą (Cynk)"
+        ? "[F] Kinga • Biuro Organizacji (Cynk)"
         : nearNPC.type === "npc"
-          ? `[F] Pogadaj: ${nearNPC.npc.name}`
+          ? `[F] ${nearNPC.npc.name}${uSuffix}`
           : `[F] Interakcja: ${nearNPC.hero.name}`;
     } else {
       talkPrompt.classList.add("hidden");
@@ -2047,7 +2133,7 @@
         } else {
           repairHud.classList.add("hidden");
           interactActions.innerHTML = `
-            <button class="interact-btn" id="btn-do-fix">[E] Napraw (Usiądź / Zacznij)</button>
+            <button class="interact-btn" id="btn-do-fix">${eAct && eAct.type === "interact" ? "Napraw (Kliknij lub podejdź)" : "[E] Napraw (Usiądź / Zacznij)"}</button>
             ${roomTicket.minigame ? `<button class="interact-btn mg" id="btn-do-mg">[G] Mini-gra ⚡ (+50%)</button>` : ""}
           `;
           document.getElementById("btn-do-fix").onclick = () => startWorking(h, roomTicket.id);
