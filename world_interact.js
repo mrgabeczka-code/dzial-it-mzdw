@@ -546,10 +546,10 @@ window.WorldInteract = (function () {
           if (a.drawer) a.drawer.position.z = damp(a.drawer.position.z, a.baseZ + (obj.open ? 0.38 : 0), 7, dt);
           break;
         case "pedestal": {
-          const dTarget = obj.stateIdx === 1 ? 0.22 : 0;
-          const uTarget = obj.stateIdx === 2 ? -0.34 : 0;
+          // Otwiera się wyłącznie górna szuflada (korpus stoi stabilnie na kółkach, zero bujania!)
+          const dTarget = obj.open ? 0.24 : 0;
           if (a.drawer) a.drawer.position.z = damp(a.drawer.position.z, a.baseZ + dTarget, 8, dt);
-          if (a.unit) a.unit.position.z = damp(a.unit.position.z, uTarget, 7, dt);
+          if (a.unit) a.unit.position.z = damp(a.unit.position.z, 0, 10, dt);
           break;
         }
         case "rack":

@@ -1002,6 +1002,7 @@ window.World3D = (function () {
     placeInt("p5_it_lap2", "laptop", 5, -23.5, 9.2, 0, "Laptop serwisowy SSH", WA.buildLaptop("ssh"), { yOff: 0.8, noCol: true });
     placeInt("p5_it_ps", "power_strip", 5, -20.1, 9.5, 0, "Listwa IT (czerwony!)", WA.buildPowerStrip(), { yOff: 0.8, noCol: true });
     placeInt("p5_it_cred", "credenza", 5, -16.95, 8.2, -Math.PI / 2, "Komoda IT", WA.buildCredenza());
+    placeInt("p5_it_ped", "pedestal", 5, -16.95, 9.65, -Math.PI / 2, "Kontenerek z poduszką (501)", WA.buildRollingPedestal("ral9016", true));
     placeInt("p5_it_zeb", "zebra", 5, -16.95, 8.2, -Math.PI / 2, "Zebra ZD420 (IT)", WA.buildZebraPrinter(), { yOff: 0.8, noCol: true });
     placeInt("p5_it_wb", "whiteboard", 5, -25.3, 7.6, Math.PI / 2, "Tablica Sprint IT", WA.buildWhiteboard());
     placeInt("p5_it_pur", "purifier", 5, -18.85, 6.75, 0, "Oczyszczacz powietrza", WA.buildAirPurifier());
@@ -1018,6 +1019,7 @@ window.World3D = (function () {
 
     // 502 Ploter Canon & Dokumentacja
     placeInt("p5_plt_map", "map_a0", 5, -15.2, 7.8, Math.PI / 2, "Szafa mapowa A0 (502)", WA.buildMapCabinetA0());
+    placeInt("p5_plt_ped", "pedestal", 5, -15.35, 9.4, Math.PI / 2, "Kontenerek mobilny (502)", WA.buildRollingPedestal("ral9016", true));
     placeInt("p5_plt_cr", "euro_crate", 5, -15.45, 10.6, 0, "Euro-box (rolki/tusze)", WA.buildEuroCrate());
     placeInt("p5_plt_bx", "banker_box", 5, -10.95, 6.75, 0, "Pudło MAPY A0", WA.buildBankerBox("MAPY A0"));
     placeInt("p5_plt_cred", "credenza", 5, -10.85, 8.6, -Math.PI / 2, "Komoda (502)", WA.buildCredenza());
@@ -1074,16 +1076,16 @@ window.World3D = (function () {
     placeInt("a1_122_wb", "whiteboard", 1, 14.2, -3.35, 0, "Tablica (122)", WA.buildWhiteboard());
     placeInt("a1_122_zam", "plant", 1, 15.55, -3.15, 0, "Zamiokulkas (122)", WA.buildPlant("zami"));
 
-    // 108r / 113r (3-biurkowe biura narożne z=-12..-5.8)
-    placeInt("a1_rw1_rodo", "cabinet_rodo", 1, -24.5, -6.28, 0, "Szafa aktowa (108r)", WA.buildCabinetRODO());
-    placeInt("a1_rw1_cred", "credenza", 1, -21.8, -6.28, 0, "Komoda (108r)", WA.buildCredenza());
-    placeInt("a1_rw1_prn", "printer_toner", 1, -21.8, -6.28, 0, "Drukarka (108r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    // 108r / 113r (3-biurkowe biura narożne z=-12..-5.8 — plecami do ściany korytarza z=-5.8, przodem Math.PI w głąb pokoju!)
+    placeInt("a1_rw1_rodo", "cabinet_rodo", 1, -24.5, -6.18, Math.PI, "Szafa aktowa (108r)", WA.buildCabinetRODO());
+    placeInt("a1_rw1_cred", "credenza", 1, -21.8, -6.18, Math.PI, "Komoda (108r)", WA.buildCredenza());
+    placeInt("a1_rw1_prn", "printer_toner", 1, -21.8, -6.18, Math.PI, "Drukarka (108r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
     placeInt("a1_rw1_mon", "plant", 1, -25.2, -11.15, 0, "Monstera (108r)", WA.buildPlant("monstera"));
-    placeInt("a1_rw1_wb", "whiteboard", 1, -19.4, -6.32, 0, "Tablica (108r)", WA.buildWhiteboard());
+    placeInt("a1_rw1_wb", "whiteboard", 1, -19.4, -6.02, Math.PI, "Tablica (108r)", WA.buildWhiteboard());
 
-    placeInt("a1_re3_vit", "vitrine", 1, 24.5, -6.28, 0, "Witryna (113r)", WA.buildGlassVitrine());
-    placeInt("a1_re3_cred", "credenza", 1, 21.8, -6.28, 0, "Komoda (113r)", WA.buildCredenza());
-    placeInt("a1_re3_scn", "scanner", 1, 21.8, -6.28, 0, "Skaner (113r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("a1_re3_vit", "vitrine", 1, 24.5, -6.18, Math.PI, "Witryna (113r)", WA.buildGlassVitrine());
+    placeInt("a1_re3_cred", "credenza", 1, 21.8, -6.18, Math.PI, "Komoda (113r)", WA.buildCredenza());
+    placeInt("a1_re3_scn", "scanner", 1, 21.8, -6.18, Math.PI, "Skaner (113r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
     placeInt("a1_re3_yuc", "plant", 1, 19.6, -6.55, 0, "Dracena (113r)", WA.buildPlant("yucca"));
     placeInt("a1_re3_art", "artwork", 1, 25.82, -8.6, -Math.PI / 2, arts[1].title, WA.buildFramedArt(arts[1], 1.85, 1.15), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
 
@@ -1129,13 +1131,13 @@ window.World3D = (function () {
     placeInt("a2_222_zam", "plant", 2, 15.55, 2.75, 0, "Zamiokulkas (222)", WA.buildPlant("zami"));
     placeInt("a2_222_art", "artwork", 2, 14.2, -3.62, 0, arts[0].title, WA.buildFramedArt(arts[0], 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: "DW 747", title: arts[0].title, info: arts[0].info } });
 
-    placeInt("a2_rw1_rodo", "cabinet_rodo", 2, -24.5, -6.28, 0, "Szafa UE (208r)", WA.buildCabinetRODO());
-    placeInt("a2_rw1_cred", "credenza", 2, -21.8, -6.28, 0, "Komoda (208r)", WA.buildCredenza());
-    placeInt("a2_rw1_scn", "scanner", 2, -21.8, -6.28, 0, "Skaner UE (208r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("a2_rw1_rodo", "cabinet_rodo", 2, -24.5, -6.18, Math.PI, "Szafa UE (208r)", WA.buildCabinetRODO());
+    placeInt("a2_rw1_cred", "credenza", 2, -21.8, -6.18, Math.PI, "Komoda (208r)", WA.buildCredenza());
+    placeInt("a2_rw1_scn", "scanner", 2, -21.8, -6.18, Math.PI, "Skaner UE (208r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
     placeInt("a2_rw1_snk", "plant", 2, -19.6, -6.55, 0, "Sansewieria (208r)", WA.buildPlant("snake"));
-    placeInt("a2_re3_lat", "lateral_4", 2, 24.5, -6.28, 0, "Szufladowiec umów (213r)", WA.buildLateralFile4());
-    placeInt("a2_re3_cred", "credenza", 2, 21.8, -6.28, 0, "Komoda (213r)", WA.buildCredenza());
-    placeInt("a2_re3_prn", "printer_toner", 2, 21.8, -6.28, 0, "Drukarka (213r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("a2_re3_lat", "lateral_4", 2, 24.5, -6.18, Math.PI, "Szufladowiec umów (213r)", WA.buildLateralFile4());
+    placeInt("a2_re3_cred", "credenza", 2, 21.8, -6.18, Math.PI, "Komoda (213r)", WA.buildCredenza());
+    placeInt("a2_re3_prn", "printer_toner", 2, 21.8, -6.18, Math.PI, "Drukarka (213r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
     placeInt("a2_re3_zam", "plant", 2, 19.6, -6.55, 0, "Zamiokulkas (213r)", WA.buildPlant("zami"));
 
     [
@@ -1179,14 +1181,14 @@ window.World3D = (function () {
     placeInt("a5_522_mon", "plant", 5, 15.55, 2.75, 0, "Monstera (522)", WA.buildPlant("monstera"));
     placeInt("a5_522_art", "artwork", 5, 14.2, -3.62, 0, arts[4].title, WA.buildFramedArt(arts[4], 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: "Rowery", title: arts[4].title, info: arts[4].info } });
 
-    placeInt("a5_rw1_map", "map_a0", 5, -24.3, -6.38, 0, "Szafa mapowa (508r)", WA.buildMapCabinetA0());
-    placeInt("a5_rw1_cred", "credenza", 5, -21.5, -6.28, 0, "Komoda (508r)", WA.buildCredenza());
-    placeInt("a5_rw1_prn", "printer_toner", 5, -21.5, -6.28, 0, "Drukarka (508r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("a5_rw1_map", "map_a0", 5, -24.3, -6.4, Math.PI, "Szafa mapowa (508r)", WA.buildMapCabinetA0());
+    placeInt("a5_rw1_cred", "credenza", 5, -21.5, -6.18, Math.PI, "Komoda (508r)", WA.buildCredenza());
+    placeInt("a5_rw1_prn", "printer_toner", 5, -21.5, -6.18, Math.PI, "Drukarka (508r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
     placeInt("a5_rw1_plm", "plant", 5, -19.5, -6.55, 0, "Palma (508r)", WA.buildPlant("palm"));
 
-    placeInt("a5_re3_rodo", "cabinet_rodo", 5, 24.5, -6.28, 0, "Szafa ISO (513r)", WA.buildCabinetRODO());
-    placeInt("a5_re3_cred", "credenza", 5, 21.8, -6.28, 0, "Komoda (513r)", WA.buildCredenza());
-    placeInt("a5_re3_scn", "scanner", 5, 21.8, -6.28, 0, "Skaner (513r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("a5_re3_rodo", "cabinet_rodo", 5, 24.5, -6.18, Math.PI, "Szafa ISO (513r)", WA.buildCabinetRODO());
+    placeInt("a5_re3_cred", "credenza", 5, 21.8, -6.18, Math.PI, "Komoda (513r)", WA.buildCredenza());
+    placeInt("a5_re3_scn", "scanner", 5, 21.8, -6.18, Math.PI, "Skaner (513r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
     placeInt("a5_re3_yuc", "plant", 5, 19.6, -6.55, 0, "Dracena (513r)", WA.buildPlant("yucca"));
 
     [
@@ -2638,7 +2640,12 @@ window.World3D = (function () {
   // ============================================================================
   let fppScene = null;
   let fppRig = null;
-  let fppL = null, fppR = null;
+  let fppL = null, fppR = null, fppSleeveL = null, fppSleeveR = null;
+  const _fppAnchorL = new THREE.Vector3(-0.34, -0.44, 0.22);
+  const _fppAnchorR = new THREE.Vector3(0.34, -0.44, 0.22);
+  const _fppCuff = new THREE.Vector3();
+  const _fppDir = new THREE.Vector3();
+  const _fppZAxis = new THREE.Vector3(0, 0, 1);
   let fppProps = {};
   let fppSleeveMat = null, fppSkinMat = null, fppLastHeroId = null;
 
@@ -2679,10 +2686,8 @@ window.World3D = (function () {
 
     function makeArm(side) {
       const arm = new THREE.Group();
-      // Przedramię (rękaw koszuli biegnący od dołu ekranu w stronę środka -Z)
-      _fppMesh(arm, new THREE.CylinderGeometry(0.036, 0.048, 0.34, 8), fppSleeveMat, 0, -0.02, 0.16, Math.PI / 2, 0, 0);
-      // Mankiet
-      _fppMesh(arm, new THREE.CylinderGeometry(0.039, 0.039, 0.026, 8), cuffMat, 0, -0.012, 0.0, Math.PI / 2, 0, 0);
+      // Mankiet przy nadgarstku (sam rękaw biegnie jako ciągły segment aż ZA kamerę do barku — nigdy nie widać uciętego końca!)
+      _fppMesh(arm, new THREE.CylinderGeometry(0.039, 0.041, 0.036, 12), cuffMat, 0, -0.01, 0.008, Math.PI / 2, 0, 0);
       // Zegarek na lewym nadgarstku (widoczny przy check_watch!)
       if (side === -1) {
         _fppMesh(arm, new THREE.BoxGeometry(0.056, 0.016, 0.028), darkMat, 0, 0.024, -0.012);
@@ -2698,9 +2703,31 @@ window.World3D = (function () {
       return arm;
     }
 
+    function makeSleeve() {
+      // Ciągły rękaw łączący nadgarstek z barkiem ZA soczewką kamery (w lokalnej przestrzeni fppRig!)
+      const g = new THREE.Group();
+      const cylGeo = new THREE.CylinderGeometry(0.039, 0.072, 1.0, 14, 1, true);
+      cylGeo.rotateX(Math.PI / 2); // +Y -> +Z: węższy koniec (0.039) na +0.5 (nadgarstek), szerszy (0.072) na -0.5 (bark za kamerą)
+      const mesh = new THREE.Mesh(cylGeo, fppSleeveMat);
+      mesh.renderOrder = 50;
+      mesh.frustumCulled = false;
+      g.add(mesh);
+      // Gładki kołnierzyk wsuwany pod mankiet (żeby nie było szczeliny przy skręcie dłoni)
+      const cuffJoin = new THREE.Mesh(new THREE.SphereGeometry(0.0395, 12, 8), fppSleeveMat);
+      cuffJoin.position.z = 0.495;
+      cuffJoin.scale.set(1, 1, 0.42);
+      cuffJoin.renderOrder = 50;
+      cuffJoin.frustumCulled = false;
+      g.add(cuffJoin);
+      g.visible = false;
+      return g;
+    }
+
     fppL = makeArm(-1);
     fppR = makeArm(1);
-    fppRig.add(fppL, fppR);
+    fppSleeveL = makeSleeve();
+    fppSleeveR = makeSleeve();
+    fppRig.add(fppL, fppR, fppSleeveL, fppSleeveR);
 
     // 1. Kartridż toneru (wymiana tonera w drukarce)
     const toner = new THREE.Group();
@@ -2798,6 +2825,20 @@ window.World3D = (function () {
     arm.visible = true;
     arm.position.set(x, y, z);
     arm.rotation.set(rx, ry, rz);
+    const isL = arm === fppL;
+    const sleeve = isL ? fppSleeveL : fppSleeveR;
+    if (sleeve) {
+      const anchor = isL ? _fppAnchorL : _fppAnchorR;
+      // Dokładna pozycja mankietu w lokalnej przestrzeni fppRig (działa przy każdym obrocie kamery!)
+      _fppCuff.set(0, -0.01, 0.018).applyEuler(arm.rotation).add(arm.position);
+      _fppDir.subVectors(_fppCuff, anchor);
+      const len = Math.max(0.2, _fppDir.length());
+      _fppDir.multiplyScalar(1 / len);
+      sleeve.visible = true;
+      sleeve.position.set((anchor.x + _fppCuff.x) * 0.5, (anchor.y + _fppCuff.y) * 0.5, (anchor.z + _fppCuff.z) * 0.5);
+      sleeve.scale.set(1, 1, len);
+      sleeve.quaternion.setFromUnitVectors(_fppZAxis, _fppDir);
+    }
   }
 
   function updateFPPView(activeHero, timeSec, mirekSwagCam, taskCamActive) {
@@ -2816,6 +2857,8 @@ window.World3D = (function () {
     _hideFppProps();
     fppL.visible = false;
     fppR.visible = false;
+    if (fppSleeveL) fppSleeveL.visible = false;
+    if (fppSleeveR) fppSleeveR.visible = false;
 
     const p = Math.max(0, Math.min(1, 1 - ia.timer / Math.max(0.1, ia.maxTimer)));
     const env = Math.sin(p * Math.PI);
