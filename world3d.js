@@ -99,6 +99,81 @@ window.World3D = (function () {
     return tex;
   }
 
+  function makeDoorSignTexture(title, subtitle = "", bg = "#0f172a", fg = "#f8fafc", border = "#38bdf8") {
+    const k = `door|${title}|${subtitle}|${bg}|${fg}|${border}`;
+    if (texCache[k]) return texCache[k];
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 160;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 504, 152);
+    if (!subtitle) {
+      ctx.fillStyle = fg;
+      ctx.font = "bold 30px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(title, 256, 80, 476);
+    } else {
+      ctx.fillStyle = fg;
+      ctx.font = "bold 28px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(title, 256, 48, 476);
+      ctx.strokeStyle = border;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(28, 80); ctx.lineTo(484, 80); ctx.stroke();
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "600 20px Segoe UI, sans-serif";
+      // Jeśli lista osób jest długa, rozbij na 2 czytelne linie!
+      if (subtitle.length > 38 && subtitle.includes(" • ")) {
+        const parts = subtitle.split(" • ");
+        const mid = Math.ceil(parts.length / 2);
+        ctx.fillText(parts.slice(0, mid).join(" • "), 256, 106, 474);
+        ctx.fillText(parts.slice(mid).join(" • "), 256, 134, 474);
+      } else {
+        ctx.fillText(subtitle, 256, 118, 474);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    texCache[k] = tex;
+    return tex;
+  }
+
+  function refreshDoorSigns() {
+    const cleanShort = (nm) => nm.replace(/^(Spec\.|Insp\.|Ref\.|Koord\.|Anal\.|Ekonom\.|Księg\.|Prawn\.|Radca|Przew\.|Kier\.|Prof\.|Arch\.|Cykl\.|Eko\.|Most\.|Lab\.|Red\.|Graf\.|Geod\.|Proj\.|Inż\.|Kand\.|Aud\.|Kontr\.|Gł\. Księg\.)\s*/i, "");
+    const staticSub = {
+      f0_exit_front: "Centrala MZDW • ul. Kolejowa",
+      f0_exit_rear: "Wyjście tylne • Dostawy i Poczta",
+      f0_lock_w: "Brak dostępu (Obca firma)",
+      f0_lock_e: "Brak dostępu (Obca firma)",
+      f5_baza: "Maciek • Mirek • Jacek • Daniel • Maciek 2",
+      f5_serwerownia: "Proxmox VE • MikroTik • UPS APC"
+    };
+    Object.keys(roomDoors).forEach((id) => {
+      const d = roomDoors[id];
+      if (!d.signMesh || !d.baseLabel) return;
+      let sub = "";
+      if (d.locked) sub = "Brak dostępu (Obca firma)";
+      else if (staticSub[id]) sub = staticSub[id];
+      else if (id.includes("_wc")) sub = "Toalety & Aneks kuchenny";
+      else if (id.startsWith("stair_d_")) sub = "Klatka schodowa • P0 / P1 / P2 / P5";
+      else {
+        const ppl = npcList.filter((n) => n.roomId === id).map((n) => cleanShort(n.name));
+        if (ppl.length > 0) sub = ppl.slice(0, 5).join(" • ");
+      }
+      const fg = d.locked ? "#fca5a5" : "#f8fafc";
+      const br = d.locked ? "#ef4444" : (d.signColor || "#38bdf8");
+      d.signMesh.material.map = makeDoorSignTexture(d.baseLabel, sub, "#0f172a", fg, br);
+      d.signMesh.material.needsUpdate = true;
+    });
+  }
+
   function makeMonitorTexture(mode = "normal") {
     const c = document.createElement("canvas");
     c.width = 256;
@@ -340,15 +415,19 @@ window.World3D = (function () {
     const inwardSign = labelFacesPosZ ? 1 : -1;
     roomDoors[doorId] = { floor, x: doorX, y, z: zPos, openW, leafW, pivotX: doorX - leafW / 2, pivotZ: zPos, pivot, rotated: false, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
+    let signMesh = null;
     if (label) {
-      const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.0, 0.44),
-        new THREE.MeshBasicMaterial({ map: makeSignTexture(label, "#0f172a", locked ? "#fca5a5" : "#f8fafc", locked ? "#ef4444" : signColor, 26) })
+      signMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.12, 0.62),
+        new THREE.MeshBasicMaterial({ map: makeDoorSignTexture(label, "", "#0f172a", locked ? "#fca5a5" : "#f8fafc", locked ? "#ef4444" : signColor) })
       );
-      sign.position.set(doorX, y + 2.75, zPos + (labelFacesPosZ ? 0.13 : -0.13));
-      sign.rotation.y = labelFacesPosZ ? 0 : Math.PI;
-      scene.add(sign);
+      signMesh.position.set(doorX, y + 2.74, zPos + (labelFacesPosZ ? 0.13 : -0.13));
+      signMesh.rotation.y = labelFacesPosZ ? 0 : Math.PI;
+      scene.add(signMesh);
     }
+    roomDoors[doorId].signMesh = signMesh;
+    roomDoors[doorId].baseLabel = label;
+    roomDoors[doorId].signColor = signColor;
 
     if (!locked) {
       doorBridgesByFloor[floor].push({
@@ -388,15 +467,19 @@ window.World3D = (function () {
     const inwardSign = labelFacesPosX ? -1 : 1;
     roomDoors[doorId] = { floor, x: xPos, y, z: doorZ, openW, leafW, pivotX: xPos, pivotZ: doorZ - leafW / 2, pivot, rotated: true, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
+    let signMesh = null;
     if (label) {
-      const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.0, 0.44),
-        new THREE.MeshBasicMaterial({ map: makeSignTexture(label, "#0f172a", locked ? "#fca5a5" : "#f8fafc", locked ? "#ef4444" : signColor, 26) })
+      signMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.12, 0.62),
+        new THREE.MeshBasicMaterial({ map: makeDoorSignTexture(label, "", "#0f172a", locked ? "#fca5a5" : "#f8fafc", locked ? "#ef4444" : signColor) })
       );
-      sign.position.set(xPos + (labelFacesPosX ? 0.13 : -0.13), y + 2.75, doorZ);
-      sign.rotation.y = labelFacesPosX ? Math.PI / 2 : -Math.PI / 2;
-      scene.add(sign);
+      signMesh.position.set(xPos + (labelFacesPosX ? 0.13 : -0.13), y + 2.74, doorZ);
+      signMesh.rotation.y = labelFacesPosX ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(signMesh);
     }
+    roomDoors[doorId].signMesh = signMesh;
+    roomDoors[doorId].baseLabel = label;
+    roomDoors[doorId].signColor = signColor;
 
     if (!locked) {
       doorBridgesByFloor[floor].push({
@@ -555,7 +638,7 @@ window.World3D = (function () {
     // --- PARTER (0): Hol Główny (001) & Hol Tylny (004 — bez NPC!) ---
     placeInt("p0_water", "water_cooler", 0, 1.55, 4.2, 0, "Dystrybutor wody 19L", WA.buildWaterCooler());
     placeInt("p0_bins", "bins", 0, 2.65, 4.2, 0, "Kosze do segregacji", WA.buildRecyclingBins());
-    placeInt("p0_fire", "fire_ext", 0, 3.68, 4.2, 0, "Gaśnice ABC / CO₂", WA.buildFireExtinguishers());
+    placeInt("p0_fire", "fire_ext", 0, 3.55, 3.92, 0, "Gaśnice ABC / CO₂ (ścienne)", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
     placeInt("p0_palm", "plant", 0, 3.55, 9.75, 0, "Palma Areka (Hol)", WA.buildPlant("palm"));
     placeInt("p0_snake", "plant", 0, 3.55, 5.2, 0, "Sansewieria (Hol)", WA.buildPlant("snake"));
     placeInt("p0_coat", "coat_rack", 0, 3.65, 8.2, 0, "Wieszak w Holu", WA.buildCoatRack());
@@ -575,7 +658,7 @@ window.World3D = (function () {
     placeInt("p1_monstera", "plant", 1, 3.55, -9.9, 0, "Monstera (Recepcja 104)", WA.buildPlant("monstera"));
     placeInt("p1_chair104", "chair", 1, -2.25, -7.2, 0.5, "Fotel gościa (104)", WA.buildSpinChair());
     placeInt("p1_lap104", "laptop", 1, 0.68, -9.2, Math.PI / 2, "Ultrabook Kingi", WA.buildLaptop("ultrabook"), { yOff: 0.98, noCol: true });
-    placeInt("p1_clk104", "clock", 1, 4.14, -8.3, -Math.PI / 2, "Zegar w Recepcji 104", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("p1_clk104", "clock", 1, 4.16, -8.3, -Math.PI / 2, "Zegar w Recepcji 104", WA.buildWallClock(), { yOff: 2.35, noCol: true });
     placeInt("p1_art104", "artwork", 1, -4.12, -7.8, Math.PI / 2, arts[0].title, WA.buildFramedArt(arts[0], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 747", title: arts[0].title, info: arts[0].info } });
 
     // 105 Dyrektor
@@ -600,7 +683,7 @@ window.World3D = (function () {
     placeInt("p1_aud_lat", "lateral_4", 1, 15.35, 11.35, Math.PI, "Szufladowiec IOD", WA.buildLateralFile4());
     placeInt("p1_aud_shr", "shredder", 1, 15.45, 6.65, 0, "Niszczarka RODO (IOD)", WA.buildShredder());
     placeInt("p1_aud_box", "banker_box", 1, 11.05, 6.65, 0, "Pudło AUDYT KRI", WA.buildBankerBox("AUDYT KRI"));
-    placeInt("p1_aud_clk", "clock", 1, 10.42, 8.5, Math.PI / 2, "Zegar Audyt", WA.buildWallClock(), { yOff: 2.25, noCol: true });
+    placeInt("p1_aud_clk", "clock", 1, 10.39, 8.5, Math.PI / 2, "Zegar Audyt", WA.buildWallClock(), { yOff: 2.25, noCol: true });
 
     // 103 Ewidencja, 108 Sala Narad, 120 Archiwum P1, Korytarze P1
     placeInt("p1_103_vit", "vitrine", 1, -9.4, 11.35, Math.PI, "Witryna Ewidencji", WA.buildGlassVitrine());
@@ -618,7 +701,8 @@ window.World3D = (function () {
     placeInt("p1_120_ct", "cart", 1, -14.2, 1.6, 0, "Wózek archiwum P1", WA.buildPlatformCart());
     placeInt("p1_cor_art1", "artwork", 1, -9.5, -3.66, 0, arts[3].title, WA.buildFramedArt(arts[3], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Obwodnice", title: arts[3].title, info: arts[3].info } });
     placeInt("p1_cor_art2", "artwork", 1, 12.2, -3.66, 0, arts[4].title, WA.buildFramedArt(arts[4], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Rowery", title: arts[4].title, info: arts[4].info } });
-    placeInt("p1_cor_fire", "fire_ext", 1, 1.55, -4.15, Math.PI, "Gaśnice P1 (Hol Wind)", WA.buildFireExtinguishers());
+    placeInt("p1_cor_fire", "fire_ext", 1, 2.65, -3.92, Math.PI, "Gaśnice P1 (ścienne)", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
+    placeInt("p1_cor_clk", "clock", 1, -1.48, 0.0, Math.PI / 2, "Zegar P1 (Hol Wind)", WA.buildWallClock(), { yOff: 2.35, noCol: true });
 
     // --- PIĘTRO 2: Finanse, Zamówienia, Projekty ---
     placeInt("p2_fin_rodo", "cabinet_rodo", 2, -11.05, 11.35, Math.PI, "Szafa RODO (Finanse)", WA.buildCabinetRODO());
@@ -655,8 +739,8 @@ window.World3D = (function () {
     placeInt("p2_220_ct", "cart", 2, -14.2, 1.6, 0, "Wózek magazynowy P2", WA.buildPlatformCart());
     placeInt("p2_cor_art1", "artwork", 2, -9.5, -3.66, 0, arts[2].title, WA.buildFramedArt(arts[2], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 634", title: arts[2].title, info: arts[2].info } });
     placeInt("p2_cor_art2", "artwork", 2, 12.2, -3.66, 0, arts[1].title, WA.buildFramedArt(arts[1], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
-    placeInt("p2_cor_clk", "clock", 2, -0.4, -3.65, 0, "Zegar P2", WA.buildWallClock(), { yOff: 2.35, noCol: true });
-    placeInt("p2_cor_fire", "fire_ext", 2, 1.55, -4.15, Math.PI, "Gaśnice P2", WA.buildFireExtinguishers());
+    placeInt("p2_cor_clk", "clock", 2, -1.48, 0.0, Math.PI / 2, "Zegar P2 (Hol Wind)", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("p2_cor_fire", "fire_ext", 2, 2.65, -3.92, Math.PI, "Gaśnice P2 (ścienne)", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
 
     // --- PIĘTRO 5: Baza IT (501), Serwerownia (520), Ploter (502), Drogi (503), Geodezja (504), Inwestycje (505) ---
     placeInt("p5_it_micro", "microwave", 5, -25.3, 9.85, Math.PI / 2, "Mikrofalówka (Baza IT)", WA.buildMicrowave(), { yOff: 0.84, noCol: true });
@@ -671,13 +755,13 @@ window.World3D = (function () {
     placeInt("p5_it_wb", "whiteboard", 5, -25.3, 7.6, Math.PI / 2, "Tablica Sprint IT", WA.buildWhiteboard());
     placeInt("p5_it_pur", "purifier", 5, -18.85, 6.75, 0, "Oczyszczacz powietrza", WA.buildAirPurifier());
     placeInt("p5_it_coat", "coat_rack", 5, -16.65, 7.1, 0, "Wieszak IT", WA.buildCoatRack());
-    placeInt("p5_it_clk", "clock", 5, -21.1, 11.82, Math.PI, "Zegar w Bazie IT", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("p5_it_clk", "clock", 5, -16.34, 8.2, -Math.PI / 2, "Zegar w Bazie IT", WA.buildWallClock(), { yOff: 2.35, noCol: true });
     placeInt("p5_it_mon", "plant", 5, -19.3, 11.35, 0, "Monstera (Baza IT)", WA.buildPlant("monstera"));
     placeInt("p5_it_art", "artwork", 5, -22.2, 5.96, 0, arts[5].title, WA.buildFramedArt(arts[5], 2.2, 1.38), { yOff: 1.85, noCol: true, meta: { short: "Sieć DW", title: arts[5].title, info: arts[5].info } });
 
     // 520 Serwerownia
     placeInt("p5_srv_ups", "ups_tower", 5, -9.15, 1.25, -Math.PI / 2, "UPS APC Smart-UPS", WA.buildUPSTower());
-    placeInt("p5_srv_fire", "fire_ext", 5, -9.15, 2.55, -Math.PI / 2, "Gaśnice CO₂ Serwerownia", WA.buildFireExtinguishers());
+    placeInt("p5_srv_fire", "fire_ext", 5, -8.32, 2.35, -Math.PI / 2, "Gaśnice CO₂ Serwerownia", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
     placeInt("p5_srv_crate", "euro_crate", 5, -15.35, 2.2, 0, "Euro-box (Patchcordy)", WA.buildEuroCrate());
     placeInt("p5_srv_rack", "rack", 5, -8.65, -2.4, -Math.PI / 2, "Regał części IT", WA.buildWarehouseRack());
 
@@ -708,8 +792,8 @@ window.World3D = (function () {
     [[arts[0], -12.0, -3.66, 0, "DW 747"], [arts[1], -5.8, -3.66, 0, "DW 627"], [arts[2], 10.2, -3.66, 0, "DW 634"], [arts[3], 14.2, -3.66, 0, "Obwodnice"], [arts[4], -17.98, 2.5, Math.PI / 2, "Rowery"], [arts[5], 17.98, 2.5, -Math.PI / 2, "Sieć DW"]].forEach(([art, ax, az, ary, sh], idx) => {
       placeInt(`p5_gal_${idx}`, "artwork", 5, ax, az, ary, art.title, WA.buildFramedArt(art, 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: sh, title: art.title, info: art.info } });
     });
-    placeInt("p5_cor_fire", "fire_ext", 5, 1.55, -4.15, Math.PI, "Gaśnice P5 (Hol Wind)", WA.buildFireExtinguishers());
-    placeInt("p5_cor_clk", "clock", 5, -0.4, -3.65, 0, "Zegar P5", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("p5_cor_fire", "fire_ext", 5, 2.65, -3.92, Math.PI, "Gaśnice P5 (ścienne)", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
+    placeInt("p5_cor_clk", "clock", 5, -1.48, 0.0, Math.PI / 2, "Zegar P5 (Hol Wind)", WA.buildWallClock(), { yOff: 2.35, noCol: true });
 
     populateArchitectDecorations(WA, arts);
   }
@@ -784,7 +868,7 @@ window.World3D = (function () {
 
     placeInt("a2_atr_wb", "whiteboard", 2, 3.5, 6.65, -Math.PI / 2, "Tablica (P2 Atrium)", WA.buildWhiteboard());
     placeInt("a2_atr_plm", "plant", 2, -3.55, 6.65, 0, "Palma Areka (P2 Atrium)", WA.buildPlant("palm"));
-    placeInt("a2_atr_clk", "clock", 2, 4.12, 8.3, -Math.PI / 2, "Zegar Atrium P2", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("a2_atr_clk", "clock", 2, 4.16, 8.3, -Math.PI / 2, "Zegar Atrium P2", WA.buildWallClock(), { yOff: 2.35, noCol: true });
     placeInt("a2_rc_rodo", "cabinet_rodo", 2, -3.72, -6.7, Math.PI / 2, "Szafa Sprawozdań", WA.buildCabinetRODO());
     placeInt("a2_rc_vit", "vitrine", 2, 3.72, -6.7, -Math.PI / 2, "Witryna Księgowa", WA.buildGlassVitrine());
     placeInt("a2_rc_snk", "plant", 2, 3.55, -10.1, 0, "Sansewieria (Sprawozd.)", WA.buildPlant("snake"));
@@ -834,7 +918,7 @@ window.World3D = (function () {
     placeInt("a5_505_rodo", "cabinet_rodo", 5, 15.5, 9.6, -Math.PI / 2, "Szafa budów (505)", WA.buildCabinetRODO());
     placeInt("a5_atr_wb", "whiteboard", 5, 3.5, 6.65, -Math.PI / 2, "Tablica DW 634", WA.buildWhiteboard());
     placeInt("a5_atr_plm", "plant", 5, -3.55, 6.65, 0, "Palma Areka (P5 Atrium)", WA.buildPlant("palm"));
-    placeInt("a5_atr_clk", "clock", 5, 4.12, 8.3, -Math.PI / 2, "Zegar Atrium P5", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("a5_atr_clk", "clock", 5, 4.16, 8.3, -Math.PI / 2, "Zegar Atrium P5", WA.buildWallClock(), { yOff: 2.35, noCol: true });
     placeInt("a5_rc_rodo", "cabinet_rodo", 5, -3.72, -6.7, Math.PI / 2, "Szafa Nadzoru", WA.buildCabinetRODO());
     placeInt("a5_rc_vit", "vitrine", 5, 3.72, -6.7, -Math.PI / 2, "Witryna Projektów", WA.buildGlassVitrine());
     placeInt("a5_rc_mon", "plant", 5, 3.55, -10.1, 0, "Monstera (Nadzór)", WA.buildPlant("monstera"));
@@ -2312,6 +2396,7 @@ window.World3D = (function () {
     buildCollectiblesAndCoffee3D();
     populateRichBuildingObjects();
     buildHeroes3D(data);
+    refreshDoorSigns();
 
     window.addEventListener("resize", () => {
       if (!container || !renderer || !camera) return;

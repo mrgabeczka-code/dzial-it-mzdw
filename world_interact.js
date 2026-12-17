@@ -596,10 +596,15 @@ window.WorldInteract = (function () {
           break;
         case "fire_ext":
           if (a.abc) {
-            a.abc.position.y = 0.03 + pulseArc * 0.14;
-            a.abc.rotation.y = pulseArc * 0.65;
+            a.abc.position.y = -0.18 + pulseArc * 0.08;
+            a.abc.position.z = 0.125 + pulseArc * 0.06;
+            a.abc.rotation.y = pulseArc * 0.25;
           }
-          if (a.co2) a.co2.rotation.y = -pulseArc * 0.4;
+          if (a.co2) {
+            a.co2.position.y = -0.22 + pulseArc * 0.05;
+            a.co2.position.z = 0.12 + pulseArc * 0.05;
+            a.co2.rotation.y = -pulseArc * 0.22;
+          }
           break;
         case "purifier":
           if (a.ringMat) a.ringMat.color.setHex(obj.stateIdx === 1 ? 0x38bdf8 : 0x22c55e);

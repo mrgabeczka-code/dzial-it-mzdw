@@ -1392,19 +1392,36 @@ window.WorldAssets = (function () {
   function buildFireExtinguishers() {
     const { MAT, TEX } = initShared();
     const g = new THREE.Group();
-    addM(g, new THREE.BoxGeometry(0.84, 0.03, 0.34), MAT.fireRed, 0, 0.015, 0);
-    const abc = new THREE.Group(); abc.position.set(-0.2, 0.03, 0);
-    addM(abc, new THREE.CylinderGeometry(0.08, 0.08, 0.44, 14), MAT.fireRed, 0, 0.22, 0);
-    addM(abc, new THREE.SphereGeometry(0.08, 10, 8), MAT.fireRed, 0, 0.44, 0);
-    addM(abc, new THREE.BoxGeometry(0.09, 0.04, 0.03), MAT.darkMetal, 0.02, 0.53, 0);
-    const co2 = new THREE.Group(); co2.position.set(0.2, 0.03, 0);
-    addM(co2, new THREE.CylinderGeometry(0.075, 0.075, 0.6, 14), MAT.fireRed, 0, 0.3, 0);
-    addM(co2, new THREE.SphereGeometry(0.075, 10, 8), MAT.fireRed, 0, 0.6, 0);
-    addM(co2, new THREE.ConeGeometry(0.045, 0.18, 10), MAT.rubber, 0.12, 0.52, 0.06, 0, 0, 0.38);
+    // Płaska płyta ścienna + znak GAŚNICA nad gaśnicami (bez podłogowego stojaka wystającego w korytarz!)
+    addM(g, new THREE.BoxGeometry(0.76, 0.84, 0.022), MAT.ral9016, 0, 0.14, 0.011);
+    addM(g, new THREE.BoxGeometry(0.78, 0.02, 0.03), MAT.darkMetal, 0, 0.56, 0.015);
+    addM(g, new THREE.BoxGeometry(0.78, 0.02, 0.03), MAT.darkMetal, 0, -0.28, 0.015);
+    addM(g, new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshBasicMaterial({ map: TEX.fireSign }), 0, 0.74, 0.014);
+
+    // Gaśnica proszkowa ABC (6 kg) — zawieszona na uchwycie ściennym
+    const abc = new THREE.Group(); abc.position.set(-0.18, -0.18, 0.125);
+    addM(abc, new THREE.BoxGeometry(0.08, 0.04, 0.08), MAT.darkMetal, 0, 0.34, -0.09); // uchwyt ścienny
+    addM(abc, new THREE.TorusGeometry(0.078, 0.008, 6, 14), MAT.darkMetal, 0, 0.24, -0.005, Math.PI / 2, 0, 0);
+    addM(abc, new THREE.CylinderGeometry(0.072, 0.072, 0.38, 16), MAT.fireRed, 0, 0.19, 0);
+    addM(abc, new THREE.SphereGeometry(0.072, 12, 8), MAT.fireRed, 0, 0.38, 0);
+    addM(abc, new THREE.CylinderGeometry(0.02, 0.024, 0.05, 10), MAT.brass, 0, 0.455, 0); // zawór
+    addM(abc, new THREE.CylinderGeometry(0.018, 0.018, 0.012, 10), new THREE.MeshBasicMaterial({ color: 0x22c55e }), 0, 0.455, 0.032, Math.PI / 2, 0, 0); // manometr
+    addM(abc, new THREE.BoxGeometry(0.075, 0.018, 0.02), MAT.darkMetal, 0.02, 0.49, 0, 0, 0, 0.18); // dźwignia
+    addM(abc, new THREE.CylinderGeometry(0.011, 0.011, 0.26, 8), MAT.rubber, -0.086, 0.28, 0.01, 0, 0, 0.08); // wąż
+
+    // Gaśnica śniegowa CO₂ (5 kg) — wyższa, z krótkim czarnym dyfuzorem schowanym przy butli
+    const co2 = new THREE.Group(); co2.position.set(0.18, -0.22, 0.12);
+    addM(co2, new THREE.BoxGeometry(0.08, 0.04, 0.08), MAT.darkMetal, 0, 0.42, -0.085); // uchwyt ścienny
+    addM(co2, new THREE.TorusGeometry(0.07, 0.008, 6, 14), MAT.darkMetal, 0, 0.28, -0.005, Math.PI / 2, 0, 0);
+    addM(co2, new THREE.CylinderGeometry(0.065, 0.065, 0.52, 16), MAT.fireRed, 0, 0.26, 0);
+    addM(co2, new THREE.SphereGeometry(0.065, 12, 8), MAT.fireRed, 0, 0.52, 0);
+    addM(co2, new THREE.CylinderGeometry(0.02, 0.022, 0.055, 10), MAT.brass, 0, 0.59, 0);
+    addM(co2, new THREE.BoxGeometry(0.07, 0.018, 0.02), MAT.darkMetal, -0.02, 0.625, 0, 0, 0, -0.18);
+    addM(co2, new THREE.CylinderGeometry(0.01, 0.01, 0.24, 8), MAT.rubber, 0.078, 0.46, 0.01, 0, 0, -0.06);
+    addM(co2, new THREE.ConeGeometry(0.036, 0.15, 10), MAT.rubber, 0.084, 0.29, 0.025, 0.08, 0, 0); // dysza CO₂ wzdłuż butli
+
     g.add(abc, co2);
-    addM(g, new THREE.BoxGeometry(0.04, 1.35, 0.04), MAT.fireRed, 0, 0.69, -0.12);
-    addM(g, new THREE.PlaneGeometry(0.32, 0.32), new THREE.MeshBasicMaterial({ map: TEX.fireSign }), 0, 1.36, -0.095);
-    return { group: g, anim: { abc, co2 }, w: 0.9, d: 0.4 };
+    return { group: g, anim: { abc, co2 }, w: 0.78, d: 0.22 };
   }
 
   function buildAirPurifier() {
