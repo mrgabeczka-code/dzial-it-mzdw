@@ -167,6 +167,9 @@
   const trkArrow = document.getElementById("trk-arrow");
   const trkTitle = document.getElementById("trk-title");
   const trkSub = document.getElementById("trk-sub");
+  const trkHint = document.getElementById("trk-hint");
+  let _activeDlgHero = null;
+  let _activeDlgNpc = null;
   let _modalFrameDirty = false;
   let _freezeCaptured = false;
   function _captureFreezeBackdrop() {
@@ -734,6 +737,7 @@
     bookModal.classList.add("hidden");
     _clearFreezeBackdrop();
     syncMusicMuffle();
+    updateTrackerHUD();
   }
 
   function toggleBook() {
@@ -995,7 +999,7 @@
 
   function updateTrackerHUD() {
     if (!trackerHud) return;
-    if (!state.storyMode || !state.running || state.dialogueOpen || state.cutsceneOpen || MG.active) {
+    if (!state.storyMode || !state.running || state.dialogueOpen || state.cutsceneOpen || state.bookOpen || MG.active) {
       trackerHud.classList.add("hidden");
       return;
     }
@@ -1008,27 +1012,51 @@
     }
     const rInfo = roomMap[q.roomId];
     const floorLbl = tgt.floor === 0 ? "Parter" : `${tgt.floor}p`;
-    const roomLbl = rInfo ? (rInfo.outdoor ? "Palarnia" : `${rInfo.num} · ${floorLbl}`) : floorLbl;
+    const roomLbl = rInfo ? (rInfo.outdoor ? "Palarnia · Parter" : `${rInfo.num} · ${floorLbl}`) : floorLbl;
     const isHere = isActiveHeroAtQuestRoom(q);
     const selfLock = isSelfTalkQuest(q);
+    const sentHero = q.allowSend ? state.heroes.find((x) => x.targetSideQuestId === q.id) : null;
+    const recIds = (q.recommended || []).filter((id) => id !== q.forbidHeroId);
+    const recHeroes = recIds.map((id) => state.heroes.find((x) => x.id === id)).filter(Boolean);
+    const recLabel = recHeroes.map((x) => `[${x.key}] ${x.name}`).join(" / ");
+    const wrongHero = recIds.length > 0 && !recIds.includes(h.id);
+    const altHero = selfLock ? state.heroes.find((x) => x.id !== q.forbidHeroId) : null;
+
     trkTitle.textContent = q.headline;
     trackerHud.classList.remove("hidden");
-    trackerHud.classList.toggle("here", isHere && !selfLock);
+    trackerHud.classList.toggle("here", isHere && !selfLock && !sentHero);
+    trackerHud.classList.toggle("warn", selfLock || (wrongHero && !sentHero));
     trackerHud.classList.toggle("below-swag", !!swagOverlay && !swagOverlay.classList.contains("hidden"));
 
+    let hint = "";
     if (selfLock) {
       trkArrow.textContent = "↔";
       trkArrow.style.transform = "rotate(0deg)";
-      trkSub.textContent = `${roomLbl} • przełącz na innego bohatera`;
+      trkSub.textContent = `${roomLbl} • wymagana inna postać`;
+      hint = altHero
+        ? `👉 Przełącz na [${altHero.key}] ${altHero.name} (Tab lub ${altHero.key}) — nie możesz gadać sam ze sobą`
+        : "👉 Przełącz postać (Tab / 1–5)";
+    } else if (sentHero) {
+      trkArrow.textContent = "…";
+      trkArrow.style.transform = "rotate(0deg)";
+      trkSub.textContent = `${roomLbl} • w trakcie realizacji`;
+      hint = `🚶 ${sentHero.name} idzie na miejsce — podgląd zadań pod [Q]`;
     } else if (isHere) {
       trkArrow.textContent = "✓";
       trkArrow.style.transform = "rotate(0deg)";
-      trkSub.textContent = `${roomLbl} • Na miejscu — naciśnij [G]`;
+      trkSub.textContent = `${roomLbl} • Na miejscu`;
+      hint = q.actionLabel
+        ? `👉 Naciśnij [G]: ${q.actionLabel}`
+        : "👉 Podejdź do celu i naciśnij [G], aby rozpocząć";
     } else if (h.floor !== tgt.floor) {
       const up = tgt.floor > h.floor;
+      const floorPick = tgt.floor === 0 ? "0 (Parter)" : `${tgt.floor}p`;
       trkArrow.textContent = up ? "↑" : "↓";
       trkArrow.style.transform = "rotate(0deg)";
       trkSub.textContent = `${roomLbl} • Winda ${up ? "w górę" : "w dół"}`;
+      const outdoorTail = q.roomId === "f0_palarnia" ? " i wyjdź na dwór" : "";
+      const prefix = wrongHero && recLabel ? `👤 ${recLabel} • ` : "";
+      hint = `${prefix}🛗 Winda A/B → [E] → wybierz ${floorPick}${outdoorTail}`;
     } else {
       const dx = tgt.x - h.x3d;
       const dz = tgt.z - h.z3d;
@@ -1042,7 +1070,18 @@
       trkArrow.textContent = "➤";
       trkArrow.style.transform = `rotate(${(relAng * 180 / Math.PI - 90).toFixed(1)}deg)`;
       trkSub.textContent = `${roomLbl} • ${dist} m`;
+      const prefix = wrongHero && recLabel ? `👤 ${recLabel} • ` : "";
+      if (q.roomId === "f0_palarnia") {
+        hint = `${prefix}🚶 Wyjdź głównym wyjściem na zewnątrz → Palarnia`;
+      } else if (rInfo && rInfo.id === "f1_recepcja_kinga") {
+        hint = `${prefix}🚶 Podejdź za windę do lady Recepcji (Kinga)`;
+      } else if (rInfo) {
+        hint = `${prefix}🚶 Idź do: ${rInfo.short} (${rInfo.num}) • otwórz drzwi [E]`;
+      } else {
+        hint = `${prefix}🚶 Kieruj się za żółtą strzałką`;
+      }
     }
+    if (trkHint) trkHint.textContent = hint;
   }
 
   function syncStoryMarkers() {
@@ -1124,8 +1163,41 @@
     state.paused = true;
     state.dialogueOpen = true;
     syncMusicMuffle();
-    _captureFreezeBackdrop();
+    _clearFreezeBackdrop();
     _modalFrameDirty = false;
+    _activeDlgHero = null;
+    _activeDlgNpc = null;
+    const _ahDlg = state.heroes.find((x) => x.id === state.selectedHeroId);
+    if (dlg.avatarHero && dlg.avatarHero !== state.selectedHeroId) {
+      const spHero = state.heroes.find((x) => x.id === dlg.avatarHero);
+      if (spHero && _ahDlg && spHero.floor === _ahDlg.floor) {
+        spHero.talkAnimTimer = 999;
+        spHero.facePlayerTimer = 999;
+        _activeDlgHero = spHero;
+      }
+    }
+    if (!_activeDlgHero && _ahDlg && !(dlg.speaker || "").toLowerCase().includes("telefon") && W3D.getNPCs) {
+      const npcs = W3D.getNPCs().filter((n) => n && n.floor === _ahDlg.floor);
+      const tokens = (dlg.speaker || "").toLowerCase().split(/[\s.,/]+/).filter((w) => w.length >= 3 && w !== "pan" && w !== "pani" && w !== "koord");
+      let bestNpc = null;
+      let bestScore = Infinity;
+      npcs.forEach((n) => {
+        const d = Math.hypot((n.curX ?? n.x ?? 0) - _ahDlg.x3d, (n.curZ ?? n.z ?? 0) - _ahDlg.z3d);
+        const nm = (n.name || "").toLowerCase();
+        const nameMatch = tokens.some((tk) => nm.includes(tk));
+        if (nameMatch && d < 12 && d * 0.25 < bestScore) {
+          bestScore = d * 0.25;
+          bestNpc = n;
+        } else if (!bestNpc && d < 5.0 && d + 20 < bestScore) {
+          bestScore = d + 20;
+          bestNpc = n;
+        }
+      });
+      if (bestNpc) {
+        _activeDlgNpc = bestNpc;
+        if (W3D.triggerNPCWave) W3D.triggerNPCWave(bestNpc, _ahDlg.x3d, _ahDlg.z3d);
+      }
+    }
     interactPrompt.classList.add("hidden");
     talkPrompt.classList.add("hidden");
     doorPrompt.classList.add("hidden");
@@ -1172,6 +1244,17 @@
       dialogueModal.classList.add("hidden");
       state.dialogueOpen = false;
       state.paused = false;
+      if (_activeDlgHero) {
+        _activeDlgHero.talkAnimTimer = 0.6;
+        _activeDlgHero.facePlayerTimer = 1.6;
+        _activeDlgHero = null;
+      }
+      if (_activeDlgNpc) {
+        _activeDlgNpc.talkAnimTimer = 0.6;
+        _activeDlgNpc.talkingToPlayerTimer = 0.6;
+        _activeDlgNpc.facePlayerTimer = 1.6;
+        _activeDlgNpc = null;
+      }
       syncMusicMuffle();
       _clearFreezeBackdrop();
       _dlgChoiceKeys = [];
@@ -4108,6 +4191,21 @@
         _clearFreezeBackdrop();
         updateCutscene(rawDt);
         W3D.update(rawDt, state, elapsedSec);
+      } else if (state.dialogueOpen) {
+        _clearFreezeBackdrop();
+        const ah = state.heroes.find((x) => x.id === state.selectedHeroId);
+        if (_activeDlgHero) {
+          _activeDlgHero.talkAnimTimer = Math.max(_activeDlgHero.talkAnimTimer || 0, 1.5);
+          _activeDlgHero.facePlayerTimer = Math.max(_activeDlgHero.facePlayerTimer || 0, 2.0);
+        }
+        if (_activeDlgNpc && ah) {
+          _activeDlgNpc.talkAnimTimer = Math.max(_activeDlgNpc.talkAnimTimer || 0, 1.5);
+          _activeDlgNpc.talkingToPlayerTimer = 1.5;
+          _activeDlgNpc.facePlayerTimer = 2.0;
+          _activeDlgNpc.facePlayerX = ah.x3d;
+          _activeDlgNpc.facePlayerZ = ah.z3d;
+        }
+        W3D.update(rawDt, state, elapsedSec);
       } else if (activePlay) {
         _clearFreezeBackdrop();
         const dt = rawDt * state.speed;
@@ -4424,6 +4522,8 @@
     pauseModal.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
     if (dialogueModal) dialogueModal.classList.add("hidden");
+    _activeDlgHero = null;
+    _activeDlgNpc = null;
     _stopDlgTypewriter();
     if (storyToast) storyToast.classList.add("hidden");
     repairHud.classList.add("hidden");
@@ -4510,6 +4610,8 @@
     if (cutsceneOverlay) cutsceneOverlay.classList.add("hidden");
     state.storyToastTimer = 0;
     if (dialogueModal) dialogueModal.classList.add("hidden");
+    _activeDlgHero = null;
+    _activeDlgNpc = null;
     _stopDlgTypewriter();
     if (storyToast) storyToast.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
@@ -4599,6 +4701,8 @@
     coffeePrompt.classList.add("hidden");
     crisisBanner.classList.add("hidden");
     if (dialogueModal) dialogueModal.classList.add("hidden");
+    _activeDlgHero = null;
+    _activeDlgNpc = null;
     _stopDlgTypewriter();
     if (storyToast) storyToast.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
@@ -4831,9 +4935,13 @@
         toggleMusicUI();
         return;
       }
-      if (e.code === "KeyJ" && state.running && !MG.active) {
-        if (!e.repeat) toggleBook();
-        return;
+      if (e.code === "KeyQ" && state.running && !MG.active) {
+        const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
+        const seqNeedsQ = activeHero && activeHero.aiPhase === "working" && state.activeChallenge && state.activeChallenge.type === "sequence" && state.activeChallenge.steps[state.activeChallenge.step]?.key === "KeyQ";
+        if (!seqNeedsQ) {
+          if (!e.repeat) toggleBook();
+          return;
+        }
       }
       if (e.key >= "1" && e.key <= "5" && state.running && !MG.active && !state.bookOpen) {
         const hero = state.heroes[Number(e.key) - 1];

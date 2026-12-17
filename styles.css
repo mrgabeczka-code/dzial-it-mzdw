@@ -1497,12 +1497,17 @@ body.camera-dragging #scene-container canvas {
   border-radius: 11px;
   padding: 6px 11px 6px 9px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
-  max-width: min(300px, 60%);
+  max-width: min(370px, 68%);
 }
 
 #tracker-hud.here {
   border-color: rgba(52, 211, 153, 0.72);
-  background: rgba(6, 46, 34, 0.86);
+  background: rgba(6, 46, 34, 0.88);
+}
+
+#tracker-hud.warn {
+  border-color: rgba(251, 146, 60, 0.78);
+  background: rgba(56, 26, 8, 0.88);
 }
 
 #tracker-hud.below-swag {
@@ -1549,6 +1554,18 @@ body.camera-dragging #scene-container canvas {
 }
 
 #tracker-hud.here .trk-sub { color: #a7f3d0; }
+
+.trk-hint {
+  font-size: 10px;
+  font-weight: 600;
+  color: #e2e8f0;
+  margin-top: 2px;
+  line-height: 1.25;
+  opacity: 0.94;
+}
+
+#tracker-hud.here .trk-hint { color: #d1fae5; }
+#tracker-hud.warn .trk-hint { color: #fed7aa; }
 
 .quest-side-divider {
   font-size: 9.5px;
@@ -1626,25 +1643,25 @@ body.camera-dragging #scene-container canvas {
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: linear-gradient(180deg, rgba(2, 6, 23, 0.04) 0%, rgba(2, 6, 23, 0.16) 44%, rgba(2, 6, 23, 0.84) 84%, rgba(2, 6, 23, 0.94) 100%);
+  background: linear-gradient(180deg, rgba(2, 6, 23, 0.0) 0%, rgba(2, 6, 23, 0.06) 56%, rgba(2, 6, 23, 0.62) 86%, rgba(2, 6, 23, 0.86) 100%);
   backdrop-filter: none;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 16px 24px 68px 24px;
+  padding: 14px 20px 14px 20px;
 }
 
 .dialogue-shell {
   --dlg-col: #f59e0b;
   position: relative;
   display: flex;
-  gap: 16px;
-  max-width: 820px;
+  gap: 14px;
+  max-width: 860px;
   width: 100%;
-  background: linear-gradient(160deg, rgba(16, 24, 42, 0.98) 0%, rgba(9, 14, 26, 0.99) 100%);
+  background: linear-gradient(160deg, rgba(16, 24, 42, 0.96) 0%, rgba(9, 14, 26, 0.98) 100%);
   border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 18px;
-  padding: 16px 20px 16px 18px;
+  border-radius: 16px;
+  padding: 12px 18px 12px 16px;
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.58);
   overflow: hidden;
   contain: layout paint;
@@ -1993,7 +2010,7 @@ body.camera-dragging #scene-container canvas {
 }
 
 @media (max-width: 1080px) {
-  #dialogue-modal.dialogue-overlay { padding: 12px 14px 86px; }
+  #dialogue-modal.dialogue-overlay { padding: 10px 14px 12px; }
   .dialogue-shell { width: min(860px, 94vw); gap: 12px; padding: 12px 14px; }
   .dlg-avatar { width: 58px; height: 58px; font-size: 28px; }
   .dlg-body { font-size: 13.5px; min-height: 40px; }
@@ -3258,7 +3275,7 @@ body.camera-dragging #scene-container canvas {
   place-items: center;
 }
 
-/* ==================== KSIĄŻKA / DZIENNIK EKIPY [J] ==================== */
+/* ==================== KSIĄŻKA / DZIENNIK EKIPY [Q] ==================== */
 #book-modal.book-overlay {
   z-index: 115;
   background: rgba(2, 6, 23, 0.72);

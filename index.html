@@ -59,7 +59,7 @@
     </div>
 
     <div class="hud-controls">
-      <button id="btn-book" class="ctrl-btn book-btn" title="Dziennik Ekipy (J)">📖 Dziennik</button>
+      <button id="btn-book" class="ctrl-btn book-btn" title="Dziennik Ekipy (Q)">📖 Dziennik</button>
       <button id="btn-pause" class="ctrl-btn" title="Pauza (ESC)">⏸️</button>
       <button id="btn-speed" class="ctrl-btn" title="Prędkość 1x / 2x">1x</button>
       <button id="btn-music" class="ctrl-btn" title="Wycisz / włącz muzykę (M)">🎵</button>
@@ -80,6 +80,7 @@
         <div class="trk-info">
           <div class="trk-title" id="trk-title">Cel zadania</div>
           <div class="trk-sub" id="trk-sub">104 · 1p • 12 m</div>
+          <div class="trk-hint" id="trk-hint"></div>
         </div>
       </div>
       <div id="dialogue-subtitle" class="hidden">
@@ -97,7 +98,7 @@
         <span><b>LPM</b> Kamera</span> •
         <span><b>PPM</b> Umiejętność ⚡</span> •
         <span><b>Tab</b> Koło postaci</span> •
-        <span><b>J</b> Książka</span> •
+        <span><b>Q</b> Zadania</span> •
         <span><b>E</b> Akcja</span> •
         <span><b>G</b> Scena</span> •
         <span><b>F</b> Rozmowa</span> •
@@ -248,13 +249,13 @@
     </section>
   </main>
 
-  <!-- KSIĄŻKA / DZIENNIK EKIPY Z ZAKŁADKAMI POSTACI [J] (zastępuje prawy pasek!) -->
+  <!-- KSIĄŻKA / DZIENNIK EKIPY Z ZAKŁADKAMI POSTACI [Q] (zastępuje prawy pasek!) -->
   <div id="book-modal" class="modal-overlay book-overlay hidden">
     <div class="book-shell">
       <div class="book-topbar">
         <div class="book-brand">📖 Dziennik Ekipy <span class="book-act-pill" id="book-act-pill">Akt 1/5</span></div>
         <div class="book-tabs" id="book-tabs"></div>
-        <button type="button" class="book-close-btn" id="btn-close-book" title="Zamknij (J / Esc)">✕ [J]</button>
+        <button type="button" class="book-close-btn" id="btn-close-book" title="Zamknij (Q / Esc)">✕ [Q]</button>
       </div>
       <div class="book-spread">
         <div class="book-page left" id="book-page-left"></div>

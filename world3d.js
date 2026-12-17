@@ -3600,7 +3600,7 @@ window.World3D = (function () {
           speaker.meetingLookX = mg.tableX;
           speaker.meetingLookZ = mg.tableZ;
           // Dźwięk "mimimi mimimi" skalowany odległością (bez dymku nad głową dopóki gracz sam nie zagada!)
-          if (tblDist < 9.5 && timeSec - lastMumbleTime > 1.85 && window.SFX && window.SFX.mumble) {
+          if (!state.dialogueOpen && tblDist < 9.5 && timeSec - lastMumbleTime > 1.85 && window.SFX && window.SFX.mumble) {
             lastMumbleTime = timeSec;
             const vol = Math.max(0.012, (1 - tblDist / 9.5) * 0.068);
             const pitch = (speaker.female ? 1.28 : 0.84) + (Math.random() - 0.5) * 0.08;
@@ -4376,7 +4376,7 @@ window.World3D = (function () {
     // Aktualizacja dyskretnego HUD-owego tooltipa postaci pod celownikiem (styl AAA)
     const fbEl = _domRefs.fb;
     if (fbEl) {
-      if (focusTarget && !mirekSwagCam && !taskCamActive && !camState.switching) {
+      if (focusTarget && !state.dialogueOpen && !mirekSwagCam && !taskCamActive && !camState.switching) {
         fbEl.classList.remove("hidden");
         const nEl = _domRefs.nfbName;
         const uEl = _domRefs.nfbUnit;
@@ -4455,8 +4455,10 @@ window.World3D = (function () {
       camState.bobAmp = damp(camState.bobAmp, bobTarget, 6.8, dt);
       if (activeHero.isMoving) camState.bobPhase += dt * (activeHero.buffTimer > 0 ? 10.0 : 7.5);
       const bobY = Math.sin(camState.bobPhase * 2) * 0.012 * camState.bobAmp + Math.sin(timeSec * 1.45) * 0.004;
-      // Subtelny ruch kamery FPP podczas wykonywania interakcji z obiektem [E]
-      let iPitch = 0, iDip = 0;
+      // Subtelny ruch kamery FPP podczas wykonywania interakcji z obiektem [E] oraz kadrowanie postaci w dialogu
+      const dlgPitchTarget = state.dialogueOpen ? -0.22 : 0;
+      camState.dlgPitch = damp(camState.dlgPitch || 0, dlgPitchTarget, 8.5, dt);
+      let iPitch = camState.dlgPitch, iDip = 0;
       if (activeHero.interactAnim && activeHero.interactAnim.timer > 0) {
         const ip = 1 - activeHero.interactAnim.timer / Math.max(0.1, activeHero.interactAnim.maxTimer);
         const iSw = Math.sin(ip * Math.PI);
