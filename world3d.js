@@ -2364,7 +2364,7 @@ window.World3D = (function () {
       const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: s.color }));
       m.position.set(s.x, s.floor * FLOOR_H + 0.9, s.z);
       protect(m);
-      sAddFl(fl, m);
+      sAddFl(s.floor, m);
       collectibles.push({ ...s, mesh: m, collected: false });
     });
   }

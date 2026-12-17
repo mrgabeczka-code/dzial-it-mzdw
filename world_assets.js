@@ -517,7 +517,7 @@ window.WorldAssets = (function () {
     const topMat = getColorMat(cfg.shirt || cfg.top || 0x3b82f6);
     const botMat = getColorMat(cfg.bot || 0x1e293b, cfg.skirt ? THREE.DoubleSide : THREE.FrontSide);
     const shoeMat = getColorMat(cfg.shoe || 0x1e293b);
-    const hairMat = new THREE.MeshLambertMaterial({ color: cfg.hair || 0x451a03, roughness: cfg.bald ? 0.52 : 0.74, side: cfg.hairStyle === "bob" ? THREE.DoubleSide : THREE.FrontSide });
+    const hairMat = getColorMat(cfg.hair || 0x451a03, cfg.hairStyle === "bob" ? THREE.DoubleSide : THREE.FrontSide);
     const lipMat = getColorMat(cfg.female ? 0xc2546a : 0xa6615a);
 
     const hipX = cfg.female ? 0.095 : 0.105;
