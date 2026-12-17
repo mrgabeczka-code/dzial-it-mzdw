@@ -312,12 +312,31 @@ body.camera-dragging #scene-container canvas {
   box-shadow: 0 0 6px #fff;
 }
 
-#door-prompt {
+#action-prompts-bar {
   position: absolute;
-  bottom: 162px;
+  bottom: clamp(116px, 12vh, 174px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 0.7vw, 14px);
+  flex-wrap: nowrap;
+  pointer-events: none;
+  max-width: 92%;
+}
+
+#action-prompts-bar > div {
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+#door-prompt, #talk-prompt, #coffee-prompt {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  transform: none;
 }
 
 .door-btn {
@@ -326,25 +345,9 @@ body.camera-dragging #scene-container canvas {
   color: #e0f2fe;
 }
 
-#talk-prompt {
-  position: absolute;
-  bottom: 122px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 15;
-}
-
 .talk-btn {
   background: linear-gradient(90deg, #6b21a8, #7e22ce);
   border-color: #c084fc;
-}
-
-#coffee-prompt {
-  position: absolute;
-  bottom: 162px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 15;
 }
 
 .coffee-btn {
@@ -4312,9 +4315,7 @@ body.camera-dragging #scene-container canvas {
   padding: clamp(6px, 0.5vw, 12px) clamp(12px, 0.9vw, 22px);
   border-radius: clamp(6px, 0.45vw, 10px);
 }
-#door-prompt, #talk-prompt, #coffee-prompt {
-  bottom: clamp(118px, 12.5vh, 178px);
-}
+/* action prompts positioned cleanly via #action-prompts-bar flex container */
 #npc-focus-badge .nfb-name { font-size: clamp(12px, 0.78vw, 18px); }
 #npc-focus-badge .nfb-unit { font-size: clamp(10px, 0.64vw, 15px); }
 #floating-alerts {

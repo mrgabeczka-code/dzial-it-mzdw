@@ -380,6 +380,35 @@ class SoundEngine {
     });
   }
 
+  partyPop() {
+    this.init();
+    this._playNoiseBurst(0.08, 3200, 0.12, 0.9);
+    this._playTone(260, "sine", 0.14, 0.11, 0, 740);
+    this._playTone(523.25, "triangle", 0.12, 0.08, 0.06, 659.25);
+  }
+
+  laugh() {
+    this.init();
+    // Zabawne "ha-ha-ha!" biurowe
+    const bursts = [
+      { f: 420, t: 0.0, d: 0.08 },
+      { f: 480, t: 0.11, d: 0.08 },
+      { f: 520, t: 0.22, d: 0.09 },
+      { f: 460, t: 0.34, d: 0.11 },
+      { f: 390, t: 0.47, d: 0.13 }
+    ];
+    bursts.forEach((b) => {
+      this._playTone(b.f, "triangle", b.d, 0.09, b.t, b.f * 1.18);
+      this._playTone(b.f * 1.5, "sine", b.d * 0.8, 0.04, b.t + 0.01, b.f * 1.35);
+    });
+  }
+
+  chuckle() {
+    this.init();
+    this._playTone(300, "triangle", 0.07, 0.07, 0, 360);
+    this._playTone(330, "triangle", 0.08, 0.07, 0.09, 280);
+  }
+
   ticket() {
     this._playTone(660, "triangle", 0.09, 0.10, 0);
     this._playTone(880, "triangle", 0.12, 0.10, 0.08);

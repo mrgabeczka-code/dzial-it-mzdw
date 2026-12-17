@@ -421,30 +421,32 @@
       hr.x3d = sp.x;
       hr.z3d = sp.z;
       hr.roomId = "f5_baza";
+      hr.partyMode = true;
       hr.rotY = Math.atan2(-20.9 - sp.x, 7.2 - sp.z);
     });
+    if (SFX.partyPop) SFX.partyPop();
+    setTimeout(() => { if (SFX.laugh) SFX.laugh(); }, 550);
   }
 
   function _disperseTeamAfterCoffee() {
+    state.heroes.forEach((hr) => { hr.partyMode = false; });
     if (!state._coffeeSavedPos) return;
     const saved = state._coffeeSavedPos;
     state._coffeeSavedPos = null;
     saved.forEach((s) => {
-      if (s.id === state.selectedHeroId) return; // aktywny gracz zostaje w 501
       const hr = state.heroes.find((x) => x.id === s.id);
       if (!hr) return;
-      hr.floor = s.floor;
-      hr.y3d = s.y3d;
-      hr.x3d = s.x3d;
-      hr.z3d = s.z3d;
-      hr.rotY = s.rotY;
-      hr.roomId = s.roomId;
-      hr.aiPhase = "idle";
-      hr.targetRoomId = null;
-      hr.isSmoking = s.isSmoking;
-      hr.smokeTimer = s.smokeTimer;
+      hr.partyMode = false;
+      if (s.id === state.selectedHeroId) return; // aktywny gracz zostaje w 501
+      // Realistyczne rozejście się po spotkaniu (idą pieszo/windą zamiast znikać!)
+      const fallbackRoom = s.roomId || hr.homeRoom || "f5_baza";
+      if (fallbackRoom && fallbackRoom !== "f5_baza") {
+        assignHeroToRoom(hr, fallbackRoom, null);
+      } else {
+        assignHeroToRoom(hr, hr.id === "jacek" ? "f5_serwerownia" : (hr.id === "mirek" ? "f0_palarnia" : "f1_recepcja_kinga"), null);
+      }
     });
-    addLog("Po przerwie na kawę cała ekipa wróciła na swoje stanowiska.", "info", "Baza IT");
+    addLog("Po przerwie na kawę ekipa zbiera się i sama wraca na swoje stanowiska.", "info", "Baza IT");
   }
 
   function getQuestsForHero(heroId) {
@@ -1063,78 +1065,142 @@
     updateTrackerHUD();
   }
 
-  function getQuestTargetCoords(q) {
+  let _trkTargetAng = 0;
+  let _trkCurAng = 0;
+  let _trkUseArrow = false;
+
+  function _getQuestSpotSpec(q) {
     if (!q) return null;
     const r = roomMap[q.roomId];
+    if (q.id === "q3_phone") return { x: BAZA_PHONE_POS.x, z: BAZA_PHONE_POS.z, floor: 5, dist: 2.25, label: "Telefon · 501" };
+    if (q.id === "side_archiwum") return { x: 3.55, z: -7.25, floor: 0, dist: 2.2, label: "Skaner · 004" };
+    if (q.id === "side_kancelaria") return { x: -2.95, z: 4.28, floor: 0, dist: 3.0, label: "Ochrona · 001" };
+    if (q.id === "q1_canon") return { x: -13.225, z: 10.6, floor: 5, dist: 2.8, label: "Ploter · 502" };
+    if (q.id === "q1_kinga" || q.id === "side_kinga_plotki") return { x: 2.45, z: -8.15, floor: 1, dist: 3.1, label: "Recepcja · 1p" };
+    if (q.id === "q1_briefing") {
+      const dan = state.heroes.find((x) => x.id === "daniel");
+      return { x: dan ? dan.x3d : -17.6, z: dan ? dan.z3d : 7.6, floor: dan ? dan.floor : 5, dist: 3.1, label: "Daniel · 501" };
+    }
+    if (q.id === "q2_mirek") {
+      const mir = state.heroes.find((x) => x.id === "mirek");
+      return { x: mir ? mir.x3d : 12.5, z: mir ? mir.z3d : 22.8, floor: mir ? mir.floor : 0, dist: 3.2, label: "Palarnia" };
+    }
+    if (q.id === "side_kawa_jacek") return { x: -21.0, z: 7.3, floor: 5, dist: 3.0, label: "Przerwa · 501" };
+    if (q.roomId === "f5_serwerownia") return { x: -12.2, z: -1.6, floor: 5, dist: 3.2, label: "520 · 5p" };
+    if (q.roomId === "f1_dyrektor") return { x: 7.3, z: 9.5, floor: 1, dist: 2.85, label: "105 · 1p" };
+    if (q.roomId === "f1_kadry") return { x: -13.225, z: 9.2, floor: 1, dist: 2.65, label: "106 · 1p" };
+    if (q.roomId === "f1_audyt") return { x: 13.225, z: 9.2, floor: 1, dist: 2.65, label: "107 · 1p" };
+    if (q.roomId === "f2_finanse") return { x: -13.225, z: 9.2, floor: 2, dist: 2.65, label: "201 · 2p" };
+    if (q.roomId === "f2_zamowienia") return { x: 7.275, z: 9.2, floor: 2, dist: 2.65, label: "202 · 2p" };
+    if (q.roomId === "f2_projekty") return { x: 13.225, z: 9.2, floor: 2, dist: 2.65, label: "203 · 2p" };
+    if (q.roomId === "f5_drogi_prawne") return { x: 7.275, z: 9.2, floor: 5, dist: 2.65, label: "503 · 5p" };
+    if (q.roomId === "f0_palarnia") return { x: 12.5, z: 22.8, floor: 0, dist: 3.6, label: "Palarnia" };
     if (!r) return null;
-    if (q.id === "q3_phone") return BAZA_PHONE_POS;
-    if (q.roomId === "f0_palarnia") return { x: 12.5, z: 22.8, floor: 0 };
-    if (q.roomId === "f0_recepcja") return { x: 0.2, z: 8.5, floor: 0 };
-    if (q.roomId === "f1_recepcja_kinga") return { x: 0.0, z: -5.2, floor: 1 };
-    if (q.roomId === "f5_serwerownia") return { x: -12.2, z: 4.4, floor: 5 };
-    return { x: r.doorX !== undefined ? r.doorX : r.x, z: r.doorZ !== undefined ? r.doorZ : 5.2, floor: r.floor };
+    const floorLbl = r.floor === 0 ? "Parter" : `${r.floor}p`;
+    return { x: r.x, z: r.z, floor: r.floor, dist: 2.8, label: `${r.num} · ${floorLbl}` };
+  }
+
+  function getQuestTargetCoords(q) {
+    const sp = _getQuestSpotSpec(q);
+    return sp ? { x: sp.x, z: sp.z, floor: sp.floor } : null;
+  }
+
+  function _getCorridorNextWaypoint(h, q, tgt) {
+    const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
+    const tgtRoom = roomMap[q.roomId];
+    // Poza budynkiem lub w tym samym pokoju -> prosto do celu!
+    if ((curRoom && curRoom.id === q.roomId) || (h.floor === 0 && h.z3d > 11.2 && q.roomId === "f0_palarnia")) {
+      return { wx: tgt.x, wz: tgt.z, total: Math.hypot(tgt.x - h.x3d, tgt.z - h.z3d) };
+    }
+    const corrZ = (tgtRoom && tgtRoom.z < -4.0) ? -4.3 : 4.35;
+    // Najpierw wyjdź z aktualnego pokoju przez drzwi na korytarz
+    if (curRoom && !curRoom.outdoor && curRoom.id !== "f0_recepcja" && curRoom.id !== "f1_recepcja_kinga" && curRoom.doorX !== undefined && curRoom.doorZ !== undefined) {
+      const toDoor = Math.hypot(curRoom.doorX - h.x3d, curRoom.doorZ - h.z3d);
+      if (toDoor > 1.15) {
+        const rest = Math.hypot((tgtRoom && tgtRoom.doorX !== undefined ? tgtRoom.doorX : tgt.x) - curRoom.doorX, corrZ - curRoom.doorZ)
+          + Math.hypot(tgt.x - (tgtRoom && tgtRoom.doorX !== undefined ? tgtRoom.doorX : tgt.x), tgt.z - corrZ);
+        return { wx: curRoom.doorX, wz: curRoom.doorZ, total: toDoor + rest };
+      }
+    }
+    // Jeśli cel na zewnątrz (Palarnia), najpierw kieruj do wyjścia głównego (0, 12.2)
+    if (q.roomId === "f0_palarnia" && h.z3d <= 11.5) {
+      const d1 = Math.hypot(0 - h.x3d, 12.2 - h.z3d);
+      const d2 = Math.hypot(tgt.x - 0, tgt.z - 12.2);
+      return { wx: 0, wz: 12.2, total: d1 + d2 };
+    }
+    // Jeśli cel to inny zamknięty pokój -> najpierw wzdłuż korytarza do jego drzwi!
+    if (tgtRoom && !tgtRoom.outdoor && !tgtRoom.openFront && tgtRoom.doorX !== undefined && tgtRoom.doorZ !== undefined) {
+      const dxD = tgtRoom.doorX - h.x3d;
+      const dzD = tgtRoom.doorZ - h.z3d;
+      const toDoor = Math.hypot(dxD, dzD);
+      if (toDoor > 1.25) {
+        const inRoom = Math.hypot(tgt.x - tgtRoom.doorX, tgt.z - tgtRoom.doorZ);
+        return { wx: tgtRoom.doorX, wz: Math.abs(h.z3d - tgtRoom.doorZ) > 2.2 ? (tgtRoom.z < 0 ? -4.3 : 4.35) : tgtRoom.doorZ, total: toDoor + inRoom };
+      }
+    }
+    return { wx: tgt.x, wz: tgt.z, total: Math.hypot(tgt.x - h.x3d, tgt.z - h.z3d) };
   }
 
   function updateTrackerHUD() {
     if (!trackerHud) return;
     if (!state.storyMode || !state.running || state.dialogueOpen || state.cutsceneOpen || state.bookOpen || MG.active) {
       trackerHud.classList.add("hidden");
+      _trkUseArrow = false;
       return;
     }
     const q = getTrackedQuest();
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
-    const tgt = getQuestTargetCoords(q);
-    if (!q || !h || !tgt) {
+    const sp = _getQuestSpotSpec(q);
+    if (!q || !h || !sp) {
       trackerHud.classList.add("hidden");
+      _trkUseArrow = false;
       return;
     }
-    const rInfo = roomMap[q.roomId];
-    const floorLbl = tgt.floor === 0 ? "Parter" : `${tgt.floor}p`;
-    const destLbl = q.id === "q3_phone"
-      ? "Telefon · 501"
-      : (rInfo
-        ? (rInfo.outdoor ? "Palarnia" : (rInfo.id === "f1_recepcja_kinga" ? "Recepcja · 1p" : `${rInfo.num} · ${floorLbl}`))
-        : floorLbl);
     const isHere = isActiveHeroAtQuestRoom(q);
     const selfLock = isSelfTalkQuest(q);
     const sentHero = q.allowSend ? state.heroes.find((x) => x.targetSideQuestId === q.id) : null;
     const altHero = selfLock ? state.heroes.find((x) => x.id !== q.forbidHeroId && !getHeroLockReason(x.id)) : null;
 
-    trkTitle.textContent = destLbl;
+    trkTitle.textContent = sp.label;
     trackerHud.classList.remove("hidden");
     trackerHud.classList.toggle("here", isHere && !selfLock && !sentHero);
     trackerHud.classList.toggle("warn", selfLock);
     trackerHud.classList.toggle("below-swag", !!swagOverlay && !swagOverlay.classList.contains("hidden"));
 
     if (selfLock) {
+      _trkUseArrow = false;
       trkArrow.textContent = "↔";
       trkArrow.style.transform = "rotate(0deg)";
       trkSub.textContent = altHero ? `→ [${altHero.key}] ${altHero.name}` : "Zmień postać";
     } else if (sentHero) {
+      _trkUseArrow = false;
       trkArrow.textContent = "…";
       trkArrow.style.transform = "rotate(0deg)";
       trkSub.textContent = `${sentHero.name} idzie…`;
     } else if (isHere) {
+      _trkUseArrow = false;
       trkArrow.textContent = "✓";
       trkArrow.style.transform = "rotate(0deg)";
       trkSub.textContent = "[G] Na miejscu";
-    } else if (h.floor !== tgt.floor) {
-      const up = tgt.floor > h.floor;
+    } else if (h.floor !== sp.floor) {
+      _trkUseArrow = false;
+      const up = sp.floor > h.floor;
       trkArrow.textContent = up ? "↑" : "↓";
       trkArrow.style.transform = "rotate(0deg)";
       trkSub.textContent = `Winda ${up ? "↑" : "↓"}`;
     } else {
-      const dx = tgt.x - h.x3d;
-      const dz = tgt.z - h.z3d;
-      const dist = Math.round(Math.hypot(dx, dz));
+      const step = _getCorridorNextWaypoint(h, q, sp);
+      const dx = step.wx - h.x3d;
+      const dz = step.wz - h.z3d;
+      const dist = Math.round(step.total);
       const yaw = W3D.getCameraYaw ? W3D.getCameraYaw() : 0;
       const fwdX = -Math.sin(yaw);
       const fwdZ = -Math.cos(yaw);
       const rightX = -fwdZ;
       const rightZ = fwdX;
-      const relAng = Math.atan2(dx * rightX + dz * rightZ, dx * fwdX + dz * fwdZ);
+      _trkTargetAng = Math.atan2(dx * rightX + dz * rightZ, dx * fwdX + dz * fwdZ) - Math.PI / 2;
+      _trkUseArrow = true;
       trkArrow.textContent = "➤";
-      trkArrow.style.transform = `rotate(${(relAng * 180 / Math.PI - 90).toFixed(1)}deg)`;
       trkSub.textContent = `${dist} m${q.roomId === "f0_palarnia" && h.z3d < 12 ? " • dwór" : ""}`;
     }
   }
@@ -1505,8 +1571,12 @@
           }
         }
       }
-    } else if (state.trackedQuestId === q.id) {
-      state.trackedQuestId = state.activeMainQuestId;
+    }
+    // Automatycznie śledź kolejne zadanie przypisane do aktywnego bohatera!
+    const myNext = getQuestsForHero(state.selectedHeroId);
+    if (!state.trackedQuestId || state.completedQuests.has(state.trackedQuestId) || !myNext.some((x) => x.id === state.trackedQuestId)) {
+      if (myNext.length > 0) state.trackedQuestId = myNext[0].id;
+      else state.trackedQuestId = state.activeMainQuestId;
     }
 
     lastTicketSig = "";
@@ -1627,14 +1697,9 @@
     if (!q) return false;
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
     if (!h) return false;
-    if (q.id === "q3_phone") {
-      return h.floor === BAZA_PHONE_POS.floor && Math.hypot(h.x3d - BAZA_PHONE_POS.x, h.z3d - BAZA_PHONE_POS.z) < 2.25;
-    }
-    if (q.roomId === "f0_palarnia") {
-      return h.floor === 0 && Math.hypot(h.x3d - 12.5, h.z3d - 22.8) < 5.5;
-    }
-    const cur = detectCurrentRoom(h.x3d, h.z3d, h.floor);
-    return !!cur && cur.id === q.roomId;
+    const sp = _getQuestSpotSpec(q);
+    if (!sp) return false;
+    return h.floor === sp.floor && Math.hypot(h.x3d - sp.x, h.z3d - sp.z) < sp.dist;
   }
 
   function getQuestPlaceLabel(roomId) {
@@ -2728,7 +2793,7 @@
     el.stage = "deliver";
     el.doorsClosed = true;
     el.ridePhase = "closing";
-    el.rideTimer = 0.4;
+    el.rideTimer = 0.65;
   }
 
   function callElevatorToFloor(evIdx, targetFloor) {
@@ -2873,7 +2938,7 @@
         if (el.rideTimer <= 0) el.ridePhase = "moving";
       } else if (el.ridePhase === "moving") {
         const diff = el.targetFloor - el.floor;
-        el.floor += Math.sign(diff) * Math.min(Math.abs(diff), dt * 3.0);
+        el.floor += Math.sign(diff) * Math.min(Math.abs(diff), dt * 1.15);
         if (rider) {
           rider.y3d = el.floor * FLOOR_H;
           rider.floor = Math.round(el.floor);
@@ -2886,7 +2951,7 @@
           }
           el.doorsClosed = false;
           el.ridePhase = "opening";
-          el.rideTimer = 0.4;
+          el.rideTimer = 0.65;
           SFX.elevatorDing();
         }
       } else if (el.ridePhase === "opening") {
@@ -3761,7 +3826,7 @@
       } else {
         elevatorPanel.classList.remove("hidden");
         const titleEl = document.getElementById("elev-title-txt");
-        if (titleEl) titleEl.textContent = `🛗 ${elevMeta[insideEvIdx].name} Centrali`;
+        if (titleEl) titleEl.textContent = `${insideEvIdx === 1 ? "B" : "A"} • Centrala`;
         elevDisplay.textContent = `P${Math.round(activeEl.floor)}`;
         elevatorPanel.querySelectorAll(".elev-floor-btn").forEach((btn) => {
           btn.classList.toggle("current", Number(btn.dataset.floor) === Math.round(activeEl.floor));
@@ -3834,19 +3899,12 @@
     if (state.storyMode && S) {
       const qHere = curRoom ? [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => q.roomId === curRoom.id && isActiveHeroAtQuestRoom(q)) : null;
       if (qHere) {
-        const placeLabel = qHere.id === "q3_phone" ? "Telefon na biurku" : getGeneralRoomLabel(curRoom);
         const roleMismatch = Array.isArray(qHere.recommended) && qHere.recommended.length > 0 && !qHere.recommended.includes(h.id);
         if (isSelfTalkQuest(qHere) || roleMismatch) {
-          const altId = isSelfTalkQuest(qHere)
-            ? (state.heroes.find((x) => x.id !== qHere.forbidHeroId && !getHeroLockReason(x.id)) || {}).id
-            : (qHere.recommended.find((id) => !getHeroLockReason(id)) || qHere.recommended[0]);
-          const alt = state.heroes.find((x) => x.id === altId);
-          const altIdx = alt ? D.HEROES.findIndex((d) => d.id === alt.id) + 1 : 1;
-          interactPrompt.classList.remove("hidden");
-          interactTitle.textContent = roleMismatch ? `${placeLabel} • Inna rola` : `${placeLabel} • Przełącz postać`;
-          interactActions.innerHTML = `<button class="interact-btn" id="btn-switch-alt">🔄 Przełącz na [${altIdx}] ${escapeHtml(alt ? alt.name : "innego")}</button>`;
-          document.getElementById("btn-switch-alt").onclick = () => { if (alt) switchActiveHero(alt.id); };
+          // Nie pokazujemy wielkiego banera "Inna rola" przy samym wejściu — subtelny komunikat dopiero przy próbie interakcji!
+          interactPrompt.classList.add("hidden");
         } else {
+          const placeLabel = qHere.id === "q3_phone" ? "Telefon na biurku" : (qHere.id === "side_archiwum" ? "Skaner A4" : getGeneralRoomLabel(curRoom));
           if (nearNPC) {
             const nearName = nearNPC.type === "kinga" ? "Kinga" : nearNPC.type === "npc" ? nearNPC.npc.name : nearNPC.hero.name;
             if (nearName === qHere.npcName) talkPrompt.classList.add("hidden");
@@ -4132,6 +4190,16 @@
       return;
     }
 
+    if (h.aiPhase === "idle" && h.id !== state.selectedHeroId && !h.isSmoking && !h.afk && !h.partyMode) {
+      h.idleStrollTimer = (h.idleStrollTimer !== undefined ? h.idleStrollTimer : (12 + Math.random() * 18)) - dt;
+      if (h.idleStrollTimer <= 0) {
+        h.idleStrollTimer = 24 + Math.random() * 26;
+        const roamRooms = ["f5_baza", "f5_ploter", "f5_drogi_prawne", "f1_recepcja_kinga", "f1_kadry", "f2_finanse", "f2_zamowienia", "f2_projekty"];
+        const pick = roamRooms[Math.floor(Math.random() * roamRooms.length)];
+        if (pick !== h.roomId) assignHeroToRoom(h, pick, null);
+      }
+    }
+
     // Płynne ścieżki AI po Budynku C (wymijanie postaci, 2 windy z kolejką FIFO!)
     if (h.aiPhase === "walking" && h.waypoints && h.waypoints.length > 0) {
       const wp = h.waypoints[0];
@@ -4306,6 +4374,11 @@
       }
 
       const activePlay = state.running && !state.paused && !MG.active;
+      if (_trkUseArrow && trkArrow && activePlay) {
+        const diffA = Math.atan2(Math.sin(_trkTargetAng - _trkCurAng), Math.cos(_trkTargetAng - _trkCurAng));
+        _trkCurAng += diffA * (1 - Math.exp(-10 * rawDt));
+        trkArrow.style.transform = `rotate(${(_trkCurAng * 180 / Math.PI).toFixed(1)}deg)`;
+      }
       if (state.cutsceneOpen) {
         _clearFreezeBackdrop();
         updateCutscene(rawDt);

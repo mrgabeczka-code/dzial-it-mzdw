@@ -100,6 +100,8 @@ window.World3D = (function () {
         const mat = obj.material;
         const geo = obj.geometry;
         const isGlassPane = (mat === MAT.glass || mat === MAT.glassDark);
+        // Nie scalamy ścian konstrukcyjnych/działowych (wallCore/wallInt/wallAtrium) — eliminuje przycinanie trójkątów pod ostrym kątem!
+        if (mat === MAT.wallCore || mat === MAT.wallInt || mat === MAT.wallAtrium) return;
         if ((mat.transparent && !isGlassPane) || (mat.alphaTest && mat.alphaTest > 0)) return;
         const pos = geo.getAttribute && geo.getAttribute("position");
         const nrm = geo.getAttribute && geo.getAttribute("normal");
@@ -216,6 +218,28 @@ window.World3D = (function () {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, 256, 64);
+    const tex = new THREE.CanvasTexture(c);
+    texCache[k] = tex;
+    return tex;
+  }
+
+  function makeSquareBadgeTexture(text, bg = "#0f172a", fg = "#f8fafc", border = "#38bdf8", fontPx = 74) {
+    const k = `sq|${text}|${bg}|${fg}|${border}|${fontPx}`;
+    if (texCache[k]) return texCache[k];
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 120, 120);
+    ctx.fillStyle = fg;
+    ctx.font = `bold ${fontPx}px Segoe UI, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 64, 67);
     const tex = new THREE.CanvasTexture(c);
     texCache[k] = tex;
     return tex;
@@ -2259,7 +2283,7 @@ window.World3D = (function () {
 
     // Dwie Windy na LEWEJ ścianie (x = -1.6, szyby x = -4.8..-1.6, drzwi patrzą w +X!)
     addSolidWallX(L, 0.0, -4.8, -1.6, MAT.wallCore, true);
-    if (L === 0) addSlab(0, -4.8, -1.6, -3.8, 3.8, MAT.darkTrim, -0.05);
+    if (L === 0) addSlab(0, -4.8, -1.6, -3.8, 3.8, MAT.darkTrim, -0.22);
 
     addSolidWallZ(L, -1.6, -3.8, -2.75, MAT.wallCore, true);
     addSolidWallZ(L, -1.6, -1.05, 1.05, MAT.wallCore, true);
@@ -2279,18 +2303,18 @@ window.World3D = (function () {
       ev.doorR[L] = { mesh: dR, baseZ: ez + 0.425, locked: isLockedFloor };
 
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.45, 0.36),
-        new THREE.MeshBasicMaterial({ map: makeSignTexture(`WINDA ${ev.id === 0 ? "A" : "B"} • P${L}`, "#0f172a", isLockedFloor ? "#ef4444" : "#38bdf8", isLockedFloor ? "#ef4444" : "#38bdf8", 30) })
+        new THREE.PlaneGeometry(1.18, 0.34),
+        new THREE.MeshBasicMaterial({ map: makeSignTexture(`${ev.id === 0 ? "A" : "B"}  │  ${L === 0 ? "0" : ["I","II","III","IV","V","VI"][L - 1]}`, "#0b1220", isLockedFloor ? "#fca5a5" : "#e0f2fe", isLockedFloor ? "#ef4444" : "#38bdf8", 34) })
       );
-      sign.position.set(-1.47, y + 2.75, ez);
+      sign.position.set(-1.46, y + 2.56, ez);
       sign.rotation.y = Math.PI / 2;
       addArch(sign);
       if (!isLockedFloor) {
         const upArr = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 3), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
-        upArr.position.set(-1.47, y + 2.76, ez + 0.9);
+        upArr.position.set(-1.46, y + 2.57, ez + 0.78);
         upArr.rotation.y = Math.PI / 2;
         const dnArr = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 3), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
-        dnArr.position.set(-1.47, y + 2.72, ez - 0.9);
+        dnArr.position.set(-1.46, y + 2.53, ez - 0.78);
         dnArr.rotation.z = Math.PI;
         dnArr.rotation.y = Math.PI / 2;
         protect(upArr, dnArr);
@@ -2301,7 +2325,25 @@ window.World3D = (function () {
     });
 
     // Klatka schodowa po PRAWEJ stronie holu (x: +0.8..+4.8, drzwi przy x = +0.8, z = +2.15)
-    addDoorWallZ(`stair_d_${L}`, L, 0.8, -3.8, 3.8, 2.15, MAT.wallCore, false, 1.45, 2.25, isLockedFloor ? `🔒 P${L} Obca` : `SCHODY P${L}`, false, isLockedFloor);
+    addDoorWallZ(`stair_d_${L}`, L, 0.8, -3.8, 3.8, 2.15, MAT.wallCore, false, 1.45, 2.25, isLockedFloor ? `🔒 ${["0","I","II","III","IV","V","VI"][L]}` : `${["0","I","II","III","IV","V","VI"][L]}`, false, isLockedFloor);
+    // Wyraźna tabliczka rzymska nad drzwiami klatki schodowej (ZERO kolizji z tabliczką obok!)
+    const romanTxt = ["0", "I", "II", "III", "IV", "V", "VI"][L] || String(L);
+    const romanFont = romanTxt.length >= 3 ? 52 : (romanTxt.length === 2 ? 64 : 78);
+    const rPlaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.46),
+      new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture(romanTxt, "#0f172a", isLockedFloor ? "#f87171" : "#fbbf24", isLockedFloor ? "#ef4444" : "#f59e0b", romanFont) })
+    );
+    rPlaque.position.set(0.665, y + 2.56, 2.15);
+    rPlaque.rotation.y = -Math.PI / 2;
+    addArch(rPlaque);
+    // Druga tabliczka rzymska wewnątrz klatki schodowej
+    const rPlaqueIn = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.44, 0.44),
+      new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture(romanTxt, "#0f172a", isLockedFloor ? "#f87171" : "#fbbf24", isLockedFloor ? "#ef4444" : "#f59e0b", romanFont) })
+    );
+    rPlaqueIn.position.set(0.935, y + 2.56, 2.15);
+    rPlaqueIn.rotation.y = Math.PI / 2;
+    addArch(rPlaqueIn);
     addSlab(L, 0.8, 4.8, 1.3, 3.8, MAT.floorCore);
     if (L === NUM_FLOORS - 1) addSlab(NUM_FLOORS, 0.8, 4.8, -3.8, 3.8, MAT.floorCore);
     if (L < NUM_FLOORS - 1) {
@@ -2326,10 +2368,17 @@ window.World3D = (function () {
   }
 
   function buildElevatorCabs() {
+    const mirrorFrameMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const mirrorGlassMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.72 });
+    const mirrorSheenMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.24 });
+    const panelMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const btnOnMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+    const btnLockMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     elevators.forEach((ev) => {
       const grp = new THREE.Group();
+      // Podłoga kabiny podniesiona lekko (+0.02), żeby wyeliminować miganie (Z-fighting) na parterze!
       const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 3.2), MAT.floorCorr);
-      cabFloor.position.set(0, -0.07, 0);
+      cabFloor.position.set(0, -0.05, 0);
       const cabCeil = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.12, 3.2), MAT.darkTrim);
       cabCeil.position.set(0, 2.75, 0);
       const cabLight = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 1.3), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
@@ -2340,7 +2389,49 @@ window.World3D = (function () {
       sideA.position.set(0, 1.375, -1.55);
       const sideB = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.75, 0.1), MAT.wallCore);
       sideB.position.set(0, 1.375, 1.55);
-      grp.add(cabFloor, cabCeil, cabLight, backWall, sideA, sideB);
+
+      // Lustro na tylnej ścianie kabiny windy
+      const mFrame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.48, 1.72), mirrorFrameMat);
+      mFrame.position.set(-1.38, 1.48, 0);
+      const mGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.36), mirrorGlassMat);
+      mGlass.position.set(-1.355, 1.48, 0);
+      mGlass.rotation.y = Math.PI / 2;
+      const mSheen = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 1.36), mirrorSheenMat);
+      mSheen.position.set(-1.352, 1.48, -0.35);
+      mSheen.rotation.y = Math.PI / 2;
+      // Poręcz stalowa pod lustrem
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 10), mirrorFrameMat);
+      rail.rotation.x = Math.PI / 2;
+      rail.position.set(-1.26, 0.88, 0);
+
+      // Pionowy panel fizycznych przycisków pięter (0..6) na ścianie bocznej
+      const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.12, 0.05), panelMat);
+      pBox.position.set(0.92, 1.28, 1.48);
+      const pScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.22, 0.22),
+        new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture(ev.id === 0 ? "A" : "B", "#090d16", "#38bdf8", "#38bdf8", 82) })
+      );
+      pScreen.position.set(0.92, 1.66, 1.452);
+      pScreen.rotation.y = Math.PI;
+      grp.add(cabFloor, cabCeil, cabLight, backWall, sideA, sideB, mFrame, mGlass, mSheen, rail, pBox, pScreen);
+
+      const accessible = [0, 1, 2, 5];
+      for (let fl = 0; fl <= 6; fl++) {
+        const isOpen = accessible.includes(fl);
+        const btnMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.024, 12), isOpen ? btnOnMat : btnLockMat);
+        btnMesh.rotation.x = Math.PI / 2;
+        const col = fl % 2 === 0 ? -0.068 : 0.068;
+        const rowY = 0.90 + Math.floor(fl / 2) * 0.165;
+        btnMesh.position.set(0.92 + col, rowY, 1.448);
+        const lbl = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.062, 0.062),
+          new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture(String(fl), isOpen ? "#064e3b" : "#7f1d1d", "#f8fafc", isOpen ? "#34d399" : "#f87171", 74) })
+        );
+        lbl.position.set(0.92 + col, rowY, 1.433);
+        lbl.rotation.y = Math.PI;
+        grp.add(btnMesh, lbl);
+      }
+
       grp.position.set(-3.2, 0, ev.zCenter);
       scene.add(grp);
       ev.cabMesh = grp;
@@ -3410,7 +3501,7 @@ window.World3D = (function () {
         const nf = Math.round(npc.y / FLOOR_H);
         npc.group.visible = cutsceneCam.floors.includes(nf);
       }
-      state.heroes.forEach((h) => {
+      state.heroes.forEach((h, hi) => {
         const hm = heroMeshes[h.id];
         if (!hm) return;
         const outdoorHero = h.floor === 0 && h.z3d > 11.2;
@@ -3418,6 +3509,30 @@ window.World3D = (function () {
         if (hm.group.visible) {
           hm.group.position.set(h.x3d, h.y3d, h.z3d);
           hm.group.rotation.y = h.rotY || 0;
+          if (h.partyMode) {
+            const b = Math.sin(timeSec * 8.5 + hi * 1.35);
+            const w = Math.sin(timeSec * 11.0 + hi * 2.1);
+            hm.torsoGroup.position.y = 0.9 + Math.abs(b) * 0.09;
+            hm.torsoGroup.rotation.x = -0.08 + Math.sin(timeSec * 12 + hi) * 0.08;
+            hm.torsoGroup.rotation.y = Math.sin(timeSec * 3.8 + hi) * 0.25;
+            hm.headGroup.rotation.x = -0.22 + Math.sin(timeSec * 14 + hi) * 0.14;
+            if (h.id === "mirek" && hm.fingerProp) {
+              hm.fingerProp.visible = true;
+              hm.rightArm.rotation.x = -1.65;
+              hm.rightArm.rotation.z = -0.22;
+              hm.rightElbow.rotation.x = -0.45 + w * 0.12;
+              hm.leftArm.rotation.x = -0.6 + w * 0.35;
+              hm.leftElbow.rotation.x = -0.9;
+            } else {
+              if (hm.fingerProp) hm.fingerProp.visible = false;
+              hm.rightArm.rotation.x = -2.2 + w * 0.35;
+              hm.leftArm.rotation.x = -2.2 - w * 0.35;
+              hm.rightElbow.rotation.x = -0.5 + b * 0.25;
+              hm.leftElbow.rotation.x = -0.5 - b * 0.25;
+            }
+          } else if (hm.fingerProp) {
+            hm.fingerProp.visible = false;
+          }
         }
       });
       camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
@@ -3688,8 +3803,35 @@ window.World3D = (function () {
       }
 
       const heroTakingSeat = npc.isPrimaryWorker && state.heroes.some((h) => h.aiPhase === "working" && h.roomId === npc.roomId);
-      const tx = heroTakingSeat ? npc.standX : npc.seatX;
-      const tz = heroTakingSeat ? npc.standZ : npc.seatZ;
+      // Ambientowe spacery po korytarzu dla wolnych, stojących NPC-ów (omijają zablokowane i główne postacie!)
+      if (!npc.isPrimaryWorker && !npc.isSeatedNPC && !npc.isMeeting && npc.talkingToPlayerTimer <= 0 && !npc.name.includes("Kinga") && !npc.name.includes("Ochrona") && !npc.name.includes("Piotr") && [1, 2, 5].includes(npcFloor)) {
+        if (npc.strollWait === undefined) npc.strollWait = 8 + Math.random() * 18;
+        if (!npc.strollGoal) {
+          npc.strollWait -= dt;
+          if (npc.strollWait <= 0) {
+            const spots = [
+              { x: -8.5 + Math.random() * 4.0, z: 4.45 },
+              { x: 5.5 + Math.random() * 6.0, z: 4.45 },
+              { x: -0.2, z: (Math.random() < 0.5 ? 2.0 : -1.8) }
+            ];
+            npc.strollGoal = spots[Math.floor(Math.random() * spots.length)];
+            npc.strollHold = 3.5 + Math.random() * 4.0;
+          }
+        } else {
+          const sd = Math.hypot(npc.strollGoal.x - npc.curX, npc.strollGoal.z - npc.curZ);
+          if (sd < 0.25) {
+            npc.strollHold -= dt;
+            if (npc.strollHold <= 0) {
+              npc.strollGoal = null;
+              npc.strollWait = 12 + Math.random() * 20;
+            }
+          }
+        }
+      } else if (npc.strollGoal) {
+        npc.strollGoal = null;
+      }
+      const tx = heroTakingSeat ? npc.standX : (npc.strollGoal ? npc.strollGoal.x : npc.seatX);
+      const tz = heroTakingSeat ? npc.standZ : (npc.strollGoal ? npc.strollGoal.z : npc.seatZ);
       const dx = tx - npc.curX;
       const dz = tz - npc.curZ;
       const dist = Math.hypot(dx, dz);
@@ -4344,25 +4486,49 @@ window.World3D = (function () {
           const breath = Math.sin(timeSec * 1.7 + hi * 1.3);
           const sway = Math.sin(timeSec * 0.65 + hi * 2.1);
           const chatting = h.talkAnimTimer > 0 && h.id !== state.selectedHeroId;
-          hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + breath * 0.011, 8, dt);
-          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.012 * breath, 8, dt);
-          hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, chatting ? 0 : sway * 0.035, 8, dt);
-          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, sway * 0.016, 8, dt);
-          if (chatting) {
-            const wv = Math.sin(timeSec * 8.5 + hi);
-            hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.78 + wv * 0.1, 10, dt);
-            hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.18 + wv * 0.12, 10, dt);
-            hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.88 + Math.cos(timeSec * 6) * 0.08, 10, dt);
-            hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.22, 8, dt);
-            hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.08, 8, dt);
-            hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.55, 8, dt);
+          if (h.partyMode) {
+            const b = Math.sin(timeSec * 8.5 + hi * 1.35);
+            const w = Math.sin(timeSec * 11.0 + hi * 2.1);
+            hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + Math.abs(b) * 0.09, 14, dt);
+            hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, -0.08 + Math.sin(timeSec * 12 + hi) * 0.08, 12, dt);
+            hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, Math.sin(timeSec * 3.8 + hi) * 0.25, 10, dt);
+            hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, -0.22 + Math.sin(timeSec * 14 + hi) * 0.14, 12, dt);
+            if (h.id === "mirek" && hm.fingerProp) {
+              hm.fingerProp.visible = true;
+              hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.65, 14, dt);
+              hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.22, 14, dt);
+              hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.45 + w * 0.12, 14, dt);
+              hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.6 + w * 0.35, 12, dt);
+              hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.9, 12, dt);
+            } else {
+              if (hm.fingerProp) hm.fingerProp.visible = false;
+              hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -2.2 + w * 0.35, 12, dt);
+              hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -2.2 - w * 0.35, 12, dt);
+              hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.5 + b * 0.25, 12, dt);
+              hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.5 - b * 0.25, 12, dt);
+            }
           } else {
-            hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.04 + breath * 0.025, 8, dt);
-            hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.04 - breath * 0.025, 8, dt);
-            hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.06, 8, dt);
-            hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.06, 8, dt);
-            hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.18, 8, dt);
-            hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.18, 8, dt);
+            if (hm.fingerProp) hm.fingerProp.visible = false;
+            hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + breath * 0.011, 8, dt);
+            hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.012 * breath, 8, dt);
+            hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, chatting ? 0 : sway * 0.035, 8, dt);
+            hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, sway * 0.016, 8, dt);
+            if (chatting) {
+              const wv = Math.sin(timeSec * 8.5 + hi);
+              hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.78 + wv * 0.1, 10, dt);
+              hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.18 + wv * 0.12, 10, dt);
+              hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.88 + Math.cos(timeSec * 6) * 0.08, 10, dt);
+              hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.22, 8, dt);
+              hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.08, 8, dt);
+              hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.55, 8, dt);
+            } else {
+              hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.04 + breath * 0.025, 8, dt);
+              hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.04 - breath * 0.025, 8, dt);
+              hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.06, 8, dt);
+              hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.06, 8, dt);
+              hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.18, 8, dt);
+              hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.18, 8, dt);
+            }
           }
           let lookY = Math.sin(timeSec * 0.85 + hi) * (h.aiPhase === "waiting_elev" ? 0.42 : 0.2);
           if (h.facePlayerTimer > 0 && activeHero && h.id !== state.selectedHeroId) {
@@ -4499,18 +4665,21 @@ window.World3D = (function () {
       if (camState.switching) {
         if (_domRefs.fb) _domRefs.fb.classList.add("hidden");
         camState.switchTimer += dt;
-        const _swY = Math.max(activeHero.y3d, (camState.prevFloor ?? activeHero.floor) * FLOOR_H) + 7.5;
+        // Klasyczny wysoki łuk GTA 5 (up -> pan -> down), ZOPTYMALIZOWANY (tylko 2 piętra + bez logiki NPC!)
+        const skyY = Math.max(activeHero.y3d, (camState.prevFloor ?? activeHero.floor) * FLOOR_H) + 18.0;
+        const skyZ = Math.max(camState.currentPos.z, eyePos.z) + 14.0;
         if (camState.switchPhase === "up") {
-          camState.currentPos.lerp(_v4.set(camState.currentPos.x, _swY, camState.currentPos.z + 6), Math.min(1, dt * 11));
-          if (camState.switchTimer > 0.14) { camState.switchPhase = "pan"; camState.switchTimer = 0; }
+          camState.currentPos.lerp(_v4.set(camState.currentPos.x, skyY, skyZ), Math.min(1, dt * 8.5));
+          camState.currentLook.lerp(_v4.set(camState.currentPos.x, (camState.prevFloor ?? activeHero.floor) * FLOOR_H + 1.0, camState.currentLook.z), Math.min(1, dt * 8));
+          if (camState.switchTimer > 0.22) { camState.switchPhase = "pan"; camState.switchTimer = 0; }
         } else if (camState.switchPhase === "pan") {
-          camState.currentPos.lerp(_v4.set(eyePos.x, _swY, eyePos.z + 6), Math.min(1, dt * 12));
-          camState.currentLook.lerp(eyePos, Math.min(1, dt * 12));
-          if (camState.switchTimer > 0.16) { camState.switchPhase = "down"; camState.switchTimer = 0; }
+          camState.currentPos.lerp(_v4.set(eyePos.x, skyY, skyZ), Math.min(1, dt * 9.5));
+          camState.currentLook.lerp(eyePos, Math.min(1, dt * 9.5));
+          if (camState.switchTimer > 0.24) { camState.switchPhase = "down"; camState.switchTimer = 0; }
         } else {
-          camState.currentPos.lerp(eyePos, Math.min(1, dt * 15));
-          camState.currentLook.lerp(eyeLook, Math.min(1, dt * 15));
-          if (camState.switchTimer > 0.16) camState.switching = false;
+          camState.currentPos.lerp(eyePos, Math.min(1, dt * 12));
+          camState.currentLook.lerp(eyeLook, Math.min(1, dt * 12));
+          if (camState.switchTimer > 0.24) camState.switching = false;
         }
       } else {
         camState.currentPos.copy(eyePos);

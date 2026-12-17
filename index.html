@@ -164,15 +164,17 @@
         <div id="repair-challenge-area"></div>
       </div>
 
-      <!-- Prompt interakcji z innym bohaterem [F] lub ekspresem [C] -->
-      <div id="talk-prompt" class="hidden">
-        <button class="interact-btn talk-btn" id="btn-talk-hero">[F] Zagadaj do kolegi</button>
-      </div>
-      <div id="coffee-prompt" class="hidden">
-        <button class="interact-btn coffee-btn" id="btn-drink-coffee">[C] ☕ Wypij Espresso (+Energia & Szybkość)</button>
-      </div>
-      <div id="door-prompt" class="hidden">
-        <button class="interact-btn door-btn" id="btn-door-action">[E] Otwórz drzwi</button>
+      <!-- Pasek promptów akcji [F]/[C]/[E] — układ flex, ZERO nakładania napisów! -->
+      <div id="action-prompts-bar">
+        <div id="talk-prompt" class="hidden">
+          <button class="interact-btn talk-btn" id="btn-talk-hero">[F] Zagadaj do kolegi</button>
+        </div>
+        <div id="coffee-prompt" class="hidden">
+          <button class="interact-btn coffee-btn" id="btn-drink-coffee">[C] ☕ Wypij Espresso (+Energia & Szybkość)</button>
+        </div>
+        <div id="door-prompt" class="hidden">
+          <button class="interact-btn door-btn" id="btn-door-action">[E] Otwórz drzwi</button>
+        </div>
       </div>
 
       <!-- Prompt interakcji w pokoju / przy windzie -->
@@ -184,7 +186,7 @@
       <!-- Panel wyboru piętra w windzie 3D (przyciski numerowane + Karta Dostępu) -->
       <div id="elevator-panel" class="hidden">
         <div class="elev-header">
-          <span class="elev-title" id="elev-title-txt">🛗 Winda A Centrali</span>
+          <span class="elev-title" id="elev-title-txt">🛗 A • Centrala</span>
           <span class="elev-display" id="elev-display">P5</span>
         </div>
         <div class="elev-card-badge">💳 Dostęp: Parter (Hol), P1, P2, P5</div>

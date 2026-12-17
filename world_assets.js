@@ -732,8 +732,18 @@ window.WorldAssets = (function () {
     torsoGroup.add(carryBoxes);
 
     // Ekstra Mirka (smartfon Tinder + realistyczny papieros z filtrem/żarem + podwójny dym + okulary Wayfarer + złoty łańcuch)
-    let phoneProp = null, swagExtras = null;
+    let phoneProp = null, swagExtras = null, fingerProp = null;
     if (id === "mirek") {
+      // Zabawny gest na spotkanie integracyjne (widoczny WYŁĄCZNIE podczas partyMode!)
+      fingerProp = new THREE.Group();
+      const fist = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.048, 0.042), skinMat);
+      const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0095, 0.072, 6), skinMat);
+      mid.position.set(0, -0.052, 0.01);
+      fingerProp.add(fist, mid);
+      fingerProp.position.set(0, -0.28, 0.01);
+      fingerProp.visible = false;
+      armR.elbow.add(fingerProp);
+
       phoneProp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.018), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
       phoneProp.position.set(0, -0.27, 0.07); phoneProp.rotation.x = -Math.PI * 0.35; phoneProp.visible = false;
       armL.elbow.add(phoneProp);
@@ -825,7 +835,7 @@ window.WorldAssets = (function () {
 
     group.add(body);
     return {
-      group, body, torsoGroup, headGroup, eyelids, ponyGroup, carryBoxes, phoneProp,
+      group, body, torsoGroup, headGroup, eyelids, ponyGroup, carryBoxes, phoneProp, fingerProp,
       leftLeg: legL.hip, rightLeg: legR.hip, leftKnee: legL.knee, rightKnee: legR.knee,
       leftArm: armL.shoulder, rightArm: armR.shoulder, leftElbow: armL.elbow, rightElbow: armR.elbow,
       heightScale: hScale, swagExtras,
