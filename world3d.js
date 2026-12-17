@@ -34,6 +34,8 @@ window.World3D = (function () {
   let npcList = [];
   let meetingGroups = [];
   let lastMumbleTime = -10;
+  let subtitleState = { timer: 0, speaker: "", unit: "", text: "", color: "#38bdf8" };
+  let lastActiveState = null;
   let chairGeomCache = null;
   let heroMeshes = {};
   let corridorLamps = [];
@@ -924,7 +926,8 @@ window.World3D = (function () {
       seatRotY: opts.rotY !== undefined ? opts.rotY : 0,
       seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z,
       bubbleSprite: null, bubbleTimer: 0, talkAnimTimer: 0,
-      talkingToPlayerTimer: 0, meetingLookX: null, meetingLookZ: null
+      talkingToPlayerTimer: 0, meetingLookX: null, meetingLookZ: null,
+      glanceTimer: 0, sawPlayerThisVisit: false
     };
     npcList.push(entry);
     return entry;
@@ -2040,6 +2043,9 @@ window.World3D = (function () {
     npcList = [];
     meetingGroups = [];
     lastMumbleTime = -10;
+    subtitleState = { timer: 0, speaker: "", unit: "", text: "", color: "#38bdf8" };
+    const dsInit = document.getElementById("dialogue-subtitle");
+    if (dsInit) dsInit.classList.add("hidden");
     corridorLamps = [];
     hangingLamps = [];
     exteriorTrees = [];
@@ -2123,29 +2129,51 @@ window.World3D = (function () {
     camState.pitch = 0;
   }
 
+  function showDialogueSubtitle(speaker, unit, text, color = "#38bdf8", duration = 4.2) {
+    subtitleState = { timer: duration, speaker, unit: unit || "", text: text || "", color };
+    const el = document.getElementById("dialogue-subtitle");
+    if (!el) return;
+    const sp = document.getElementById("ds-speaker");
+    const un = document.getElementById("ds-unit");
+    const tx = document.getElementById("ds-text");
+    const dtEl = document.getElementById("ds-dot");
+    if (sp) sp.textContent = speaker;
+    if (un) un.textContent = unit ? `• ${unit}` : "";
+    if (tx) tx.textContent = text;
+    if (dtEl) { dtEl.style.background = color; dtEl.style.color = color; }
+    el.classList.remove("hidden");
+  }
+
   function showSpeech3D(heroId, text) {
-    const hm = heroMeshes[heroId];
-    if (!hm) return;
-    if (hm.bubbleSprite) hm.group.remove(hm.bubbleSprite);
-    const spr = makeBubbleSprite(text);
-    spr.position.set(0, 1.32 * hm.heightScale, 0);
-    hm.group.add(spr);
-    hm.bubbleSprite = spr;
-    hm.bubbleTimer = 3.8;
+    const heroDef = dataRef && dataRef.HEROES ? dataRef.HEROES.find((x) => x.id === heroId) : null;
+    const name = heroDef ? heroDef.name : heroId;
+    const color = heroDef ? heroDef.color : "#38bdf8";
+    const role = heroDef ? (heroDef.role || "Dział IT — MZDW") : "Dział IT — MZDW";
+    if (lastActiveState && lastActiveState.heroes) {
+      const sel = lastActiveState.heroes.find((x) => x.id === lastActiveState.selectedHeroId);
+      const sp = lastActiveState.heroes.find((x) => x.id === heroId);
+      if (sel && sp && sp.id !== sel.id && (sp.floor !== sel.floor || Math.hypot(sp.x3d - sel.x3d, sp.z3d - sel.z3d) > 14)) {
+        return;
+      }
+    }
+    showDialogueSubtitle(name, role, text, color, 4.0);
   }
 
   function showNPCSpeech3D(npcRef, text) {
-    if (!npcRef || !npcRef.group) return;
-    if (npcRef.bubbleSprite) npcRef.group.remove(npcRef.bubbleSprite);
-    const spr = makeBubbleSprite(text);
-    spr.position.set(0, 1.32 * (npcRef.heightScale || 1), 0);
-    npcRef.group.add(spr);
-    npcRef.bubbleSprite = spr;
-    npcRef.bubbleTimer = 3.8;
+    if (!npcRef) return;
+    showDialogueSubtitle(npcRef.name || "Pracownik", npcRef.unit || "Centrala MZDW", text, npcRef.badgeColor || "#38bdf8", 4.4);
   }
 
   function update(dt, state, timeSec) {
     if (!renderer || !scene || !camera) return;
+    lastActiveState = state;
+    if (subtitleState.timer > 0) {
+      subtitleState.timer -= dt;
+      if (subtitleState.timer <= 0) {
+        const dsEl = document.getElementById("dialogue-subtitle");
+        if (dsEl) dsEl.classList.add("hidden");
+      }
+    }
 
     const xmasObj = window.WorldInteract ? window.WorldInteract.getAll().find((x) => x.id === "xmas_tree_104") : null;
     xmasMode = xmasObj ? xmasObj.stateIdx : 0;
@@ -2340,6 +2368,7 @@ window.World3D = (function () {
     const camFwdY = Math.sin(camState.pitch);
     const camFwdZ = -Math.cos(camState.yaw) * Math.cos(camState.pitch);
     const camPx = camera.position.x, camPy = camera.position.y, camPz = camera.position.z;
+    const activeRoomId = activeHero ? getRoomAt(activeHero.x3d, activeHero.z3d, activeFloor) : null;
     const deskModesCycle = ["typing", "mouse", "think_chin", "typing", "mouse", "think_head"];
     let focusTarget = null, focusScore = 0;
 
@@ -2404,8 +2433,22 @@ window.World3D = (function () {
       npc.group.rotation.y = npc.seatRotY;
       updateBlink(npc, timeSec);
 
-      // Reakcja: gracz podszedł blisko lub patrzy wprost od przodu -> NPC przestaje pisać i spogląda na gracza!
-      const playerNoticed = !heroTakingSeat && activeHero && activeFloor === npcFloor && (playerDist < 3.2 || (playerDist < 5.8 && lookDot > 0.9 && npcFrontDot > 0.1));
+      // ★ Jednorazowa pauza 1s przy pierwszym spojrzeniu po wejściu do pokoju; potem NPC dalej pracuje na naszych oczach!
+      if (npc.glanceTimer > 0) npc.glanceTimer = Math.max(0, npc.glanceTimer - dt);
+      const hasActiveRoom = !!activeRoomId;
+      const inSameRoom = hasActiveRoom ? (activeRoomId === npc.roomId) : (playerDist < 4.4);
+      const leftRoom = !activeHero || activeFloor !== npcFloor || (hasActiveRoom && activeRoomId !== npc.roomId && playerDist > 4.0) || (!hasActiveRoom && playerDist > 5.8);
+      if (leftRoom) {
+        npc.sawPlayerThisVisit = false;
+        npc.glanceTimer = 0;
+      }
+      const lookingNow = !heroTakingSeat && activeHero && activeFloor === npcFloor &&
+        ((playerDist < (hasActiveRoom && inSameRoom ? 5.5 : 4.4) && lookDot > 0.88 && (inSameRoom || npcFrontDot > 0.05)) || (playerDist < 2.8 && inSameRoom));
+      if (!npc.sawPlayerThisVisit && lookingNow && npc.talkAnimTimer <= 0) {
+        npc.sawPlayerThisVisit = true;
+        npc.glanceTimer = 1.05;
+      }
+      const playerNoticed = npc.glanceTimer > 0;
 
       if (dist > 0.08) {
         // NPC faktycznie idzie krokami, ustępując bohaterowi miejsca!
@@ -3010,7 +3053,7 @@ window.World3D = (function () {
     getElevatorsMeta: () => [{ id: 0, name: "Winda A", zCenter: 1.9 }, { id: 1, name: "Winda B", zCenter: -1.9 }],
     getCameraYaw: () => camState.yaw,
     getNearestInteractive: (h, maxDist = 2.15) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist) : null,
-    triggerNPCWave: (npc) => { if (npc) { npc.talkAnimTimer = 2.2; npc.talkingToPlayerTimer = 2.6; } },
+    triggerNPCWave: (npc) => { if (npc) { npc.talkAnimTimer = 2.0; npc.talkingToPlayerTimer = 2.2; npc.glanceTimer = 1.0; npc.sawPlayerThisVisit = true; } },
     getMeetingGroups: () => meetingGroups,
     FLOOR_H,
     COFFEE_POS,
