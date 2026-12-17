@@ -6,6 +6,7 @@
 
 (function () {
   const D = window.MZDW_DATA;
+  const S = window.MZDW_STORY;
   const SFX = window.SFX;
   const MG = window.MiniGames;
   const W3D = window.World3D;
@@ -59,6 +60,17 @@
     elevPanelDismissedIdx: -1,
 
     activeChallenge: null,
+    // Tryb fabularny (5 Aktów, tropy, wybory, 4 zakończenia)
+    storyMode: !!S,
+    storyAct: 1,
+    activeMainQuestId: S ? S.QUESTS[0].id : null,
+    completedQuests: new Set(),
+    clues: new Set(),
+    flags: new Set(),
+    decisions: [],
+    endingId: null,
+    dialogueOpen: false,
+    storyToastTimer: 0,
     heroes: [],
     stats: {
       closedTickets: 0,
@@ -88,6 +100,18 @@
   const accessToast = document.getElementById("access-toast");
   const swagOverlay = document.getElementById("swag-overlay");
   const pauseModal = document.getElementById("pause-menu-modal");
+  const dialogueModal = document.getElementById("dialogue-modal");
+  const dialogueCard = document.getElementById("dialogue-card");
+  const dlgAvatar = document.getElementById("dlg-avatar");
+  const dlgSpeaker = document.getElementById("dlg-speaker");
+  const dlgUnit = document.getElementById("dlg-unit");
+  const dlgStep = document.getElementById("dlg-step");
+  const dlgBody = document.getElementById("dlg-body");
+  const dlgChoices = document.getElementById("dlg-choices");
+  const storyToast = document.getElementById("story-toast");
+  const stKicker = document.getElementById("st-kicker");
+  const stTitle = document.getElementById("st-title");
+  const cluesModal = document.getElementById("clues-modal");
   const repairHud = document.getElementById("repair-hud");
   const repairIcon = document.getElementById("repair-icon");
   const repairTaskName = document.getElementById("repair-task-name");
@@ -174,10 +198,17 @@
       maciek2: ["f1_recepcja_kinga", "f0_kancelaria", "f2_zamowienia"]
     };
 
+    const storyStarts = {
+      maciek: "f5_baza",
+      daniel: "f5_baza",
+      jacek: "f5_serwerownia",
+      mirek: "f0_palarnia",
+      maciek2: "f1_recepcja_kinga"
+    };
     const usedSpots = [];
     state.heroes = D.HEROES.map((def, idx) => {
       const pool = startPools[def.id] || [def.homeRoom];
-      const startRoomId = pool[Math.floor(Math.random() * pool.length)];
+      const startRoomId = (state.storyMode && storyStarts[def.id]) ? storyStarts[def.id] : pool[Math.floor(Math.random() * pool.length)];
       const room = roomMap[startRoomId] || roomMap[def.homeRoom];
       const smokingStart = def.id === "mirek" && startRoomId === "f0_palarnia";
 
@@ -191,7 +222,7 @@
           const candX = sx + ((tryN % 3) - 1) * 1.1;
           const candZ = baseZ + Math.floor(tryN / 3) * stepZ;
           const fakeHero = { floor: room.floor, y3d: room.floor * FLOOR_H, activeFlightBase: null, halfFloor: null };
-          const clash = usedSpots.some((u) => u.fl === room.floor && Math.hypot(u.x - candX, u.z - candZ) < 0.9);
+          const clash = usedSpots.some((u) => u.fl === room.floor && Math.hypot(u.x - candX, u.z - candZ) < 1.15);
           if (!clash && W3D.canStandAt(candX, candZ, fakeHero, state)) {
             sx = candX;
             sz = candZ;
@@ -238,6 +269,14 @@
         isMoving: false
       };
     });
+    if (state.storyMode) {
+      const m = state.heroes.find((h) => h.id === "maciek");
+      const d = state.heroes.find((h) => h.id === "daniel");
+      if (m && d && m.floor === d.floor) {
+        m.rotY = Math.atan2(d.x3d - m.x3d, d.z3d - m.z3d);
+        d.rotY = Math.atan2(m.x3d - d.x3d, m.z3d - d.z3d);
+      }
+    }
     renderCrewPanel();
   }
 
@@ -393,24 +432,342 @@
     if (!_chapterRefs) {
       _chapterRefs = {
         kicker: document.getElementById("chapter-kicker"),
-        phase: document.getElementById("chapter-phase"),
+        clues: document.getElementById("chapter-clues"),
         title: document.getElementById("chapter-title"),
         desc: document.getElementById("chapter-desc"),
-        bar: document.getElementById("chapter-progress-bar")
+        steps: document.getElementById("act-steps")
       };
+    }
+    if (state.storyMode && S) {
+      const act = S.ACTS.find((a) => a.num === state.storyAct) || S.ACTS[0];
+      const totalClues = Object.keys(S.CLUES).length;
+      const sig = `S|${act.num}|${state.clues.size}`;
+      if (sig === _lastChapterSig) return;
+      _lastChapterSig = sig;
+      if (_chapterRefs.kicker) _chapterRefs.kicker.textContent = `AKT ${act.num}/${S.ACTS.length} • ${formatTime(state.gameMinutes)}`;
+      if (_chapterRefs.clues) _chapterRefs.clues.textContent = `🔍 Tropy: ${state.clues.size}/${totalClues}`;
+      if (_chapterRefs.title) _chapterRefs.title.textContent = act.title;
+      if (_chapterRefs.desc) _chapterRefs.desc.textContent = act.summary;
+      if (_chapterRefs.steps) {
+        const segs = _chapterRefs.steps.querySelectorAll(".act-seg");
+        segs.forEach((seg, idx) => {
+          seg.classList.toggle("done", idx + 1 < act.num);
+          seg.classList.toggle("active", idx + 1 === act.num);
+        });
+      }
+      return;
     }
     const dayCfg = D.DAYS[state.dayIndex];
     const m = state.gameMinutes;
-    const phase = m < 10 * 60 ? "Poranek" : m < 13 * 60 ? "Środek dnia" : m < 14 * 60 + 45 ? "Popołudnie" : "Ostatnia prosta";
     const pct = Math.max(0, Math.min(100, ((m - SHIFT_START_MIN) / (SHIFT_END_MIN - SHIFT_START_MIN)) * 100));
-    const sig = `${dayCfg.id}|${phase}|${Math.round(pct)}`;
+    const sig = `${dayCfg.id}|${Math.round(pct)}`;
     if (sig === _lastChapterSig) return;
     _lastChapterSig = sig;
     if (_chapterRefs.kicker) _chapterRefs.kicker.textContent = `ODCINEK ${dayCfg.id}/${D.DAYS.length} • ${dayCfg.name.toUpperCase()}`;
-    if (_chapterRefs.phase) _chapterRefs.phase.textContent = phase;
     if (_chapterRefs.title) _chapterRefs.title.textContent = dayCfg.subtitle;
     if (_chapterRefs.desc) _chapterRefs.desc.textContent = dayCfg.desc;
-    if (_chapterRefs.bar) _chapterRefs.bar.style.width = `${pct.toFixed(1)}%`;
+  }
+
+  // ==================== SILNIK FABULARNY (5 AKTÓW, DIALOGI, TROPY) ====================
+  function showStoryToast(kicker, title) {
+    if (!storyToast) return;
+    stKicker.textContent = kicker;
+    stTitle.textContent = title;
+    storyToast.classList.remove("hidden");
+    state.storyToastTimer = 3.8;
+  }
+
+  function applyStoryEffects(eff) {
+    if (!eff) return;
+    if (eff.stress) state.directorStress = Math.max(0, Math.min(100, state.directorStress + eff.stress));
+    if (eff.server) state.serverHealth = Math.max(0, Math.min(100, state.serverHealth + eff.server));
+    if (eff.audit) state.auditScore = Math.max(0, Math.min(100, state.auditScore + eff.audit));
+    if (eff.budget) state.budget = Math.max(0, state.budget + eff.budget);
+    if (eff.energyAll) state.heroes.forEach((h) => { h.energy = Math.min(100, h.energy + eff.energyAll); });
+  }
+
+  function unlockClue(clueId) {
+    if (!S || !clueId || state.clues.has(clueId)) return;
+    const clue = S.CLUES[clueId];
+    if (!clue) return;
+    state.clues.add(clueId);
+    SFX.kingaGossip();
+    kingaBannerText.textContent = `${clue.icon} ${clue.title}: ${clue.desc}`;
+    kingaBanner.classList.remove("hidden");
+    showStoryToast("NOWY TROP", `${clue.icon} ${clue.title}`);
+    addLog(`${clue.title} — ${clue.desc}`, "kinga", "Nowy trop");
+    _lastChapterSig = "";
+    updateChapterCard();
+  }
+
+  function getActiveMainQuest() {
+    if (!state.storyMode || !S || !state.activeMainQuestId) return null;
+    return S.QUESTS.find((q) => q.id === state.activeMainQuestId) || null;
+  }
+
+  function getAvailableSideQuests() {
+    if (!state.storyMode || !S) return [];
+    return S.QUESTS.filter((q) => q.type === "side" && q.act <= state.storyAct && !state.completedQuests.has(q.id));
+  }
+
+  function syncStoryMarkers() {
+    if (!state.storyMode) return;
+    const rooms = [];
+    const main = getActiveMainQuest();
+    if (main && main.roomId) rooms.push(main.roomId);
+    getAvailableSideQuests().forEach((sq) => { if (sq.roomId && !rooms.includes(sq.roomId)) rooms.push(sq.roomId); });
+    state.kingaVisionRooms = rooms;
+    state.kingaVisionTimer = 99999;
+    // Pokazuj znacznik 3D w pokoju aktualnego celu głównego (reaguje w world3d.js!)
+    state.tickets = main ? [{
+      id: `sq_${main.id}`,
+      templateId: main.id,
+      title: main.headline,
+      headline: main.headline,
+      roomId: main.roomId,
+      category: main.act >= 5 ? "server" : "bureaucracy",
+      maxTime: 999,
+      timeLeft: 999,
+      workTime: 6,
+      minigame: main.minigame || null,
+      best: main.recommended || ["maciek"],
+      isStoryPlaceholder: true
+    }] : [];
+  }
+
+  let _dlgChoiceKeys = [];
+  function openDialogue(dialogueId, onFinish = null) {
+    if (!S || !dialogueModal) { if (onFinish) onFinish({}); return; }
+    const dlg = S.DIALOGUES[dialogueId];
+    if (!dlg) { if (onFinish) onFinish({}); return; }
+
+    state.paused = true;
+    state.dialogueOpen = true;
+    dialogueCard.style.borderColor = dlg.color || "#38bdf8";
+    dlgSpeaker.textContent = dlg.speaker;
+    dlgUnit.textContent = dlg.unit || "Centrala MZDW";
+
+    const heroDef = dlg.avatarHero ? state.heroes.find((h) => h.id === dlg.avatarHero) : null;
+    if (heroDef) {
+      dlgAvatar.innerHTML = getHeroSVG(heroDef, 44);
+      dlgAvatar.style.borderColor = heroDef.color || "#38bdf8";
+    } else {
+      const iconMap = { Kinga: "💁‍♀️", "Geodeta Piotr": "👷", "Kadrowa Zofia": "🪪", "Księgowa Ewa": "💼", "Prawnik Beata": "⚖️", "Audytor IOD": "🛡️", "Pan Tomek": "📑", "Dyrektor": "👔", "Ochrona": "👮", "Koord. Ola": "🌐" };
+      const ic = iconMap[dlg.speaker] || (dlg.speaker.includes("Telefon") ? "📞" : "💬");
+      dlgAvatar.innerHTML = ic;
+      dlgAvatar.style.borderColor = dlg.color || "#38bdf8";
+    }
+
+    const lines = dlg.lines && dlg.lines.length ? dlg.lines : [""];
+    let lineIdx = 0;
+
+    function finishDialogue(choice) {
+      dialogueModal.classList.add("hidden");
+      state.dialogueOpen = false;
+      state.paused = false;
+      _dlgChoiceKeys = [];
+      if (onFinish) onFinish(choice || {});
+    }
+
+    function showReplyThenFinish(choice) {
+      dlgStep.textContent = "Reakcja";
+      dlgBody.textContent = choice.reply;
+      dlgChoices.innerHTML = "";
+      const btn = document.createElement("button");
+      btn.className = "dlg-choice-btn";
+      btn.innerHTML = `<span><span class="dlg-key">[Enter]</span>Dalej →</span><span class="dlg-tone">Kontynuuj</span>`;
+      btn.addEventListener("click", () => { SFX.click(); finishDialogue(choice); });
+      dlgChoices.appendChild(btn);
+      _dlgChoiceKeys = [() => { SFX.click(); finishDialogue(choice); }];
+    }
+
+    function showChoices() {
+      dlgStep.textContent = `${lines.length}/${lines.length}`;
+      dlgBody.textContent = lines[lines.length - 1];
+      dlgChoices.innerHTML = "";
+      _dlgChoiceKeys = [];
+      const choices = dlg.choices && dlg.choices.length ? dlg.choices : [{ label: "Dalej", tone: "Kontynuuj" }];
+      choices.forEach((ch, idx) => {
+        const missingClue = ch.requireClue && !state.clues.has(ch.requireClue);
+        const missingSecret = ch.requireSecret && !isSecretEndingUnlocked();
+        const isLocked = Boolean(missingClue || missingSecret);
+        const btn = document.createElement("button");
+        btn.className = "dlg-choice-btn";
+        btn.disabled = isLocked;
+        const clueLbl = missingClue && S.CLUES[ch.requireClue]
+          ? `Brak: ${S.CLUES[ch.requireClue].title}`
+          : missingSecret
+            ? "Wymaga: 5/5 tropów, USB, bez blefu, Audyt ≥90%"
+            : (ch.tone || "Wybór");
+        btn.innerHTML = `<span><span class="dlg-key">[${idx + 1}]</span>${escapeHtml(ch.label)}</span><span class="dlg-tone">${escapeHtml(clueLbl)}</span>`;
+        const pick = () => {
+          if (isLocked) return;
+          SFX.click();
+          if (ch.effects) applyStoryEffects(ch.effects);
+          if (ch.clue) unlockClue(ch.clue);
+          if (ch.flag) state.flags.add(ch.flag);
+          if (ch.label && choices.length > 1) {
+            state.decisions.push({ time: formatTime(state.gameMinutes), act: state.storyAct, text: `${dlg.speaker}: ${ch.label.replace(/[„”]/g, "")}` });
+            addLog(`Wybrałeś: ${ch.label}`, "info", dlg.speaker);
+          }
+          if (ch.reply) showReplyThenFinish(ch);
+          else finishDialogue(ch);
+        };
+        btn.addEventListener("click", pick);
+        _dlgChoiceKeys.push(pick);
+        dlgChoices.appendChild(btn);
+      });
+    }
+
+    function showLine() {
+      if (lineIdx < lines.length - 1) {
+        dlgStep.textContent = `${lineIdx + 1}/${lines.length}`;
+        dlgBody.textContent = lines[lineIdx];
+        dlgChoices.innerHTML = "";
+        const btn = document.createElement("button");
+        btn.className = "dlg-choice-btn";
+        btn.innerHTML = `<span><span class="dlg-key">[Enter]</span>Dalej →</span><span class="dlg-tone">Czytaj</span>`;
+        const next = () => { SFX.click(); lineIdx++; showLine(); };
+        btn.addEventListener("click", next);
+        _dlgChoiceKeys = [next];
+        dlgChoices.appendChild(btn);
+      } else {
+        showChoices();
+      }
+    }
+
+    dialogueModal.classList.remove("hidden");
+    showLine();
+  }
+
+  function completeStoryQuest(q, choiceRes = {}) {
+    if (!q || state.completedQuests.has(q.id)) return;
+    state.completedQuests.add(q.id);
+    if (q.reward) applyStoryEffects(q.reward);
+    if (choiceRes && choiceRes.reward) applyStoryEffects(choiceRes.reward);
+    SFX.success();
+    addLog(`Ukończono: „${q.headline}”.`, "good", q.type === "side" ? "Wątek poboczny" : `Akt ${q.act}`);
+
+    if (choiceRes && choiceRes.ending) {
+      triggerStoryEnding(choiceRes.ending);
+      return;
+    }
+
+    if (q.id === "q2_mirek") {
+      const mirek = state.heroes.find((h) => h.id === "mirek");
+      if (mirek) {
+        if (state.flags.has("mirek_trusted")) {
+          mirek.smokeTimer = Math.min(mirek.smokeTimer, 4);
+          mirek.smokeSpeedMult = 1.5;
+          mirek.smokeEffectTimer = 40;
+          mirek.nicotine = 100;
+        } else {
+          mirek.isSmoking = false;
+          mirek.smokeTimer = 0;
+          mirek.nicotine = 100;
+          mirek.afk = false;
+          if (state.flags.has("mirek_cheesecake")) {
+            state.cheesecakeUsed = true;
+            mirek.smokeSpeedMult = 1.2;
+            mirek.smokeEffectTimer = 35;
+          }
+          assignHeroToRoom(mirek, "f1_kadry", null);
+        }
+      }
+    }
+
+    if (q.advanceTime && state.gameMinutes < q.advanceTime) {
+      state.gameMinutes = q.advanceTime;
+    }
+
+    if (q.type === "main") {
+      const nextId = (q.next && q.next[0]) || null;
+      state.activeMainQuestId = nextId;
+      if (nextId) {
+        const nextQ = S.QUESTS.find((x) => x.id === nextId);
+        if (nextQ && nextQ.act > state.storyAct) {
+          state.storyAct = nextQ.act;
+          const actObj = S.ACTS.find((a) => a.num === state.storyAct);
+          if (actObj) {
+            showStoryToast(`AKT ${actObj.num} / ${S.ACTS.length}`, actObj.title);
+            addLog(actObj.summary, "kinga", `Akt ${actObj.num}: ${actObj.title}`);
+          }
+        }
+      }
+    }
+
+    lastTicketSig = "";
+    _lastChapterSig = "";
+    syncStoryMarkers();
+    renderTicketsUI();
+    updateCrewCardsUI();
+    updateHUD();
+  }
+
+  function startStoryQuest(questId) {
+    if (!state.storyMode || !S) return;
+    const q = S.QUESTS.find((x) => x.id === questId);
+    if (!q || state.completedQuests.has(q.id)) return;
+
+    const runMinigame = (mgType, choiceRes = {}) => {
+      state.paused = true;
+      MG.start(
+        mgType,
+        {
+          id: q.id,
+          title: q.headline,
+          roomId: q.roomId,
+          onStressDelta: (delta) => { state.directorStress = Math.max(0, Math.min(100, state.directorStress + delta)); }
+        },
+        (res) => {
+          state.paused = false;
+          state.stats.minigamesWon++;
+          if (res && res.energyBoost) state.heroes.forEach((hr) => { hr.energy = 100; });
+          if (res && res.perfect) state.budget += 15;
+          if (q.outroDialogueId) {
+            openDialogue(q.outroDialogueId, (outChoice) => completeStoryQuest(q, { ...choiceRes, ...outChoice }));
+          } else {
+            completeStoryQuest(q, choiceRes);
+          }
+        },
+        (errMsg) => {
+          state.paused = false;
+          state.directorStress = Math.min(100, state.directorStress + 6);
+          addLog(`Nie wyszło (${errMsg}) — spokojnie, możesz spróbować ponownie!`, "bad", q.npcName || "Scena");
+        }
+      );
+    };
+
+    if (q.kind === "dialogue") {
+      openDialogue(q.dialogueId, (choiceRes) => {
+        if (choiceRes && choiceRes.startMinigameType) {
+          runMinigame(choiceRes.startMinigameType, choiceRes);
+        } else {
+          completeStoryQuest(q, choiceRes);
+        }
+      });
+    } else if (q.kind === "minigame") {
+      if (q.introDialogueId) {
+        openDialogue(q.introDialogueId, (choiceRes) => {
+          if (choiceRes && choiceRes.startMinigame) runMinigame(q.minigame, choiceRes);
+          else completeStoryQuest(q, choiceRes);
+        });
+      } else {
+        runMinigame(q.minigame, {});
+      }
+    }
+  }
+
+  function isSecretEndingUnlocked() {
+    return state.clues.size >= 5 && state.flags.has("usb_secured") && !state.flags.has("audit_bluff") && state.auditScore >= 90;
+  }
+
+  function triggerStoryEnding(choiceEndingId) {
+    const finalId = choiceEndingId || "legends";
+    state.endingId = finalId;
+    state.gameMinutes = SHIFT_END_MIN;
+    const endObj = (S && S.ENDINGS[finalId]) || { badge: "KONIEC HISTORII", title: "15:30 – Koniec dnia!", subtitle: "", grade: "S" };
+    endGame(true, endObj.subtitle, endObj);
   }
 
   function formatTime(totalMin) {
@@ -1002,6 +1359,81 @@
   let lastTicketSig = "";
 
   function renderTicketsUI() {
+    if (state.storyMode && S) {
+      const main = getActiveMainQuest();
+      const sides = getAvailableSideQuests();
+      const sig = `S|${main ? main.id : "end"}|${sides.map((x) => x.id).join(",")}|${state.clues.size}`;
+      ticketBadgeEl.textContent = `Akt ${state.storyAct}/5`;
+      ticketBadgeEl.classList.toggle("calm", true);
+      if (sig === lastTicketSig) return;
+      lastTicketSig = sig;
+      ticketsListEl.innerHTML = "";
+
+      const makeQuestCard = (q, isMain) => {
+        const rInfo = roomMap[q.roomId];
+        const floorShort = rInfo ? (rInfo.floor === 0 ? "Parter" : `${rInfo.floor}p`) : "";
+        const recHero = (q.recommended && q.recommended[0]) ? state.heroes.find((h) => h.id === q.recommended[0]) : null;
+        const card = document.createElement("div");
+        card.className = `quest-card ${isMain ? "main" : "side"}`;
+        card.id = `qcard-${q.id}`;
+        card.innerHTML = `
+          <div class="quest-kicker-row">
+            <span class="quest-type-pill">${isMain ? "Cel główny" : "Wątek poboczny"}</span>
+            <span class="scene-room-pill">${rInfo ? `${rInfo.icon} ${rInfo.num} · ${floorShort}` : "Centrala"}</span>
+          </div>
+          <div class="scene-headline">${escapeHtml(q.headline)}</div>
+          <div class="scene-story">${escapeHtml(q.summary)}</div>
+          <div class="scene-footer">
+            <button class="quest-primary-btn" data-startq="${q.id}">${escapeHtml(q.actionLabel || "Rozpocznij scenę")}</button>
+            ${recHero ? `<button class="t-assign-btn" data-gotoh="${recHero.id}" data-room="${q.roomId}" title="Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name} do pokoju">Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name}</button>` : ""}
+          </div>
+        `;
+        card.querySelector("[data-startq]").addEventListener("click", () => startStoryQuest(q.id));
+        const goBtn = card.querySelector("[data-gotoh]");
+        if (goBtn) {
+          goBtn.addEventListener("click", () => {
+            const hero = state.heroes.find((h) => h.id === goBtn.dataset.gotoh);
+            if (hero) {
+              assignHeroToRoom(hero, goBtn.dataset.room, null);
+              addLog(`${hero.name} rusza do ${rInfo ? rInfo.short : "celu"}.`, "info", "Nawigacja");
+            }
+          });
+        }
+        return card;
+      };
+
+      if (main) {
+        ticketsListEl.appendChild(makeQuestCard(main, true));
+      } else {
+        ticketsListEl.innerHTML = `<div class="story-empty"><div class="story-empty-title">Wszystkie cele ukończone</div>Historia dobiegła końca!</div>`;
+      }
+
+      if (state.clues.size > 0) {
+        const clueRow = document.createElement("div");
+        clueRow.className = "clue-chip-row";
+        state.clues.forEach((cid) => {
+          const cl = S.CLUES[cid];
+          if (!cl) return;
+          const chip = document.createElement("span");
+          chip.className = "clue-chip";
+          chip.title = `${cl.desc} (Kliknij, aby otworzyć notatnik)`;
+          chip.textContent = `${cl.icon} ${cl.title}`;
+          chip.addEventListener("click", openCluesModal);
+          clueRow.appendChild(chip);
+        });
+        ticketsListEl.appendChild(clueRow);
+      }
+
+      if (sides.length > 0) {
+        const div = document.createElement("div");
+        div.className = "quest-side-divider";
+        div.textContent = "Opcjonalne (bez pośpiechu)";
+        ticketsListEl.appendChild(div);
+        sides.forEach((sq) => ticketsListEl.appendChild(makeQuestCard(sq, false)));
+      }
+      return;
+    }
+
     const count = state.tickets.length;
     ticketBadgeEl.textContent = formatThreadsLabel(count);
     ticketBadgeEl.classList.toggle("calm", count === 0);
@@ -2120,6 +2552,25 @@
     if (!near) return;
     h.interactAnim = { type: "talk_wave", timer: 0.85, maxTimer: 0.85 };
 
+    if (state.storyMode && S) {
+      const targetName = near.type === "kinga" ? "Kinga" : near.type === "npc" ? near.npc.name : (near.hero ? near.hero.name : "");
+      const matchQuest = [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => {
+        if (q.npcName === targetName) return true;
+        if (q.id === "q3_proxmox" && targetName === "Jacek") return true;
+        if (q.id === "q2_mirek" && targetName === "Mirek") return true;
+        return false;
+      });
+      if (matchQuest) {
+        if (near.type === "npc" && W3D.triggerNPCWave) W3D.triggerNPCWave(near.npc, h.x3d, h.z3d);
+        if (near.type === "kinga") {
+          const kingaNpc = W3D.getNPCs().find((n) => n.name === "Kinga");
+          if (kingaNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(kingaNpc, h.x3d, h.z3d);
+        }
+        startStoryQuest(matchQuest.id);
+        return;
+      }
+    }
+
     if (near.type === "kinga") {
       const kingaNpc = W3D.getNPCs().find((n) => n.name === "Kinga");
       if (kingaNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(kingaNpc, h.x3d, h.z3d);
@@ -2286,6 +2737,24 @@
     }
 
     const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
+    if (state.storyMode && S) {
+      const qHere = curRoom ? [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => q.roomId === curRoom.id) : null;
+      if (qHere) {
+        if (nearNPC) {
+          const nearName = nearNPC.type === "kinga" ? "Kinga" : nearNPC.type === "npc" ? nearNPC.npc.name : nearNPC.hero.name;
+          if (nearName === qHere.npcName) talkPrompt.classList.add("hidden");
+        }
+        interactPrompt.classList.remove("hidden");
+        const placeLabel = curRoom.outdoor ? "Dziedziniec • Palarnia" : curRoom.id === "f0_recepcja" ? "Hol Główny 001" : `Pokój ${curRoom.num}`;
+        interactTitle.textContent = `${placeLabel} • ${qHere.headline}`;
+        interactActions.innerHTML = `<button class="interact-btn" id="btn-do-story">[G] ${escapeHtml(qHere.actionLabel || "Rozpocznij scenę")}</button>`;
+        document.getElementById("btn-do-story").onclick = () => startStoryQuest(qHere.id);
+      } else {
+        interactPrompt.classList.add("hidden");
+      }
+      repairHud.classList.add("hidden");
+      return;
+    }
     const roomTicket = curRoom ? state.tickets.find((t) => t.roomId === curRoom.id) : null;
 
     if (roomTicket) {
@@ -2652,31 +3121,31 @@
   }
 
   function updateSimulation(dt) {
-    const dayCfg = D.DAYS[state.dayIndex];
-
-    if (state.kingaTalkCooldown > 0) state.kingaTalkCooldown = Math.max(0, state.kingaTalkCooldown - dt);
-    if (state.coffeeCooldown > 0) state.coffeeCooldown = Math.max(0, state.coffeeCooldown - dt);
-    if (state.kingaVisionTimer > 0) {
-      state.kingaVisionTimer = Math.max(0, state.kingaVisionTimer - dt);
-      if (state.kingaVisionTimer <= 0) state.kingaVisionRooms = [];
-    }
-    if (state.crisisActive) {
-      state.serverHealth = Math.max(0, state.serverHealth - dt * 0.95);
-      state.directorStress = Math.min(100, state.directorStress + dt * 0.35 * dayCfg.decayMult);
-    } else {
-      state.crisisTimer -= dt;
-      if (state.crisisTimer <= 0) {
-        state.crisisTimer = Math.max(52, 85 - state.dayIndex * 8);
-        state.crisisActive = true;
-        crisisBanner.classList.remove("hidden");
-        SFX.alarm();
-        addLog("W Księgowości ktoś kliknął „Faktura_ZUS_2026.pdf.exe”. Po piętrach niesie się alarm — czas na sztafetę ekipy!", "bad", "Zwrot akcji");
-      }
+    if (state.storyToastTimer > 0) {
+      state.storyToastTimer -= dt;
+      if (state.storyToastTimer <= 0 && storyToast) storyToast.classList.add("hidden");
     }
     if (state.accessToastTimer > 0) {
       state.accessToastTimer -= dt;
       if (state.accessToastTimer <= 0) accessToast.classList.add("hidden");
     }
+    if (state.kingaTalkCooldown > 0) state.kingaTalkCooldown = Math.max(0, state.kingaTalkCooldown - dt);
+    if (state.coffeeCooldown > 0) state.coffeeCooldown = Math.max(0, state.coffeeCooldown - dt);
+    if (state.serverShieldTimer > 0) state.serverShieldTimer = Math.max(0, state.serverShieldTimer - dt);
+
+    if (state.storyMode && S) {
+      // Spokojny tryb fabularny: ZERO losowego nawalania zadaniami i ZERO przegrywania przez bezczynność!
+      const act = S.ACTS.find((a) => a.num === state.storyAct) || S.ACTS[0];
+      if (state.gameMinutes < act.timeEnd - 4) {
+        state.gameMinutes = Math.min(act.timeEnd - 4, state.gameMinutes + dt * 0.16);
+      }
+      updateElevatorSystem(dt);
+      state.heroes.forEach((h) => updateHero(h, dt));
+      resolveCharacterSeparation();
+      return;
+    }
+
+    const dayCfg = D.DAYS[state.dayIndex];
 
     state.gameMinutes += dt * GAME_MIN_PER_REAL_SEC;
     if (state.gameMinutes >= SHIFT_END_MIN) {
@@ -2771,7 +3240,7 @@
       if (cstatus) {
         if (h.busyTimer > 0) cstatus.textContent = `📦 ${h.busyReason} (${Math.ceil(h.busyTimer)}s)`;
         else if (h.afk) cstatus.textContent = `AFK: ${h.afkReason}`;
-        else if (h.isSmoking) cstatus.textContent = `🚬 Swag Life (Dwór)`;
+        else if (h.isSmoking) cstatus.textContent = `🚬 Na fajce (Palarnia)`;
         else if (h.aiPhase === "riding_elev") cstatus.textContent = `🛗 Jedzie windą ${h.assignedElevIdx === 1 ? "B" : "A"}`;
         else if (h.aiPhase === "waiting_elev") {
           const el = state.elevators[h.assignedElevIdx || 0];
@@ -2801,7 +3270,7 @@
 
   function updateHUD() {
     const r = ensureHudRefs();
-    const dayTxt = D.DAYS[state.dayIndex].name.toUpperCase();
+    const dayTxt = state.storyMode ? "PIĄTEK" : D.DAYS[state.dayIndex].name.toUpperCase();
     const clkTxt = formatTime(state.gameMinutes);
     if (r.dayName.textContent !== dayTxt) r.dayName.textContent = dayTxt;
     if (r.clockVal.textContent !== clkTxt) r.clockVal.textContent = clkTxt;
@@ -2830,10 +3299,50 @@
   }
 
   function openPauseMenu() {
-    if (!state.running || MG.active) return;
+    if (!state.running || MG.active || state.dialogueOpen) return;
     state.paused = true;
-    document.getElementById("pause-day-info").textContent = `${D.DAYS[state.dayIndex].name} • ${formatTime(state.gameMinutes)}`;
+    if (cluesModal) cluesModal.classList.add("hidden");
+    document.getElementById("pause-day-info").textContent = state.storyMode
+      ? `Operacja Piątek • Akt ${state.storyAct}/5 • ${formatTime(state.gameMinutes)}`
+      : `${D.DAYS[state.dayIndex].name} • ${formatTime(state.gameMinutes)}`;
     pauseModal.classList.remove("hidden");
+  }
+
+  function openCluesModal() {
+    if (!state.storyMode || !S || !cluesModal || state.dialogueOpen || MG.active) return;
+    state.paused = true;
+    pauseModal.classList.add("hidden");
+    const allClues = Object.values(S.CLUES);
+    const badge = document.getElementById("clues-count-badge");
+    if (badge) badge.textContent = `${state.clues.size} / ${allClues.length}`;
+    const listEl = document.getElementById("clues-list");
+    if (listEl) {
+      listEl.innerHTML = allClues.map((cl) => {
+        const found = state.clues.has(cl.id);
+        return `
+          <div class="clue-row ${found ? "" : "locked"}">
+            <div class="clue-row-icon">${found ? cl.icon : "❔"}</div>
+            <div>
+              <div class="clue-row-title">${escapeHtml(found ? cl.title : "Nieodkryty trop")}</div>
+              <div class="clue-row-desc">${escapeHtml(found ? cl.desc : "Prowadź rozmowy i rozwiązuj kolejne sceny fabularne, aby odkryć tę poszlakę.")}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+    const decEl = document.getElementById("clues-decisions");
+    if (decEl) {
+      decEl.innerHTML = state.decisions.length
+        ? state.decisions.map((d) => `<div class="clue-dec-item"><strong>${escapeHtml(d.time)} · Akt ${d.act}</strong> — ${escapeHtml(d.text)}</div>`).join("")
+        : `<div class="clue-dec-empty">Brak zapisanych decyzji — przed Tobą pierwsze wybory!</div>`;
+    }
+    cluesModal.classList.remove("hidden");
+  }
+
+  function closeCluesModal() {
+    if (!cluesModal) return;
+    cluesModal.classList.add("hidden");
+    state.paused = false;
   }
 
   function resumeFromPauseMenu() {
@@ -2845,7 +3354,11 @@
   function exitToMainMenu() {
     state.running = false;
     state.paused = false;
+    state.dialogueOpen = false;
     pauseModal.classList.add("hidden");
+    if (cluesModal) cluesModal.classList.add("hidden");
+    if (dialogueModal) dialogueModal.classList.add("hidden");
+    if (storyToast) storyToast.classList.add("hidden");
     repairHud.classList.add("hidden");
     swagOverlay.classList.add("hidden");
     crisisBanner.classList.add("hidden");
@@ -2854,8 +3367,10 @@
   }
 
   function openShop() {
+    if (MG.active || state.dialogueOpen) return;
     state.paused = true;
     pauseModal.classList.add("hidden");
+    if (cluesModal) cluesModal.classList.add("hidden");
     document.getElementById("shop-budget-val").textContent = `${state.budget} pkt`;
     const grid = document.getElementById("shop-items-grid");
     grid.innerHTML = "";
@@ -2908,6 +3423,18 @@
     state.tickets = [];
     lastTicketSig = "";
     state.activeChallenge = null;
+    state.storyAct = 1;
+    state.activeMainQuestId = S ? S.QUESTS[0].id : null;
+    state.completedQuests.clear();
+    state.clues.clear();
+    state.flags.clear();
+    state.decisions = [];
+    state.endingId = null;
+    state.dialogueOpen = false;
+    state.storyToastTimer = 0;
+    if (dialogueModal) dialogueModal.classList.add("hidden");
+    if (storyToast) storyToast.classList.add("hidden");
+    if (cluesModal) cluesModal.classList.add("hidden");
     state.upgrades.clear();
     state.spawnTimer = 10.0;
     state.auditTimer = 50;
@@ -2943,29 +3470,75 @@
     state.activeElevatorIdx = 0;
     updateSelectionUI();
     _lastChapterSig = "";
-    updateHUD();
-
-    addLog(`${D.DAYS[dayIdx].desc} Ekipa zaczyna dzień na piętrach 0, 1, 2 i 5.`, "info", `Odcinek ${dayIdx + 1}: ${D.DAYS[dayIdx].subtitle}`);
-    if (dayIdx === 0) {
-      const canonTpl = D.TICKETS.find((t) => t.id === "t_dok_ploter");
-      const juniorTpl = D.TICKETS.find((t) => t.id === "t_fin_kabel");
-      spawnTicket(canonTpl || null);
-      spawnTicket(juniorTpl || null);
+    if (state.storyMode && S) {
+      syncStoryMarkers();
+      renderTicketsUI();
+      updateCrewCardsUI();
+      updateHUD();
+      const activeH = state.heroes.find((h) => h.id === state.selectedHeroId);
+      if (activeH) {
+        if (W3D.setCameraYaw) W3D.setCameraYaw(activeH.rotY);
+        updateInteractionUI(activeH);
+      }
+      const act1 = S.ACTS[0];
+      showStoryToast("AKT 1 / 5", act1.title);
+      addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
     } else {
-      spawnTicket();
-      spawnTicket();
+      updateCrewCardsUI();
+      updateHUD();
+      addLog(`${D.DAYS[dayIdx].desc} Ekipa zaczyna dzień na piętrach 0, 1, 2 i 5.`, "info", `Odcinek ${dayIdx + 1}: ${D.DAYS[dayIdx].subtitle}`);
+      if (dayIdx === 0) {
+        const canonTpl = D.TICKETS.find((t) => t.id === "t_dok_ploter");
+        const juniorTpl = D.TICKETS.find((t) => t.id === "t_fin_kabel");
+        spawnTicket(canonTpl || null);
+        spawnTicket(juniorTpl || null);
+      } else {
+        spawnTicket();
+        spawnTicket();
+      }
     }
     enterFullscreen();
   }
 
-  function endGame(victory, reason) {
+  function endGame(victory, reason, storyEnd = null) {
     state.running = false;
     repairHud.classList.add("hidden");
     swagOverlay.classList.add("hidden");
     coffeePrompt.classList.add("hidden");
     crisisBanner.classList.add("hidden");
+    if (dialogueModal) dialogueModal.classList.add("hidden");
+    if (storyToast) storyToast.classList.add("hidden");
+    if (cluesModal) cluesModal.classList.add("hidden");
     exitFullscreen();
     const modal = document.getElementById("end-modal");
+    if (storyEnd && state.storyMode) {
+      document.getElementById("end-badge").textContent = storyEnd.badge;
+      document.getElementById("end-title").textContent = storyEnd.title;
+      document.getElementById("end-subtitle").textContent = storyEnd.subtitle;
+      const gradeEl = document.getElementById("end-grade");
+      gradeEl.textContent = storyEnd.grade;
+      gradeEl.style.color = "#fbbf24";
+      const totalClues = S ? Object.keys(S.CLUES).length : 5;
+      const decHtml = state.decisions.slice(-3).map((d) => {
+        const cleanTxt = d.text.length > 74 ? `${d.text.slice(0, 73).trim()}…` : d.text;
+        return `<div class="end-stat full"><span>${escapeHtml(d.time)} · Akt ${d.act}</span><strong>${escapeHtml(cleanTxt)}</strong></div>`;
+      }).join("");
+      const secretNote = state.endingId === "secret"
+        ? `<div class="end-stat full" style="border-color:#fbbf24;color:#fde68a;"><span>Warunek sekretnego finału</span><strong style="color:#fde68a;">Odblokowano (5/5 tropów, dowód USB, brak blefu, Audyt ≥90%)</strong></div>`
+        : "";
+      document.getElementById("end-stats").innerHTML = `
+        <div class="end-stat"><span>Ukończone zadania:</span><strong>${state.completedQuests.size}</strong></div>
+        <div class="end-stat"><span>Zebrane tropy 🔍:</span><strong>${state.clues.size}/${totalClues}</strong></div>
+        <div class="end-stat"><span>Audyt KRI/IOD:</span><strong>${Math.round(state.auditScore)}%</strong></div>
+        <div class="end-stat"><span>Stres Dyrektora:</span><strong>${Math.round(state.directorStress)}%</strong></div>
+        ${secretNote}
+        ${decHtml}
+      `;
+      document.getElementById("btn-next-day").style.display = "none";
+      document.getElementById("btn-restart-day").textContent = "Zagraj historię ponownie (inne wybory) 🔄";
+      modal.classList.remove("hidden");
+      return;
+    }
     document.getElementById("end-badge").textContent = victory ? "ZMIANA UKOŃCZONA" : "KRYZYS W CENTRALI";
     document.getElementById("end-title").textContent = victory ? "15:30 – PRZETRWAŁEŚ!" : "KONIEC GRY!";
     document.getElementById("end-subtitle").textContent = reason;
@@ -3005,6 +3578,12 @@
     document.getElementById("btn-restart-day").addEventListener("click", () => startDay(state.dayIndex));
 
     document.getElementById("btn-resume-game").addEventListener("click", resumeFromPauseMenu);
+    const btnPauseClues = document.getElementById("btn-pause-clues");
+    if (btnPauseClues) btnPauseClues.addEventListener("click", openCluesModal);
+    const btnChapterClues = document.getElementById("chapter-clues");
+    if (btnChapterClues) btnChapterClues.addEventListener("click", openCluesModal);
+    const btnCloseClues = document.getElementById("btn-close-clues");
+    if (btnCloseClues) btnCloseClues.addEventListener("click", closeCluesModal);
     document.getElementById("btn-pause-shop").addEventListener("click", openShop);
     document.getElementById("btn-pause-mute").addEventListener("click", (e) => {
       const muted = SFX.toggleMute();
@@ -3014,7 +3593,11 @@
     document.getElementById("btn-exit-to-menu").addEventListener("click", exitToMainMenu);
 
     document.getElementById("btn-exit-swag").addEventListener("click", () => {
-      openMirekSmokeNegotiation(null, null);
+      if (state.storyMode && getActiveMainQuest()?.id === "q2_mirek") {
+        startStoryQuest("q2_mirek");
+      } else {
+        openMirekSmokeNegotiation(null, null);
+      }
     });
 
     if (btnOpenCrisis) {
@@ -3070,6 +3653,17 @@
     });
 
     window.addEventListener("keydown", (e) => {
+      if (state.dialogueOpen) {
+        if (e.repeat) return;
+        if (e.code === "Enter" || e.code === "Space") {
+          e.preventDefault();
+          if (_dlgChoiceKeys[0]) _dlgChoiceKeys[0]();
+        } else if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+          const idx = Number(e.key) - 1;
+          if (_dlgChoiceKeys[idx]) _dlgChoiceKeys[idx]();
+        }
+        return;
+      }
       keysPressed.add(e.code);
       if (e.key >= "1" && e.key <= "5" && state.running && !MG.active) {
         const hero = state.heroes[Number(e.key) - 1];
@@ -3097,12 +3691,16 @@
           if (fixBtn) fixBtn.click();
         }
       } else if (e.code === "KeyG" && state.running && !MG.active) {
+        const storyBtn = document.getElementById("btn-do-story");
+        if (storyBtn) { storyBtn.click(); return; }
         const mgBtn = document.getElementById("btn-do-mg");
         if (mgBtn) mgBtn.click();
       } else if (e.code === "KeyF" && state.running && !MG.active) {
         triggerNPCInteraction();
       } else if (e.code === "Escape" && state.running && !MG.active) {
-        if (!document.getElementById("shop-modal").classList.contains("hidden")) {
+        if (cluesModal && !cluesModal.classList.contains("hidden")) {
+          closeCluesModal();
+        } else if (!document.getElementById("shop-modal").classList.contains("hidden")) {
           closeShop();
         } else if (pauseModal.classList.contains("hidden")) {
           openPauseMenu();

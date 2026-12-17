@@ -4565,6 +4565,7 @@ window.World3D = (function () {
     getCollectibles: () => collectibles,
     getElevatorsMeta: () => [{ id: 0, name: "Winda A", zCenter: 1.9 }, { id: 1, name: "Winda B", zCenter: -1.9 }],
     getCameraYaw: () => camState.yaw,
+    setCameraYaw: (rotY) => { camState.yaw = Math.PI + rotY; camState.pitch = -0.04; },
     hasLineOfSight,
     getLookDot,
     getNearestInteractive: (h, maxDist = 1.32) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
