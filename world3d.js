@@ -32,6 +32,9 @@ window.World3D = (function () {
   let serverAnim = { doorPivot: null, blade: null, baseZ: 0, fan: null };
   let plotterAnim = { paper: null, baseZ: 0, carriage: null, baseX: 0 };
   let npcList = [];
+  let seatRegistry = [];
+  let elevCallPanels = {};
+  let corridorWalkers = [];
   let meetingGroups = [];
   let lastMumbleTime = -10;
   let subtitleState = { timer: 0, speaker: "", unit: "", text: "", color: "#38bdf8" };
@@ -221,6 +224,92 @@ window.World3D = (function () {
     const tex = new THREE.CanvasTexture(c);
     texCache[k] = tex;
     return tex;
+  }
+
+  function makeElevatorTransomTexture(label, floorTxt, dir = 0, isLocked = false) {
+    const k = `elvT|${label}|${floorTxt}|${dir}|${isLocked ? 1 : 0}`;
+    if (texCache[k]) return texCache[k];
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    // Ciemny panel LED ze stali szczotkowanej
+    ctx.fillStyle = isLocked ? "#2a0a0d" : "#0b1220";
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = isLocked ? "#ef4444" : "#334155";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 504, 120);
+    // Lewy kafelek szybu (A / B)
+    ctx.fillStyle = isLocked ? "#7f1d1d" : "#11223d";
+    ctx.fillRect(16, 16, 118, 96);
+    ctx.strokeStyle = isLocked ? "#f87171" : "#38bdf8";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 18, 114, 92);
+    ctx.fillStyle = isLocked ? "#fecaca" : "#e0f2fe";
+    ctx.font = "bold 68px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 75, 68);
+    // Pionowy separator
+    ctx.fillStyle = isLocked ? "#7f1d1d" : "#1e293b";
+    ctx.fillRect(156, 20, 4, 88);
+    // Środek: aktualne piętro kabiny
+    ctx.fillStyle = isLocked ? "#f87171" : "#f8fafc";
+    ctx.font = floorTxt.length >= 3 ? "bold 56px Segoe UI, sans-serif" : "bold 72px Segoe UI, sans-serif";
+    ctx.fillText(floorTxt, 270, 68);
+    // Prawy separator
+    ctx.fillStyle = isLocked ? "#7f1d1d" : "#1e293b";
+    ctx.fillRect(380, 20, 4, 88);
+    // Prawa strona: czyste, płaskie, geometryczne strzałki ▲ i ▼ (bez koślawych stożków!)
+    const drawTri = (cx, cy, up, active, color) => {
+      ctx.beginPath();
+      if (up) {
+        ctx.moveTo(cx, cy - 17);
+        ctx.lineTo(cx + 22, cy + 15);
+        ctx.lineTo(cx - 22, cy + 15);
+      } else {
+        ctx.moveTo(cx, cy + 17);
+        ctx.lineTo(cx + 22, cy - 15);
+        ctx.lineTo(cx - 22, cy - 15);
+      }
+      ctx.closePath();
+      ctx.fillStyle = active ? color : (isLocked ? "#450a0a" : "#1e293b");
+      ctx.fill();
+      ctx.strokeStyle = active ? color : (isLocked ? "#7f1d1d" : "#334155");
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    };
+    if (isLocked) {
+      ctx.fillStyle = "#f87171";
+      ctx.font = "bold 46px Segoe UI, sans-serif";
+      ctx.fillText("✕", 446, 68);
+    } else {
+      drawTri(446, 40, true, dir > 0, "#10b981");
+      drawTri(446, 88, false, dir < 0, "#f59e0b");
+    }
+    const tex = new THREE.CanvasTexture(c);
+    texCache[k] = tex;
+    return tex;
+  }
+
+  function registerSeat(cfg) {
+    if (!cfg) return null;
+    const seat = {
+      id: cfg.id || `seat_${seatRegistry.length}`,
+      floor: cfg.floor,
+      x: cfg.x,
+      z: cfg.z,
+      y: cfg.floor * FLOOR_H,
+      rotY: cfg.rotY || 0,
+      standX: cfg.standX !== undefined ? cfg.standX : cfg.x,
+      standZ: cfg.standZ !== undefined ? cfg.standZ : cfg.z,
+      roomId: cfg.roomId || null,
+      isDesk: !!cfg.isDesk,
+      isConf: !!cfg.isConf,
+      label: cfg.label || "Krzesło"
+    };
+    seatRegistry.push(seat);
+    return seat;
   }
 
   function makeSquareBadgeTexture(text, bg = "#0f172a", fg = "#f8fafc", border = "#38bdf8", fontPx = 74) {
@@ -902,10 +991,21 @@ window.World3D = (function () {
       addFurnCollider(floor, x, z, Math.max(0.25, cw * 0.92), Math.max(0.25, cd * 0.92));
     }
     if (window.WorldInteract) {
-      return window.WorldInteract.register({
+      const reg = window.WorldInteract.register({
         id, kind, floor, x, z, yOff: opts.yOff || 0, label, group: built.group, anim: built.anim,
         radius: opts.radius || (kind === "artwork" || kind === "clock" ? 2.4 : 1.95), meta: opts.meta || {}
       });
+      if (kind === "chair") {
+        registerSeat({
+          id: `seat_${id}`,
+          floor, x, z, rotY: ry || 0,
+          standX: x + Math.sin(ry || 0) * 0.62,
+          standZ: z + Math.cos(ry || 0) * 0.62,
+          roomId: opts.roomId || getRoomAt(x, z, floor),
+          isDesk: false, isConf: false, label
+        });
+      }
+      return reg;
     }
     return null;
   }
@@ -1278,6 +1378,19 @@ window.World3D = (function () {
       const cw = Math.abs(Math.cos(rotY)) * built.w + Math.abs(Math.sin(rotY)) * built.d;
       const cd = Math.abs(Math.sin(rotY)) * built.w + Math.abs(Math.cos(rotY)) * built.d;
       addFurnCollider(floor, x, z, cw, cd);
+      // Rejestrujemy krzesło biurowe jako siadalne stanowisko!
+      const chDist = opts.executive ? 0.72 : 0.70;
+      const sx = x - Math.sin(rotY) * chDist;
+      const sz = z - Math.cos(rotY) * chDist;
+      registerSeat({
+        id: `desk_seat_${floor}_${Math.round(x * 10)}_${Math.round(z * 10)}`,
+        floor, x: sx, z: sz, rotY,
+        standX: sx + Math.cos(rotY) * 0.68,
+        standZ: sz - Math.sin(rotY) * 0.68,
+        roomId: roomId || getRoomAt(x, z, floor),
+        isDesk: true, isConf: false,
+        label: "Fotel przy biurku"
+      });
       if (registerScreen && roomId && built.screenMesh) {
         const normalTex = built.screenMesh.material.map;
         const workTex = WA.initShared ? WA.initShared().TEX.screenExcel : makeMonitorTexture("excel");
@@ -1344,6 +1457,15 @@ window.World3D = (function () {
       const arm = new THREE.Mesh(c.arm, c.frame); arm.position.set(ax, 0.61, 0.02); g.add(arm);
     });
     addInt(floor, g);
+    registerSeat({
+      id: `conf_seat_${floor}_${Math.round(x * 10)}_${Math.round(z * 10)}`,
+      floor, x, z, rotY,
+      standX: x - Math.sin(rotY) * 0.56,
+      standZ: z - Math.cos(rotY) * 0.56,
+      roomId: getRoomAt(x, z, floor),
+      isDesk: false, isConf: true,
+      label: "Krzesło konferencyjne"
+    });
   }
 
   function getMeetingSeatList(tx, tz, tw, td, count, mode = "auto") {
@@ -2302,27 +2424,64 @@ window.World3D = (function () {
       ev.doorL[L] = { mesh: dL, baseZ: ez - 0.425, locked: isLockedFloor };
       ev.doorR[L] = { mesh: dR, baseZ: ez + 0.425, locked: isLockedFloor };
 
-      const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.18, 0.34),
-        new THREE.MeshBasicMaterial({ map: makeSignTexture(`${ev.id === 0 ? "A" : "B"}  │  ${L === 0 ? "0" : ["I","II","III","IV","V","VI"][L - 1]}`, "#0b1220", isLockedFloor ? "#fca5a5" : "#e0f2fe", isLockedFloor ? "#ef4444" : "#38bdf8", 34) })
-      );
-      sign.position.set(-1.46, y + 2.56, ez);
+      // Płaski, idealnie wyrównany panel LED nad drzwiami windy (A/B | piętro kabiny | ▲▼) — ZERO koślawych stożków 3D!
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 1.38), MAT.darkTrim);
+      housing.position.set(-1.485, y + 2.55, ez);
+      const romanFloor = ["0", "I", "II", "III", "IV", "V", "VI"][ev.floor] || String(ev.floor);
+      const signMat = new THREE.MeshBasicMaterial({ map: makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", romanFloor, 0, isLockedFloor) });
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.30, 0.30), signMat);
+      sign.position.set(-1.456, y + 2.55, ez);
       sign.rotation.y = Math.PI / 2;
-      addArch(sign);
-      if (!isLockedFloor) {
-        const upArr = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 3), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
-        upArr.position.set(-1.46, y + 2.57, ez + 0.78);
-        upArr.rotation.y = Math.PI / 2;
-        const dnArr = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 3), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
-        dnArr.position.set(-1.46, y + 2.53, ez - 0.78);
-        dnArr.rotation.z = Math.PI;
-        dnArr.rotation.y = Math.PI / 2;
-        protect(upArr, dnArr);
-        addArch(upArr, dnArr);
-        if (!ev.arrows) ev.arrows = {};
-        ev.arrows[L] = { up: upArr, down: dnArr };
-      }
+      protect(sign);
+      addArch(housing, sign);
+      if (!ev.transoms) ev.transoms = {};
+      ev.transoms[L] = { mesh: sign, mat: signMat, locked: isLockedFloor, lastKey: "" };
     });
+
+    // Fizyczny panel przywołania windy na ścianie między szybami A i B (x = -1.475, z = 0.0, pod zegarem!)
+    {
+      const panelGroup = new THREE.Group();
+      panelGroup.position.set(-1.472, y + 1.24, 0.0);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.44, 0.22), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.40, 0.18), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
+      panelGroup.add(plate, bezel);
+      const upMat = new THREE.MeshBasicMaterial({ color: isLockedFloor ? 0x7f1d1d : 0x334155 });
+      const dnMat = new THREE.MeshBasicMaterial({ color: isLockedFloor ? 0x7f1d1d : 0x334155 });
+      const ringMat = new THREE.MeshBasicMaterial({ color: isLockedFloor ? 0xef4444 : 0x475569 });
+      let upBtn = null, dnBtn = null, upRim = null, dnRim = null;
+      if (isLockedFloor) {
+        const lockBadge = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.12, 0.12),
+          new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture("🔒", "#450a0a", "#fca5a5", "#ef4444", 66) })
+        );
+        lockBadge.position.set(0.026, 0.0, 0.0);
+        lockBadge.rotation.y = Math.PI / 2;
+        panelGroup.add(lockBadge);
+      } else {
+        if (L < 5) {
+          upRim = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.095, 0.095), ringMat.clone());
+          upRim.position.set(0.024, L === 0 ? 0.0 : 0.085, 0.0);
+          upBtn = new THREE.Mesh(new THREE.PlaneGeometry(0.078, 0.078), new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture("▲", "#0f172a", "#e2e8f0", "#38bdf8", 74) }));
+          upBtn.position.set(0.032, L === 0 ? 0.0 : 0.085, 0.0);
+          upBtn.rotation.y = Math.PI / 2;
+          panelGroup.add(upRim, upBtn);
+        }
+        if (L > 0) {
+          dnRim = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.095, 0.095), ringMat.clone());
+          dnRim.position.set(0.024, L === 5 ? 0.0 : -0.085, 0.0);
+          dnBtn = new THREE.Mesh(new THREE.PlaneGeometry(0.078, 0.078), new THREE.MeshBasicMaterial({ map: makeSquareBadgeTexture("▼", "#0f172a", "#e2e8f0", "#f59e0b", 74) }));
+          dnBtn.position.set(0.032, L === 5 ? 0.0 : -0.085, 0.0);
+          dnBtn.rotation.y = Math.PI / 2;
+          panelGroup.add(dnRim, dnBtn);
+        }
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.022, 0.08), upMat);
+        led.position.set(0.026, 0.165, 0.0);
+        panelGroup.add(led);
+        elevCallPanels[L] = { group: panelGroup, upRim, dnRim, led, upMat, dnMat, floor: L };
+      }
+      protect(panelGroup);
+      addArch(panelGroup);
+    }
 
     // Klatka schodowa po PRAWEJ stronie holu (x: +0.8..+4.8, drzwi przy x = +0.8, z = +2.15)
     addDoorWallZ(`stair_d_${L}`, L, 0.8, -3.8, 3.8, 2.15, MAT.wallCore, false, 1.45, 2.25, isLockedFloor ? `🔒 ${["0","I","II","III","IV","V","VI"][L]}` : `${["0","I","II","III","IV","V","VI"][L]}`, false, isLockedFloor);
@@ -2488,6 +2647,68 @@ window.World3D = (function () {
     });
   }
 
+  function spawnCorridorWalkers() {
+    const people = [
+      ["Pani Magda", "#0284c7", "#451a03", { female: true, skirt: "pencil", hairStyle: "bun", glasses: true, unit: "Wydział Organizacji" }],
+      ["Inż. Paweł", "#15803d", "#3f2008", { hairStyle: "short", vest: true, vestColor: 0xeab308, unit: "Wydział Utrzymania Dróg" }],
+      ["Spec. Kasia", "#be185d", "#fde047", { female: true, hairStyle: "ponytail", scarf: 0x38bdf8, unit: "Wydział Planowania Finansowego" }],
+      ["Ref. Michał", "#475569", "#1e293b", { glasses: true, shirtInner: 0xf8fafc, tie: 0x1d4ed8, unit: "Wydział Zamówień Publicznych" }],
+      ["Anal. Ania", "#7c3aed", "#92400e", { female: true, hairStyle: "bob", glasses: true, unit: "Biuro Finansowania Projektów" }],
+      ["Inż. Tomek", "#0f766e", "#64748b", { mustache: true, unit: "Wydział Realizacji Inwestycji" }],
+      ["Spec. Julia", "#e11d48", "#451a03", { female: true, hairStyle: "long", unit: "Biuro Kontroli i Audytu" }],
+      ["Kurier Darek", "#ea580c", "#334155", { hairStyle: "cap", capCol: 0x1e293b, unit: "Poczta / Kancelaria" }]
+    ];
+    const floorRoutes = {
+      1: [
+        { pts: [[-17.2, 4.8], [-0.35, 4.8], [17.2, 4.8]], loop: false, start: 0 },
+        { pts: [[-17.2, -4.8], [-0.35, -4.8], [17.2, -4.8]], loop: false, start: 2 },
+        { pts: [[-8.5, 4.8], [-0.35, 4.8], [-0.35, -4.8], [8.5, -4.8]], loop: false, start: 1 },
+        { pts: [[-17.2, 4.8], [-17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 0 },
+        { pts: [[17.2, 4.8], [17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 2 }
+      ],
+      2: [
+        { pts: [[-17.2, 4.8], [-0.35, 4.8], [17.2, 4.8]], loop: false, start: 2 },
+        { pts: [[-17.2, -4.8], [-0.35, -4.8], [17.2, -4.8]], loop: false, start: 0 },
+        { pts: [[-9.5, -4.8], [-0.35, -4.8], [-0.35, 4.8], [9.5, 4.8]], loop: false, start: 2 },
+        { pts: [[-17.2, 4.8], [-17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 2 },
+        { pts: [[17.2, 4.8], [17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 1 }
+      ],
+      5: [
+        { pts: [[-17.2, 4.8], [-0.35, 4.8], [17.2, 4.8]], loop: false, start: 1 },
+        { pts: [[-17.2, -4.8], [-0.35, -4.8], [17.2, -4.8]], loop: false, start: 0 },
+        { pts: [[-10.0, 4.8], [-0.35, 4.8], [-0.35, -4.8], [10.0, -4.8]], loop: false, start: 0 },
+        { pts: [[-17.2, 4.8], [-17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 1 },
+        { pts: [[17.2, 4.8], [17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 3 }
+      ],
+      0: [
+        { pts: [[1.2, 5.2], [2.2, 8.8], [-0.6, 9.0], [-0.6, 5.2]], loop: true, start: 0 },
+        { pts: [[-0.35, -2.6], [-0.35, 5.4], [1.1, 5.4], [1.1, 8.8]], loop: false, start: 1 }
+      ]
+    };
+    let pIdx = 0;
+    [0, 1, 2, 5].forEach((fl) => {
+      const y = fl * FLOOR_H;
+      const rList = floorRoutes[fl] || [];
+      rList.forEach((rt, ri) => {
+        const pd = people[pIdx % people.length];
+        pIdx++;
+        const st = rt.pts[rt.start % rt.pts.length];
+        const npc = spawnRoomNPC(
+          null, pd[0], pd[1], pd[2], "#fbd3b6", st[0], y, st[1], st[0], st[1],
+          { ...pd[3], seated: false, isPrimaryWorker: false, isMeeting: false, badgeColor: "#38bdf8" }
+        );
+        npc.isCorridorWalker = true;
+        npc.corridorRoute = rt.pts;
+        npc.corridorLoop = !!rt.loop;
+        npc.corridorIdx = (rt.start + (ri % 2 === 0 ? 1 : 0)) % rt.pts.length;
+        npc.corridorDir = 1;
+        npc.corridorPause = 0.2 + (ri % 3) * 0.6;
+        npc.corridorSpeed = 1.08 + (pIdx % 4) * 0.12;
+        corridorWalkers.push(npc);
+      });
+    });
+  }
+
   function buildCollectiblesAndCoffee3D() {
     // Ekspres do kawy w 501 Baza IT (Piętro 5: x = -24.2, z = 10.6)
     const y5 = 5 * FLOOR_H;
@@ -2581,14 +2802,21 @@ window.World3D = (function () {
       if (nx >= fc.minX && nx <= fc.maxX && nz >= fc.minZ && nz <= fc.maxZ) return false;
     }
 
-    // Dwie niezależne windy po LEWEJ
+    // Dwie niezależne windy po LEWEJ (pełny ruch wewnątrz kabiny podczas jazdy, ZERO wyjścia przez zamknięte drzwi!)
     const elevStates = state && state.elevators ? state.elevators : elevators;
     for (let i = 0; i < elevators.length; i++) {
       const es = elevStates[i] || elevators[i];
+      const ez = elevators[i].zCenter;
+      const inCabBounds = nx >= -4.35 && nx <= -1.92 && nz >= ez - 1.22 && nz <= ez + 1.22;
+      const isRidingThis = !!(h && es.ridingHeroId && h.id === es.ridingHeroId && es.ridePhase !== "idle");
+      const heroInThisCabNow = !!(h && h.x3d >= -4.45 && h.x3d <= -1.90 && Math.abs(h.z3d - ez) <= 1.28);
+      if (es.doorsClosed && (isRidingThis || (heroInThisCabNow && Math.round(es.floor) === fl))) {
+        return inCabBounds;
+      }
+      if (inCabBounds && (isRidingThis || (heroInThisCabNow && Math.round(es.floor) === fl))) return true;
       if (!es.doorsClosed && Math.round(es.floor) === fl && ACCESSIBLE_FLOORS.includes(fl)) {
-        const ez = elevators[i].zCenter;
-        if (nx >= -4.35 && nx <= -1.9 && nz >= ez - 1.15 && nz <= ez + 1.15) return true;
-        if (nx >= -2.1 && nx <= -1.15 && Math.abs(nz - ez) <= 0.6) return true;
+        if (inCabBounds) return true;
+        if (nx >= -2.1 && nx <= -1.15 && Math.abs(nz - ez) <= 0.62) return true;
       }
     }
 
@@ -3277,6 +3505,9 @@ window.World3D = (function () {
     roomScreens = {};
     taskStations = {};
     npcList = [];
+    seatRegistry = [];
+    elevCallPanels = {};
+    corridorWalkers = [];
     meetingGroups = [];
     lastMumbleTime = -10;
     subtitleState = { timer: 0, speaker: "", unit: "", text: "", color: "#38bdf8" };
@@ -3310,6 +3541,7 @@ window.World3D = (function () {
     buildParterFloor();
     for (let fl = 1; fl < NUM_FLOORS; fl++) buildUpperFloor(fl);
     buildElevatorCabs();
+    spawnCorridorWalkers();
     buildCollectiblesAndCoffee3D();
     populateRichBuildingObjects();
     buildHeroes3D(data);
@@ -3530,8 +3762,44 @@ window.World3D = (function () {
               hm.rightElbow.rotation.x = -0.5 + b * 0.25;
               hm.leftElbow.rotation.x = -0.5 - b * 0.25;
             }
+          } else if (h.isSitting) {
+            hm.group.position.y = h.y3d - 0.34;
+            hm.leftLeg.rotation.x = -Math.PI / 2;
+            hm.rightLeg.rotation.x = -Math.PI / 2;
+            hm.leftKnee.rotation.x = Math.PI / 2;
+            hm.rightKnee.rotation.x = Math.PI / 2;
+            const isDesk = h.seatInfo && h.seatInfo.isDesk;
+            hm.torsoGroup.position.y = 0.9;
+            hm.torsoGroup.rotation.x = isDesk ? 0.12 : -0.02;
+            hm.torsoGroup.rotation.y = 0;
+            hm.leftArm.rotation.x = isDesk ? -0.72 : -0.42;
+            hm.rightArm.rotation.x = isDesk ? -0.72 : -0.42;
+            hm.leftElbow.rotation.x = isDesk ? -1.16 : -1.08;
+            hm.rightElbow.rotation.x = isDesk ? -1.16 : -1.08;
+            hm.headGroup.rotation.x = isDesk ? 0.08 : 0.0;
           } else if (hm.fingerProp) {
             hm.fingerProp.visible = false;
+          }
+        }
+      });
+      const elevStatesCs = state.elevators || elevators;
+      const romanCs = ["0", "I", "II", "III", "IV", "V", "VI"];
+      elevators.forEach((ev, idx) => {
+        const es = elevStatesCs[idx] || ev;
+        const moving = es.ridePhase === "moving";
+        const dir = moving ? (es.targetFloor > es.floor ? 1 : (es.targetFloor < es.floor ? -1 : 0)) : 0;
+        const curFlIdx = Math.max(0, Math.min(6, Math.round(es.floor)));
+        const curFlTxt = romanCs[curFlIdx] || String(curFlIdx);
+        if (ev.cabMesh) ev.cabMesh.position.y = es.floor * FLOOR_H;
+        for (let fl = 0; fl < NUM_FLOORS; fl++) {
+          const tr = ev.transoms && ev.transoms[fl];
+          if (tr) {
+            const key = `${ev.id}|${curFlTxt}|${dir}|${tr.locked ? 1 : 0}`;
+            if (tr.lastKey !== key) {
+              tr.lastKey = key;
+              tr.mat.map = makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, tr.locked);
+              tr.mat.needsUpdate = true;
+            }
           }
         }
       });
@@ -3646,30 +3914,49 @@ window.World3D = (function () {
       }
     });
 
-    // Dwie niezależne windy (A i B) + strzałki kierunku + sprężyste tłumienie
+    // Dwie niezależne windy (A i B) + płaskie wyświetlacze LED + panel przywołania na ścianie
     const elevStates = state.elevators || elevators;
+    const romanArr = ["0", "I", "II", "III", "IV", "V", "VI"];
     elevators.forEach((ev, idx) => {
       const es = elevStates[idx] || ev;
       const moving = es.ridePhase === "moving";
-      const movingUp = moving && es.targetFloor > es.floor;
-      const movingDn = moving && es.targetFloor < es.floor;
+      const dir = moving ? (es.targetFloor > es.floor ? 1 : (es.targetFloor < es.floor ? -1 : 0)) : 0;
+      const curFlIdx = Math.max(0, Math.min(6, Math.round(es.floor)));
+      const curFlTxt = romanArr[curFlIdx] || String(curFlIdx);
       if (ev.cabMesh) {
-        const bounce = es.ridePhase === "opening" ? Math.sin(timeSec * 22) * 0.015 : 0;
-        ev.cabMesh.position.y = es.floor * FLOOR_H + bounce;
+        ev.cabMesh.position.y = es.floor * FLOOR_H;
       }
-      const activeFl = Math.round(es.floor);
       for (let fl = 0; fl < NUM_FLOORS; fl++) {
         const dl = ev.doorL[fl], dr = ev.doorR[fl];
-        if (!dl || !dr) continue;
-        const nearHero = !dl.locked && fl === activeFl && state.heroes.some((h) => h.floor === fl && h.x3d > -4.6 && h.x3d < 0.8 && Math.abs(h.z3d - ev.zCenter) < 2.25);
-        const openAmt = !es.doorsClosed && nearHero ? 0.8 : 0.0;
-        dl.mesh.position.z = damp(dl.mesh.position.z, dl.baseZ - openAmt, 9, dt);
-        dr.mesh.position.z = damp(dr.mesh.position.z, dr.baseZ + openAmt, 9, dt);
-        if (ev.arrows && ev.arrows[fl]) {
-          ev.arrows[fl].up.material.color.setHex(movingUp ? 0x10b981 : 0x1e293b);
-          ev.arrows[fl].down.material.color.setHex(movingDn ? 0xf59e0b : 0x1e293b);
+        if (dl && dr) {
+          const nearHero = !dl.locked && fl === curFlIdx && state.heroes.some((h) => h.floor === fl && h.x3d > -4.6 && h.x3d < 0.8 && Math.abs(h.z3d - ev.zCenter) < 2.25);
+          const aiWaitPhase = es.ridePhase === "opening_pickup" || es.ridePhase === "opening" || es.ridePhase === "boarding" || es.ridePhase === "alighting";
+          const openAmt = (!es.doorsClosed && (nearHero || (fl === curFlIdx && !dl.locked && aiWaitPhase))) ? 0.8 : 0.0;
+          dl.mesh.position.z = damp(dl.mesh.position.z, dl.baseZ - openAmt, 4.6, dt);
+          dr.mesh.position.z = damp(dr.mesh.position.z, dr.baseZ + openAmt, 4.6, dt);
+        }
+        const tr = ev.transoms && ev.transoms[fl];
+        if (tr) {
+          const key = `${ev.id}|${curFlTxt}|${dir}|${tr.locked ? 1 : 0}`;
+          if (tr.lastKey !== key) {
+            tr.lastKey = key;
+            tr.mat.map = makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, tr.locked);
+            tr.mat.needsUpdate = true;
+          }
         }
       }
+      ev.doorOpenAmt = ev.doorL[curFlIdx] ? Math.abs(ev.doorL[curFlIdx].mesh.position.z - ev.doorL[curFlIdx].baseZ) / 0.8 : 0;
+    });
+    // Podświetlenie fizycznego panelu przywołania windy na każdym otwartym piętrze
+    Object.keys(elevCallPanels).forEach((fk) => {
+      const fl = Number(fk);
+      const cp = elevCallPanels[fl];
+      if (!cp) return;
+      const hasCall = elevStates.some((es) => (es.queue || []).some((q) => q.fromFloor === fl && (q.isPlayerCall || true)) || (es.stage === "pickup" && es.targetFloor === fl));
+      const col = hasCall ? 0x10b981 : 0x475569;
+      if (cp.led) cp.led.material.color.setHex(col);
+      if (cp.upRim) cp.upRim.material.color.setHex(hasCall ? 0x10b981 : 0x475569);
+      if (cp.dnRim) cp.dnRim.material.color.setHex(hasCall ? 0xf59e0b : 0x475569);
     });
 
     // Animacje Serwerowni (drzwi szafy, serwer blade, wentylator) / Plotera (papier + głowica) / Monitorów
@@ -3802,47 +4089,50 @@ window.World3D = (function () {
         }
       }
 
-      const heroTakingSeat = npc.isPrimaryWorker && state.heroes.some((h) => h.aiPhase === "working" && h.roomId === npc.roomId);
-      // Ambientowe spacery po korytarzu dla wolnych, stojących NPC-ów (omijają zablokowane i główne postacie!)
-      if (!npc.isPrimaryWorker && !npc.isSeatedNPC && !npc.isMeeting && npc.talkingToPlayerTimer <= 0 && !npc.name.includes("Kinga") && !npc.name.includes("Ochrona") && !npc.name.includes("Piotr") && [1, 2, 5].includes(npcFloor)) {
-        if (npc.strollWait === undefined) npc.strollWait = 8 + Math.random() * 18;
-        if (!npc.strollGoal) {
-          npc.strollWait -= dt;
-          if (npc.strollWait <= 0) {
-            const spots = [
-              { x: -8.5 + Math.random() * 4.0, z: 4.45 },
-              { x: 5.5 + Math.random() * 6.0, z: 4.45 },
-              { x: -0.2, z: (Math.random() < 0.5 ? 2.0 : -1.8) }
-            ];
-            npc.strollGoal = spots[Math.floor(Math.random() * spots.length)];
-            npc.strollHold = 3.5 + Math.random() * 4.0;
-          }
+      const heroTakingSeat = npc.isPrimaryWorker && state.heroes.some((h) => (h.aiPhase === "working" && h.roomId === npc.roomId) || (h.isSitting && h.seatInfo && h.seatInfo.roomId === npc.roomId && Math.hypot(h.seatInfo.x - npc.seatX, h.seatInfo.z - npc.seatZ) < 0.55));
+      // 1) Dedykowani spacerowicze po korytarzach — chodzą wyłącznie po czystych węzłach korytarza (ZERO przechodzenia przez ściany!)
+      let goalX = heroTakingSeat ? npc.standX : npc.seatX;
+      let goalZ = heroTakingSeat ? npc.standZ : npc.seatZ;
+      if (npc.isCorridorWalker && npc.corridorRoute && npc.corridorRoute.length > 1) {
+        if (npc.talkingToPlayerTimer > 0) {
+          goalX = npc.curX;
+          goalZ = npc.curZ;
+        } else if (npc.corridorPause > 0) {
+          npc.corridorPause -= dt;
+          goalX = npc.curX;
+          goalZ = npc.curZ;
         } else {
-          const sd = Math.hypot(npc.strollGoal.x - npc.curX, npc.strollGoal.z - npc.curZ);
-          if (sd < 0.25) {
-            npc.strollHold -= dt;
-            if (npc.strollHold <= 0) {
-              npc.strollGoal = null;
-              npc.strollWait = 12 + Math.random() * 20;
+          const wp = npc.corridorRoute[npc.corridorIdx];
+          goalX = wp[0];
+          goalZ = wp[1];
+          if (Math.hypot(goalX - npc.curX, goalZ - npc.curZ) < 0.22) {
+            npc.corridorPause = Math.random() < 0.35 ? (1.8 + Math.random() * 2.4) : 0.15;
+            if (npc.corridorLoop) {
+              npc.corridorIdx = (npc.corridorIdx + 1) % npc.corridorRoute.length;
+            } else {
+              let ni2 = npc.corridorIdx + npc.corridorDir;
+              if (ni2 >= npc.corridorRoute.length) { npc.corridorDir = -1; ni2 = npc.corridorRoute.length - 2; }
+              else if (ni2 < 0) { npc.corridorDir = 1; ni2 = 1; }
+              npc.corridorIdx = ni2;
             }
           }
         }
-      } else if (npc.strollGoal) {
-        npc.strollGoal = null;
       }
-      const tx = heroTakingSeat ? npc.standX : (npc.strollGoal ? npc.strollGoal.x : npc.seatX);
-      const tz = heroTakingSeat ? npc.standZ : (npc.strollGoal ? npc.strollGoal.z : npc.seatZ);
+      const tx = goalX;
+      const tz = goalZ;
       const dx = tx - npc.curX;
       const dz = tz - npc.curZ;
       const dist = Math.hypot(dx, dz);
 
-      // Płynny, zakrzywiony ruch NPC-a (łagodny łuk omijający krzesło, naturalne rozpędzanie/hamowanie i obrót w kierunku marszu!)
-      const isNpcWalking = dist > 0.06;
+      // Płynny, naturalny ruch NPC-a (zero łuku w ścianę dla spacerowiczów!)
+      const isNpcWalking = dist > 0.08;
       if (isNpcWalking) {
         const ux = dx / dist, uz = dz / dist;
-        const targetSpd = Math.min(2.15, dist * 3.1 + 0.35);
-        npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, targetSpd, 6.5, dt);
-        const arc = Math.sin(Math.min(1, dist / 1.45) * Math.PI) * 0.24 * (npc.moveArcSide || 1);
+        const maxSpd = npc.isCorridorWalker ? (npc.corridorSpeed || 1.25) : 1.38;
+        const targetSpd = Math.min(maxSpd, dist * 2.6 + 0.28);
+        npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, targetSpd, 6.0, dt);
+        const arcMag = npc.isCorridorWalker ? 0.0 : 0.18;
+        const arc = Math.sin(Math.min(1, dist / 1.45) * Math.PI) * arcMag * (npc.moveArcSide || 1);
         const mx = ux - uz * arc;
         const mz = uz + ux * arc;
         const mLen = Math.hypot(mx, mz) || 1;
@@ -3850,7 +4140,7 @@ window.World3D = (function () {
         npc.curX += (mx / mLen) * step;
         npc.curZ += (mz / mLen) * step;
         const moveYaw = Math.atan2(mx, mz);
-        npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, moveYaw, 7.5, dt);
+        npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, moveYaw, 7.2, dt);
       } else {
         npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, 0, 9, dt);
         npc.curX = damp(npc.curX, tx, 8, dt);
@@ -3891,7 +4181,7 @@ window.World3D = (function () {
         // Realistyczny krok bez podskakiwania (miednica opada przy kontakcie, kolana z opóźnieniem fazy, miękkie przejścia damp!)
         applyStandPose(npc, npc.y, dt, true);
         const spdRatio = Math.max(0.45, Math.min(1.25, (npc.walkSpeedCur || 1.2) / 1.55));
-        npc.walkPhase += dt * 7.2 * spdRatio;
+        npc.walkPhase += dt * 5.6 * spdRatio;
         const p = npc.walkPhase;
         const sA = Math.sin(p);
         const amp = 0.42 * Math.min(1.0, spdRatio);
@@ -4443,14 +4733,37 @@ window.World3D = (function () {
             hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 0.9 + hi) * 0.14, 6, dt);
           }
         }
+      } else if (h.isSitting) {
+        // Realistyczna animacja siedzenia na dowolnym krześle / fotelu przy biurku
+        applySitPose(hm, h.y3d, dt);
+        const isDesk = h.seatInfo && h.seatInfo.isDesk;
+        const br = Math.sin(timeSec * 1.5 + hi);
+        hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + br * 0.008, 8, dt);
+        hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, isDesk ? 0.12 : -0.02, 8, dt);
+        hm.torsoGroup.rotation.y = damp(hm.torsoGroup.rotation.y, 0, 8, dt);
+        hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+        if (isDesk) {
+          const tp = Math.sin(timeSec * 8 + hi);
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.72 + tp * 0.025, 10, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.72 - tp * 0.025, 10, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -1.16, 10, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -1.16, 10, dt);
+        } else {
+          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.42, 8, dt);
+          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.42, 8, dt);
+          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -1.08, 8, dt);
+          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -1.08, 8, dt);
+        }
+        hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, isDesk ? 0.08 : 0.0, 6, dt);
+        hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 0.7 + hi) * 0.12, 6, dt);
       } else {
         if (h.isMoving) {
           applyStandPose(hm, h.y3d, dt, true);
           const sprinting = h.buffTimer > 0;
-          const spd = h._curSpeed !== undefined ? h._curSpeed : (sprinting ? 6.4 : 4.4);
-          const spdNorm = Math.max(0.45, Math.min(1.45, spd / 4.4));
-          const freq = (sprinting ? 10.2 : 7.6) * Math.min(1.22, spdNorm);
-          const amp = (sprinting ? 0.62 : 0.48) * Math.min(1.12, spdNorm);
+          const spd = h._curSpeed !== undefined ? h._curSpeed : (sprinting ? 4.2 : 3.0);
+          const spdNorm = Math.max(0.45, Math.min(1.45, spd / 3.0));
+          const freq = (sprinting ? 8.0 : 6.0) * Math.min(1.22, spdNorm);
+          const amp = (sprinting ? 0.56 : 0.44) * Math.min(1.12, spdNorm);
           hm.walkPhase += dt * freq;
           const p = hm.walkPhase;
           const sA = Math.sin(p);
@@ -4627,7 +4940,7 @@ window.World3D = (function () {
       // Naturalny, uziemiony krok kamery FPP (subtelne kołysanie zamiast podskakiwania!)
       const bobTarget = activeHero.isMoving ? (activeHero.buffTimer > 0 ? 1.25 : 1.0) : 0.0;
       camState.bobAmp = damp(camState.bobAmp, bobTarget, 6.8, dt);
-      if (activeHero.isMoving) camState.bobPhase += dt * (activeHero.buffTimer > 0 ? 10.0 : 7.5);
+      if (activeHero.isMoving) camState.bobPhase += dt * (activeHero.buffTimer > 0 ? 7.6 : 5.6);
       const bobY = Math.sin(camState.bobPhase * 2) * 0.012 * camState.bobAmp + Math.sin(timeSec * 1.45) * 0.004;
       // Subtelny ruch kamery FPP podczas wykonywania interakcji z obiektem [E] oraz kadrowanie postaci w dialogu
       const dlgPitchTarget = state.dialogueOpen ? -0.22 : 0;
@@ -4653,7 +4966,10 @@ window.World3D = (function () {
       const rightZ = -Math.sin(camState.yaw);
       const bobSide = Math.cos(camState.bobPhase) * 0.011 * camState.bobAmp;
 
-      const eyeH = activeHero.id === "maciek2" ? 1.88 : 1.62;
+      const baseEyeH = activeHero.id === "maciek2" ? 1.88 : 1.62;
+      activeHero.sitBlend = damp(activeHero.sitBlend || 0, activeHero.isSitting ? 1 : 0, 8.5, dt);
+      const sitEyeH = activeHero.id === "maciek2" ? 1.28 : 1.18;
+      const eyeH = baseEyeH + (sitEyeH - baseEyeH) * activeHero.sitBlend;
       const eyePos = _v1.set(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY + iDip, activeHero.z3d + rightZ * bobSide);
       const lookDir = _v2.set(
         -Math.sin(camState.yaw) * Math.cos(camState.pitch + iPitch),
@@ -4802,7 +5118,34 @@ window.World3D = (function () {
     hitsObjectCollider: (fl, nx, nz) => furnColsByFloor[fl] ? furnColsByFloor[fl].some((c) => nx >= c.minX && nx <= c.maxX && nz >= c.minZ && nz <= c.maxZ) : false,
     getNPCs: () => npcList,
     getCollectibles: () => collectibles,
-    getElevatorsMeta: () => [{ id: 0, name: "Winda A", zCenter: 1.9 }, { id: 1, name: "Winda B", zCenter: -1.9 }],
+    getElevatorsMeta: () => [{ id: 0, name: "A", zCenter: 1.9 }, { id: 1, name: "B", zCenter: -1.9 }],
+    getElevCallPanelPos: (fl) => ({ x: -1.472, y: fl * FLOOR_H + 1.24, z: 0.0 }),
+    getElevatorDoorOpenAmt: (idx) => (elevators[idx] ? (elevators[idx].doorOpenAmt || 0) : 0),
+    getNearestSeat: (h, maxDist = 1.55) => {
+      if (!h) return null;
+      const cp = Math.cos(camState.pitch || 0);
+      const fwdX = -Math.sin(camState.yaw) * cp;
+      const fwdZ = -Math.cos(camState.yaw) * cp;
+      let best = null, bestScore = 999;
+      for (let i = 0; i < seatRegistry.length; i++) {
+        const s = seatRegistry[i];
+        if (s.floor !== h.floor) continue;
+        const dx = s.x - h.x3d, dz = s.z - h.z3d;
+        const d = Math.hypot(dx, dz);
+        if (d > maxDist) continue;
+        if (lastActiveState && lastActiveState.heroes && lastActiveState.heroes.some((oh) => oh.id !== h.id && oh.isSitting && oh.seatInfo && oh.seatInfo.id === s.id)) continue;
+        if (d > 0.45 && !hasLineOfSight(h.floor, h.x3d, h.z3d, s.x, s.z)) continue;
+        const len = d || 1;
+        const dot = (dx * fwdX + dz * fwdZ) / len;
+        if (d > 0.85 && dot < 0.55) continue;
+        const sc = (1 - dot) * 2.0 + d * 0.65;
+        if (sc < bestScore) { bestScore = sc; best = s; }
+      }
+      return best;
+    },
+    getSeatForRoom: (roomId) => seatRegistry.find((s) => s.roomId === roomId && s.isDesk) || null,
+    getSeatsCount: () => seatRegistry.length,
+    getCorridorWalkersCount: () => corridorWalkers.length,
     getCameraYaw: () => camState.yaw,
     setCameraYaw: (rotY) => { camState.yaw = Math.PI + rotY; camState.pitch = -0.04; },
     setCutsceneCamera: (pos, look, floors = [0]) => {

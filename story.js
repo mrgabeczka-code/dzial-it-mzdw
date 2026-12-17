@@ -134,10 +134,11 @@ window.MZDW_STORY = {
       locationHint: "5. piętro • pokój 502 (obok Bazy IT)",
       recommended: ["maciek"],
       headline: "Uratuj mapę DW 634 w ploterze",
-      summary: "Canon TX-3100 zjadł jedyny wydruk obwodnicy A0 w harmonijkę. Jeśli się porwie — komisja nas żywcem zje.",
-      actionLabel: "Wyciągnij mapę (Canon)",
+      summary: "Najpierw porozmawiaj z Geodetą Piotrem w pokoju 502, a potem podejdź do plotera i delikatnie wyciągnij zaciętą mapę A0.",
+      actionLabel: "Porozmawiaj z Piotrem",
       kind: "minigame",
       minigame: "canon_drag",
+      twoStepPlotter: true,
       introDialogueId: "dlg_q1_canon_intro",
       outroDialogueId: "dlg_q1_canon_outro",
       next: ["q2_mirek"],
@@ -598,7 +599,7 @@ window.MZDW_STORY = {
         "Otwórzcie pokrywę i wyciągnijcie arkusz delikatnie wzdłuż strzałki, potem zresetujcie kolejkę wydruku!"
       ],
       choices: [
-        { label: "Otwieram ploter — działamy jak chirurg", tone: "Akcja ⚡", effectHint: "Mini-gra: Ploter", startMinigame: true }
+        { label: "Dobra, już podchodzę do plotera", tone: "Etap 2/2 ▸", effectHint: "Podejdź do plotera", startMinigame: true }
       ]
     },
 

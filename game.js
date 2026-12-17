@@ -64,6 +64,7 @@
     // Tryb fabularny (5 Aktów, tropy, wybory, 4 zakończenia)
     storyMode: !!S,
     storyAct: 1,
+    canonStage: 0,
     activeMainQuestId: S ? S.QUESTS[0].id : null,
     trackedQuestId: S ? S.QUESTS[0].id : null,
     completedQuests: new Set(),
@@ -346,7 +347,12 @@
         isSmoking: smokingStart,
         smokeTimer: smokingStart ? 18 : 0,
         idleTimer: 0,
-        isMoving: false
+        isMoving: false,
+        isSitting: false,
+        seatInfo: null,
+        sitBlend: 0,
+        pendingSitTimer: 0,
+        pendingSitCb: null
       };
     });
     if (state.storyMode) {
@@ -371,7 +377,10 @@
     if (h.busyTimer > 0) return `📦 ${h.busyReason} (${Math.ceil(h.busyTimer)}s)`;
     if (h.afk) return `AFK: ${h.afkReason}`;
     if (h.isSmoking) return "Na fajce (Palarnia)";
-    if (h.aiPhase === "riding_elev") return `🛗 Winda ${h.assignedElevIdx === 1 ? "B" : "A"}`;
+    if (h.aiPhase === "riding_elev") return `🛗 ${h.assignedElevIdx === 1 ? "B" : "A"}`;
+    if (h.aiPhase === "entering_elev") return `🚶 Wsiada (${h.assignedElevIdx === 1 ? "B" : "A"})`;
+    if (h.aiPhase === "exiting_elev") return `🚶 Wysiada (${h.assignedElevIdx === 1 ? "B" : "A"})`;
+    if (h.isSitting) return "🪑 Siedzi";
     if (h.aiPhase === "waiting_elev") {
       const el = state.elevators[h.assignedElevIdx || 0];
       const pos = el ? el.queue.findIndex((q) => q.heroId === h.id) + 1 : 1;
@@ -1040,14 +1049,13 @@
 
   function getTrackedQuest() {
     if (!state.storyMode || !S) return null;
+    const myQuests = getQuestsForHero(state.selectedHeroId);
+    if (myQuests.length === 0) return null;
     if (state.trackedQuestId && !state.completedQuests.has(state.trackedQuestId)) {
-      const q = S.QUESTS.find((x) => x.id === state.trackedQuestId);
-      if (q && (q.id === state.activeMainQuestId || (q.type === "side" && q.act <= state.storyAct))) return q;
+      const q = myQuests.find((x) => x.id === state.trackedQuestId);
+      if (q) return q;
     }
-    const main = getActiveMainQuest();
-    if (main) return main;
-    const sides = getAvailableSideQuests();
-    return sides.length ? sides[0] : null;
+    return myQuests[0];
   }
 
   function setTrackedQuest(questId) {
@@ -1072,32 +1080,35 @@
   function _getQuestSpotSpec(q) {
     if (!q) return null;
     const r = roomMap[q.roomId];
-    if (q.id === "q3_phone") return { x: BAZA_PHONE_POS.x, z: BAZA_PHONE_POS.z, floor: 5, dist: 2.25, label: "Telefon · 501" };
-    if (q.id === "side_archiwum") return { x: 3.55, z: -7.25, floor: 0, dist: 2.2, label: "Skaner · 004" };
-    if (q.id === "side_kancelaria") return { x: -2.95, z: 4.28, floor: 0, dist: 3.0, label: "Ochrona · 001" };
-    if (q.id === "q1_canon") return { x: -13.225, z: 10.6, floor: 5, dist: 2.8, label: "Ploter · 502" };
-    if (q.id === "q1_kinga" || q.id === "side_kinga_plotki") return { x: 2.45, z: -8.15, floor: 1, dist: 3.1, label: "Recepcja · 1p" };
+    if (q.id === "q3_phone") return { x: BAZA_PHONE_POS.x, z: BAZA_PHONE_POS.z, floor: 5, dist: 1.55, label: "Telefon · 501" };
+    if (q.id === "side_archiwum") return { x: 3.55, z: -7.25, floor: 0, dist: 1.65, label: "Skaner · 004" };
+    if (q.id === "side_kancelaria") return { x: -2.95, z: 4.28, floor: 0, dist: 2.35, label: "Ochrona · 001" };
+    if (q.id === "q1_canon") {
+      if ((state.canonStage || 0) === 0) return { x: -12.0, z: 7.65, floor: 5, dist: 1.85, label: "Piotr · 502" };
+      return { x: -13.225, z: 9.75, floor: 5, dist: 1.75, label: "Ploter · 502" };
+    }
+    if (q.id === "q1_kinga" || q.id === "side_kinga_plotki") return { x: 2.45, z: -8.15, floor: 1, dist: 2.35, label: "Recepcja · 1p" };
     if (q.id === "q1_briefing") {
       const dan = state.heroes.find((x) => x.id === "daniel");
-      return { x: dan ? dan.x3d : -17.6, z: dan ? dan.z3d : 7.6, floor: dan ? dan.floor : 5, dist: 3.1, label: "Daniel · 501" };
+      return { x: dan ? dan.x3d : -17.6, z: dan ? dan.z3d : 7.6, floor: dan ? dan.floor : 5, dist: 2.2, label: "Daniel · 501" };
     }
     if (q.id === "q2_mirek") {
       const mir = state.heroes.find((x) => x.id === "mirek");
-      return { x: mir ? mir.x3d : 12.5, z: mir ? mir.z3d : 22.8, floor: mir ? mir.floor : 0, dist: 3.2, label: "Palarnia" };
+      return { x: mir ? mir.x3d : 12.5, z: mir ? mir.z3d : 22.8, floor: mir ? mir.floor : 0, dist: 2.4, label: "Palarnia" };
     }
-    if (q.id === "side_kawa_jacek") return { x: -21.0, z: 7.3, floor: 5, dist: 3.0, label: "Przerwa · 501" };
-    if (q.roomId === "f5_serwerownia") return { x: -12.2, z: -1.6, floor: 5, dist: 3.2, label: "520 · 5p" };
-    if (q.roomId === "f1_dyrektor") return { x: 7.3, z: 9.5, floor: 1, dist: 2.85, label: "105 · 1p" };
-    if (q.roomId === "f1_kadry") return { x: -13.225, z: 9.2, floor: 1, dist: 2.65, label: "106 · 1p" };
-    if (q.roomId === "f1_audyt") return { x: 13.225, z: 9.2, floor: 1, dist: 2.65, label: "107 · 1p" };
-    if (q.roomId === "f2_finanse") return { x: -13.225, z: 9.2, floor: 2, dist: 2.65, label: "201 · 2p" };
-    if (q.roomId === "f2_zamowienia") return { x: 7.275, z: 9.2, floor: 2, dist: 2.65, label: "202 · 2p" };
-    if (q.roomId === "f2_projekty") return { x: 13.225, z: 9.2, floor: 2, dist: 2.65, label: "203 · 2p" };
-    if (q.roomId === "f5_drogi_prawne") return { x: 7.275, z: 9.2, floor: 5, dist: 2.65, label: "503 · 5p" };
-    if (q.roomId === "f0_palarnia") return { x: 12.5, z: 22.8, floor: 0, dist: 3.6, label: "Palarnia" };
+    if (q.id === "side_kawa_jacek") return { x: -21.0, z: 7.3, floor: 5, dist: 2.25, label: "Przerwa · 501" };
+    if (q.roomId === "f5_serwerownia") return { x: -12.2, z: -1.6, floor: 5, dist: 2.2, label: "520 · 5p" };
+    if (q.roomId === "f1_dyrektor") return { x: 7.3, z: 8.8, floor: 1, dist: 1.9, label: "Biurko · 105" };
+    if (q.roomId === "f1_kadry") return { x: -13.225, z: 8.5, floor: 1, dist: 1.85, label: "Biurko · 106" };
+    if (q.roomId === "f1_audyt") return { x: 13.225, z: 8.5, floor: 1, dist: 1.85, label: "Biurko · 107" };
+    if (q.roomId === "f2_finanse") return { x: -13.225, z: 8.5, floor: 2, dist: 1.85, label: "Biurko · 201" };
+    if (q.roomId === "f2_zamowienia") return { x: 7.275, z: 8.5, floor: 2, dist: 1.85, label: "Biurko · 202" };
+    if (q.roomId === "f2_projekty") return { x: 13.225, z: 8.5, floor: 2, dist: 1.85, label: "Biurko · 203" };
+    if (q.roomId === "f5_drogi_prawne") return { x: 7.275, z: 8.5, floor: 5, dist: 1.85, label: "Biurko · 503" };
+    if (q.roomId === "f0_palarnia") return { x: 12.5, z: 22.8, floor: 0, dist: 2.8, label: "Palarnia" };
     if (!r) return null;
     const floorLbl = r.floor === 0 ? "Parter" : `${r.floor}p`;
-    return { x: r.x, z: r.z, floor: r.floor, dist: 2.8, label: `${r.num} · ${floorLbl}` };
+    return { x: r.x, z: r.z, floor: r.floor, dist: 2.1, label: `${r.num} · ${floorLbl}` };
   }
 
   function getQuestTargetCoords(q) {
@@ -1572,11 +1583,14 @@
         }
       }
     }
-    // Automatycznie śledź kolejne zadanie przypisane do aktywnego bohatera!
+    // Automatycznie śledź kolejne zadanie przypisane do aktywnego bohatera (nie prowadź do cudzych!)
     const myNext = getQuestsForHero(state.selectedHeroId);
-    if (!state.trackedQuestId || state.completedQuests.has(state.trackedQuestId) || !myNext.some((x) => x.id === state.trackedQuestId)) {
-      if (myNext.length > 0) state.trackedQuestId = myNext[0].id;
-      else state.trackedQuestId = state.activeMainQuestId;
+    if (myNext.length > 0) {
+      if (!state.trackedQuestId || state.completedQuests.has(state.trackedQuestId) || !myNext.some((x) => x.id === state.trackedQuestId)) {
+        state.trackedQuestId = myNext[0].id;
+      }
+    } else {
+      state.trackedQuestId = null;
     }
 
     lastTicketSig = "";
@@ -1693,13 +1707,60 @@
     if (rawT >= 1) advanceCutscene();
   }
 
+  const PC_QUEST_IDS = new Set(["q2_kadry", "q2_finanse", "q4_prawne", "q4_audyt", "q4_przetarg", "q5_crisis", "q5_director", "side_ola"]);
+
+  function sitHeroOnChair(h, seat, onReady = null) {
+    if (!h || !seat) { if (onReady) onReady(); return false; }
+    h.aiPhase = "idle";
+    h.isMoving = false;
+    h.isSitting = true;
+    h.seatInfo = seat;
+    h.x3d = seat.x;
+    h.z3d = seat.z;
+    h.rotY = seat.rotY || 0;
+    if (h.id === state.selectedHeroId && W3D.setCameraYaw) {
+      W3D.setCameraYaw(seat.rotY || 0);
+    }
+    SFX.click();
+    if (onReady) {
+      h.pendingSitTimer = 0.52;
+      h.pendingSitCb = onReady;
+    }
+    return true;
+  }
+
+  function standHeroUp(h) {
+    if (!h || !h.isSitting) return false;
+    const s = h.seatInfo;
+    h.isSitting = false;
+    h.seatInfo = null;
+    h.pendingSitTimer = 0;
+    h.pendingSitCb = null;
+    if (s) {
+      const fake = { floor: h.floor, y3d: h.y3d, activeFlightBase: null, halfFloor: null };
+      if (W3D.canStandAt(s.standX, s.standZ, fake, state)) {
+        h.x3d = s.standX;
+        h.z3d = s.standZ;
+      } else if (W3D.canStandAt(s.x, s.z - 0.55, fake, state)) {
+        h.x3d = s.x;
+        h.z3d = s.z - 0.55;
+      }
+    }
+    SFX.click();
+    return true;
+  }
+
   function isActiveHeroAtQuestRoom(q) {
     if (!q) return false;
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
     if (!h) return false;
     const sp = _getQuestSpotSpec(q);
     if (!sp) return false;
-    return h.floor === sp.floor && Math.hypot(h.x3d - sp.x, h.z3d - sp.z) < sp.dist;
+    if (h.floor !== sp.floor) return false;
+    const d = Math.hypot(h.x3d - sp.x, h.z3d - sp.z);
+    if (d >= sp.dist) return false;
+    if (W3D.hasLineOfSight && d > 0.45 && !W3D.hasLineOfSight(h.floor, h.x3d, h.z3d, sp.x, sp.z)) return false;
+    return true;
   }
 
   function getQuestPlaceLabel(roomId) {
@@ -1790,24 +1851,60 @@
       return;
     }
 
-    if (q.kind === "dialogue") {
-      openDialogue(q.dialogueId, (choiceRes) => {
-        if (choiceRes && choiceRes.startMinigameType) {
-          runMinigame(choiceRes.startMinigameType, choiceRes);
-        } else {
-          completeStoryQuest(q, choiceRes);
-        }
-      });
-    } else if (q.kind === "minigame") {
-      if (q.introDialogueId) {
+    // Zadanie z ploterem (q1_canon) jest DWUETAPOWE:
+    // Etap 0: rozmowa z Geodetą Piotrem | Etap 1: podejście blisko plotera Canon TX-3100 i mini-gra!
+    if (q.id === "q1_canon") {
+      if ((state.canonStage || 0) === 0) {
         openDialogue(q.introDialogueId, (choiceRes) => {
-          if (choiceRes && choiceRes.startMinigame) runMinigame(q.minigame, choiceRes);
-          else completeStoryQuest(q, choiceRes);
+          if (choiceRes && choiceRes.startMinigame) {
+            state.canonStage = 1;
+            showStoryToast("ETAP 2 / 2", "Podejdź blisko plotera i wyciągnij mapę [G]");
+            addLog("Geodeta Piotr pokazał zacięcie — teraz podejdź blisko plotera Canon TX-3100 i naciśnij [G].", "info", "Dokumentacja 502");
+            lastTicketSig = "";
+            syncStoryMarkers();
+            renderTicketsUI();
+            updateTrackerHUD();
+          } else {
+            completeStoryQuest(q, choiceRes);
+          }
         });
       } else {
         runMinigame(q.minigame, {});
       }
+      return;
     }
+
+    const activeH = state.heroes.find((x) => x.id === state.selectedHeroId);
+    const launchBody = () => {
+      if (q.kind === "dialogue") {
+        openDialogue(q.dialogueId, (choiceRes) => {
+          if (choiceRes && choiceRes.startMinigameType) {
+            runMinigame(choiceRes.startMinigameType, choiceRes);
+          } else {
+            completeStoryQuest(q, choiceRes);
+          }
+        });
+      } else if (q.kind === "minigame") {
+        if (q.introDialogueId) {
+          openDialogue(q.introDialogueId, (choiceRes) => {
+            if (choiceRes && choiceRes.startMinigame) runMinigame(q.minigame, choiceRes);
+            else completeStoryQuest(q, choiceRes);
+          });
+        } else {
+          runMinigame(q.minigame, {});
+        }
+      }
+    };
+
+    // Jeśli zadanie odbywa się na komputerze — bohater najpierw siada na krześle przy biurku!
+    if (PC_QUEST_IDS.has(q.id) && activeH && !activeH.isSitting && W3D.getSeatForRoom) {
+      const seat = W3D.getSeatForRoom(q.roomId);
+      if (seat) {
+        sitHeroOnChair(activeH, seat, launchBody);
+        return;
+      }
+    }
+    launchBody();
   }
 
   function isSecretEndingUnlocked() {
@@ -2793,7 +2890,7 @@
     el.stage = "deliver";
     el.doorsClosed = true;
     el.ridePhase = "closing";
-    el.rideTimer = 0.65;
+    el.rideTimer = 1.15;
   }
 
   function callElevatorToFloor(evIdx, targetFloor) {
@@ -2801,28 +2898,67 @@
     const el = state.elevators[evIdx];
     const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
     if (!el || !activeHero) return;
-    if (el.ridePhase === "idle" && Math.round(el.floor) === targetFloor && el.queue.length === 0) return;
+    if (el.ridePhase === "idle" && Math.round(el.floor) === targetFloor && el.queue.length === 0) {
+      el.doorsClosed = false;
+      return;
+    }
     if (el.queue.some((q) => q.isPlayerCall && q.fromFloor === targetFloor)) return;
     SFX.click();
     el.queue.push({ heroId: activeHero.id, fromFloor: targetFloor, toFloor: targetFloor, isPlayerCall: true });
     const pos = el.queue.length;
-    addLog(`🛗 Przywołano ${evIdx === 0 ? "Windę A" : "Windę B"} na ${targetFloor === 0 ? "Parter" : "P" + targetFloor} (kolejka #${pos}).`, "info");
+    addLog(`🛗 Przywołano ${evIdx === 0 ? "A" : "B"} na ${targetFloor === 0 ? "Parter" : "P" + targetFloor} (kolejka #${pos}).`, "info");
+  }
+
+  function callBestElevatorToFloor(targetFloor) {
+    if (!isFloorAccessible(targetFloor)) return -1;
+    // Jeśli jakaś winda już stoi wolna dokładnie na tym piętrze — tylko otwórz jej drzwi!
+    const hereFree = state.elevators.findIndex((el) => el.ridePhase === "idle" && Math.round(el.floor) === targetFloor);
+    if (hereFree !== -1) {
+      state.elevators[hereFree].doorsClosed = false;
+      SFX.elevatorDing();
+      addLog(`🛗 Kabina ${hereFree === 0 ? "A" : "B"} czeka już na tym piętrze — drzwi otwarte.`, "info");
+      return hereFree;
+    }
+    // Jeśli już jest wezwanie na to piętro w którejkolwiek windzie — nie duplikujemy
+    const existing = state.elevators.findIndex((el) => el.queue.some((q) => q.isPlayerCall && q.fromFloor === targetFloor) || (el.stage === "pickup" && el.targetFloor === targetFloor));
+    if (existing !== -1) return existing;
+    const ranked = state.elevators.map((el, idx) => {
+      const busyCost = el.ridePhase === "idle" ? 0 : 2.5;
+      const qCost = el.queue.length * 4;
+      const dist = Math.abs(el.floor - targetFloor);
+      return { idx, score: busyCost + qCost + dist };
+    }).sort((a, b) => a.score - b.score);
+    callElevatorToFloor(ranked[0].idx, targetFloor);
+    return ranked[0].idx;
   }
 
   function getElevatorCallCandidate(h) {
     if (!isFloorAccessible(h.floor)) return null;
     const elevMeta = W3D.getElevatorsMeta();
-    // Ciasna strefa dokładnie przed drzwiami windy (nie nachodzi na drzwi klatki schodowej x=0.8!)
+    // 1) Fizyczny panel przywołania na ścianie między szybami (x = -1.472, z = 0.0)
+    if (h.x3d >= -1.68 && h.x3d <= -0.18 && Math.abs(h.z3d) < 0.92) {
+      const anyHere = state.elevators.findIndex((el) => el.ridePhase === "idle" && Math.round(el.floor) === h.floor && el.queue.length === 0);
+      if (anyHere === -1) {
+        const waitingIdx = state.elevators.findIndex((el) => el.queue.some((q) => q.isPlayerCall && q.fromFloor === h.floor) || (el.stage === "pickup" && el.targetFloor === h.floor));
+        if (waitingIdx !== -1) {
+          const elW = state.elevators[waitingIdx];
+          return { idx: waitingIdx, isWallPanel: true, name: elevMeta[waitingIdx].name, el: elW, qPos: 0 };
+        }
+        return { idx: -1, isWallPanel: true, name: "dowolna", el: null, qPos: -1 };
+      }
+    }
+    // 2) Strefa bezpośrednio przed drzwiami szybu A lub B
     const idx = elevMeta.findIndex((ev) => h.x3d >= -1.75 && h.x3d <= -0.35 && Math.abs(h.z3d - ev.zCenter) < 0.95);
     if (idx === -1) return null;
     const el = state.elevators[idx];
     if (el.ridePhase === "idle" && Math.round(el.floor) === h.floor && el.queue.length === 0) return null;
     const qPos = el.queue.findIndex((q) => q.isPlayerCall && q.fromFloor === h.floor);
-    return { idx, name: elevMeta[idx].name, el, qPos };
+    return { idx, isWallPanel: false, name: elevMeta[idx].name, el, qPos };
   }
 
   function getActiveEAction(h) {
-    if (h.aiPhase === "working" || h.aiPhase === "riding_elev") return null;
+    if (h.aiPhase === "working" || h.aiPhase === "entering_elev" || h.aiPhase === "exiting_elev") return null;
+    if (h.isSitting) return { type: "stand_up" };
     const elevMeta = W3D.getElevatorsMeta();
     const insideEv = elevMeta.some((ev) => h.x3d >= -4.65 && h.x3d <= -1.75 && Math.abs(h.z3d - ev.zCenter) < 1.55);
     if (insideEv) return null;
@@ -2837,6 +2973,8 @@
     if (intHit && (!hasFixableTicket || intHit.dot > 0.45)) {
       return { type: "interact", item: intHit };
     }
+    const seat = W3D.getNearestSeat ? W3D.getNearestSeat(h, 1.48) : null;
+    if (seat && !hasFixableTicket) return { type: "sit", seat };
     if (hasFixableTicket) return { type: "fix" };
     return null;
   }
@@ -2844,9 +2982,18 @@
   function handleDoorOrElevatorCall(h) {
     const act = getActiveEAction(h);
     if (!act || act.type === "fix") return false;
+    if (act.type === "stand_up") {
+      standHeroUp(h);
+      return true;
+    }
+    if (act.type === "sit") {
+      sitHeroOnChair(h, act.seat, null);
+      return true;
+    }
     if (act.type === "elev_call") {
       h.interactAnim = { type: "press_btn", timer: 0.55, maxTimer: 0.55 };
-      if (act.call.qPos === -1) callElevatorToFloor(act.call.idx, h.floor);
+      if (act.call.isWallPanel && act.call.qPos === -1) callBestElevatorToFloor(h.floor);
+      else if (act.call.qPos === -1) callElevatorToFloor(act.call.idx, h.floor);
       return true;
     }
     if (act.type === "interact" && window.WorldInteract) {
@@ -2873,6 +3020,7 @@
     const elevMeta = W3D.getElevatorsMeta();
     state.elevators.forEach((el, idx) => {
       const ez = elevMeta[idx].zCenter;
+      const rider = state.heroes.find((x) => x.id === el.ridingHeroId);
 
       if (el.ridePhase === "idle") {
         // Usuń przeterminowane zgłoszenia z przodu kolejki FIFO
@@ -2880,7 +3028,7 @@
           const req = el.queue[0];
           if (req.isPlayerCall) break;
           const h = state.heroes.find((x) => x.id === req.heroId);
-          if (!h || (h.aiPhase !== "waiting_elev" && h.aiPhase !== "walking")) {
+          if (!h || (h.aiPhase !== "waiting_elev" && h.aiPhase !== "walking" && h.aiPhase !== "entering_elev")) {
             el.queue.shift();
           } else {
             break;
@@ -2894,7 +3042,9 @@
         if (req.isPlayerCall) {
           if (curFl === req.fromFloor) {
             el.doorsClosed = false;
-            el.queue.shift();
+            el.ridePhase = "opening";
+            el.rideTimer = 1.15;
+            el.stage = "pickup";
             SFX.elevatorDing();
           } else {
             el.targetFloor = req.fromFloor;
@@ -2902,7 +3052,7 @@
             el.stage = "pickup";
             el.doorsClosed = true;
             el.ridePhase = "closing";
-            el.rideTimer = 0.25;
+            el.rideTimer = 1.1;
           }
           return;
         }
@@ -2915,35 +3065,66 @@
           el.stage = "pickup";
           el.doorsClosed = true;
           el.ridePhase = "closing";
-          el.rideTimer = 0.25;
+          el.rideTimer = 1.1;
         } else if (hero && hero.aiPhase === "waiting_elev") {
-          // Bohater wsiada fizycznie do kabiny i rusza na piętro docelowe!
-          hero.x3d = -2.9;
-          hero.z3d = ez;
-          hero.rotY = Math.PI / 2;
-          hero.aiPhase = "riding_elev";
+          // Najpierw otwórz drzwi kabiny i poczekaj aż naprawdę się otworzą zanim AI ruszy!
+          el.doorsClosed = false;
           el.ridingHeroId = hero.id;
-          el.targetFloor = req.toFloor;
-          el.stage = "deliver";
-          el.doorsClosed = true;
-          el.ridePhase = "closing";
-          el.rideTimer = 0.35;
+          el.stage = "pickup";
+          el.ridePhase = "opening_pickup";
+          el.rideTimer = 1.25;
+          SFX.elevatorDing();
         }
         return;
       }
 
-      const rider = state.heroes.find((x) => x.id === el.ridingHeroId);
-      if (el.ridePhase === "closing") {
+      if (el.ridePhase === "opening_pickup") {
+        el.rideTimer -= dt;
+        const openAmt = W3D.getElevatorDoorOpenAmt ? W3D.getElevatorDoorOpenAmt(idx) : 1;
+        if (el.rideTimer <= 0 || openAmt > 0.72) {
+          if (rider && rider.aiPhase === "waiting_elev") {
+            rider.aiPhase = "entering_elev";
+            el.ridePhase = "boarding";
+            el.rideTimer = 5.0; // timeout awaryjny
+          } else {
+            el.ridePhase = "idle";
+            el.ridingHeroId = null;
+          }
+        }
+      } else if (el.ridePhase === "boarding") {
+        el.rideTimer -= dt;
+        const req = el.queue[0];
+        if (!rider || rider.aiPhase !== "entering_elev" || el.rideTimer <= 0) {
+          el.ridePhase = "idle";
+          el.ridingHeroId = null;
+          return;
+        }
+        // Płynne fizyczne wejście bohatera AI do kabiny windy (ZERO teleportacji!)
+        const arrived = moveTowards3D(rider, -2.95, ez, 1.75, dt);
+        if (arrived || rider.x3d <= -2.65) {
+          rider.isMoving = false;
+          rider.rotY = Math.PI / 2;
+          rider.aiPhase = "riding_elev";
+          el.targetFloor = req && !req.isPlayerCall ? req.toFloor : el.floor;
+          el.stage = "deliver";
+          el.doorsClosed = true;
+          el.ridePhase = "closing";
+          el.rideTimer = 1.15;
+        }
+      } else if (el.ridePhase === "closing") {
         el.rideTimer -= dt;
         if (el.rideTimer <= 0) el.ridePhase = "moving";
       } else if (el.ridePhase === "moving") {
         const diff = el.targetFloor - el.floor;
-        el.floor += Math.sign(diff) * Math.min(Math.abs(diff), dt * 1.15);
+        const absD = Math.abs(diff);
+        // Realistyczna, spokojna prędkość windy z miękkim hamowaniem przy końcu!
+        const speedFl = Math.max(0.26, Math.min(0.54, absD * 1.15));
+        el.floor += Math.sign(diff) * Math.min(absD, dt * speedFl);
         if (rider) {
           rider.y3d = el.floor * FLOOR_H;
           rider.floor = Math.round(el.floor);
         }
-        if (Math.abs(el.targetFloor - el.floor) < 0.02) {
+        if (Math.abs(el.targetFloor - el.floor) < 0.015) {
           el.floor = el.targetFloor;
           if (rider) {
             rider.floor = el.targetFloor;
@@ -2951,24 +3132,70 @@
           }
           el.doorsClosed = false;
           el.ridePhase = "opening";
-          el.rideTimer = 0.65;
+          el.rideTimer = 1.25;
           SFX.elevatorDing();
         }
       } else if (el.ridePhase === "opening") {
         el.rideTimer -= dt;
         if (el.rideTimer <= 0) {
-          if (el.stage === "deliver") {
-            if (rider && rider.aiPhase === "riding_elev") {
-              // AI wysiada płynnie z windy do holu wind i idzie dalej!
-              rider.x3d = -0.2;
-              rider.z3d = ez;
-              rider.assignedElevIdx = null;
-              rider.aiPhase = (rider.waypoints && rider.waypoints.length > 0) ? "walking" : "idle";
-            }
-            if (el.queue.length > 0 && el.ridingHeroId && el.queue[0].heroId === el.ridingHeroId && !el.queue[0].isPlayerCall) {
+          if (el.stage === "pickup") {
+            const req = el.queue[0];
+            if (req && req.isPlayerCall) {
               el.queue.shift();
+              el.stage = "idle";
+              el.ridePhase = "idle";
+              el.ridingHeroId = null;
+            } else {
+              const waitH = req ? state.heroes.find((x) => x.id === req.heroId) : null;
+              if (waitH && waitH.aiPhase === "waiting_elev") {
+                el.ridingHeroId = waitH.id;
+                waitH.aiPhase = "entering_elev";
+                el.ridePhase = "boarding";
+                el.rideTimer = 5.0;
+              } else {
+                el.stage = "idle";
+                el.ridePhase = "idle";
+                el.ridingHeroId = null;
+              }
             }
-          } else if (el.stage === "pickup" && el.queue.length > 0 && el.queue[0].isPlayerCall) {
+          } else if (el.stage === "deliver") {
+            if (rider && rider.aiPhase === "riding_elev") {
+              // AI fizycznie wychodzi z otwartej kabiny (ZERO teleportacji!)
+              rider.aiPhase = "exiting_elev";
+              el.ridePhase = "alighting";
+              el.rideTimer = 5.0;
+            } else {
+              if (el.queue.length > 0 && el.ridingHeroId && el.queue[0].heroId === el.ridingHeroId && !el.queue[0].isPlayerCall) {
+                el.queue.shift();
+              }
+              el.stage = "idle";
+              el.ridePhase = "idle";
+              el.ridingHeroId = null;
+            }
+          } else {
+            el.stage = "idle";
+            el.ridePhase = "idle";
+            el.ridingHeroId = null;
+          }
+        }
+      } else if (el.ridePhase === "alighting") {
+        el.rideTimer -= dt;
+        if (!rider || rider.aiPhase !== "exiting_elev" || el.rideTimer <= 0) {
+          if (rider && rider.aiPhase === "exiting_elev") {
+            rider.assignedElevIdx = null;
+            rider.aiPhase = (rider.waypoints && rider.waypoints.length > 0) ? "walking" : "idle";
+          }
+          if (el.queue.length > 0 && el.queue[0].heroId === el.ridingHeroId && !el.queue[0].isPlayerCall) el.queue.shift();
+          el.stage = "idle";
+          el.ridePhase = "idle";
+          el.ridingHeroId = null;
+          return;
+        }
+        const out = moveTowards3D(rider, -0.25, ez, 1.75, dt);
+        if (out || rider.x3d >= -0.6) {
+          rider.assignedElevIdx = null;
+          rider.aiPhase = (rider.waypoints && rider.waypoints.length > 0) ? "walking" : "idle";
+          if (el.queue.length > 0 && el.queue[0].heroId === rider.id && !el.queue[0].isPlayerCall) {
             el.queue.shift();
           }
           el.stage = "idle";
@@ -2980,12 +3207,6 @@
   }
 
   function updateActiveHeroManual(h, dt) {
-    if (state.elevators.some((el) => el.ridePhase !== "idle" && el.ridingHeroId === h.id)) {
-      h.isMoving = false;
-      updateInteractionUI(h);
-      return;
-    }
-
     let moveFwd = 0;
     let moveRight = 0;
     if (keysPressed.has("KeyW") || keysPressed.has("ArrowUp")) moveFwd += 1;
@@ -2994,17 +3215,20 @@
     if (keysPressed.has("KeyA") || keysPressed.has("ArrowLeft")) moveRight -= 1;
 
     if (moveFwd !== 0 || moveRight !== 0) {
+      if (h.isSitting) standHeroUp(h);
       if (h.isSmoking) {
         h.isSmoking = false;
         h.smokeTimer = 0;
         swagOverlay.classList.add("hidden");
       }
 
-      h.aiPhase = "idle";
-      h.targetRoomId = null;
-      h.workingTicketId = null;
-      h.workProgress = 0;
-      state.activeChallenge = null;
+      if (h.aiPhase !== "riding_elev") {
+        h.aiPhase = "idle";
+        h.targetRoomId = null;
+        h.workingTicketId = null;
+        h.workProgress = 0;
+        state.activeChallenge = null;
+      }
       h.isMoving = true;
 
       const yaw = W3D.getCameraYaw();
@@ -3020,14 +3244,21 @@
       vz /= len;
 
       const smokeMult = h.smokeEffectTimer > 0 ? h.smokeSpeedMult : 1.0;
-      const boxMult = h.busyTimer > 0 ? 0.62 : 1.0;
-      const speed = (4.8 + h.stats.speed * 0.03) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult * boxMult;
+      const boxMult = h.busyTimer > 0 ? 0.68 : 1.0;
+      const speed = (2.9 + h.stats.speed * 0.015) * (h.buffTimer > 0 ? 1.35 : 1.0) * smokeMult * boxMult;
       const nx = h.x3d + vx * speed * dt;
       const nz = h.z3d + vz * speed * dt;
 
       if (canStandAt(nx, h.z3d, h)) h.x3d = nx;
       if (canStandAt(h.x3d, nz, h)) h.z3d = nz;
-      updateStairHeight(h);
+      // Jeśli jedzie windą — trzymaj wysokość podłogi dokładnie z kabiną!
+      const ridingEl = state.elevators.find((el) => el.ridePhase !== "idle" && el.ridingHeroId === h.id);
+      if (ridingEl) {
+        h.y3d = ridingEl.floor * FLOOR_H;
+        h.floor = Math.round(ridingEl.floor);
+      } else {
+        updateStairHeight(h);
+      }
       h.rotY = Math.atan2(vx, vz);
 
       const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
@@ -3683,6 +3914,7 @@
       const targetName = near.type === "kinga" ? "Kinga" : near.type === "npc" ? near.npc.name : (near.hero ? near.hero.name : "");
       const matchQuest = [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => {
         if (isSelfTalkQuest(q)) return false;
+        if (q.id === "q1_canon" && (state.canonStage || 0) >= 1) return false;
         if (q.npcName === targetName) return true;
         if (q.id === "q3_proxmox" && targetName === "Jacek") return true;
         if (q.id === "q2_mirek" && targetName === "Mirek") return true;
@@ -3837,13 +4069,24 @@
     }
 
     // Jedno źródło prawdy dla [E]: tylko jedna czynność naraz i dopiero bardzo blisko celu!
-    const eAct = insideEvIdx === -1 ? getActiveEAction(h) : null;
-    if (eAct && eAct.type === "elev_call") {
+    const eAct = insideEvIdx === -1 ? getActiveEAction(h) : (h.isSitting ? { type: "stand_up" } : null);
+    if (eAct && eAct.type === "stand_up") {
+      doorPrompt.classList.remove("hidden");
+      btnDoorAction.disabled = false;
+      btnDoorAction.textContent = "[E] Wstań z krzesła";
+    } else if (eAct && eAct.type === "sit") {
+      doorPrompt.classList.remove("hidden");
+      btnDoorAction.disabled = false;
+      btnDoorAction.textContent = "[E] Usiądź";
+    } else if (eAct && eAct.type === "elev_call") {
       const elevCall = eAct.call;
       doorPrompt.classList.remove("hidden");
       if (elevCall.qPos !== -1) {
-        btnDoorAction.textContent = `🛗 ${elevCall.name} w drodze (kolejka #${elevCall.qPos + 1}, P${Math.round(elevCall.el.floor)})...`;
+        btnDoorAction.textContent = `🛗 ${elevCall.name} w drodze (P${Math.round(elevCall.el.floor)})...`;
         btnDoorAction.disabled = true;
+      } else if (elevCall.isWallPanel) {
+        btnDoorAction.textContent = "[E] Przywołaj windę";
+        btnDoorAction.disabled = false;
       } else {
         const qInfo = elevCall.el.queue.length > 0 ? `, kolejka: ${elevCall.el.queue.length}` : "";
         btnDoorAction.textContent = `[E] Przywołaj ${elevCall.name} (P${Math.round(elevCall.el.floor)}${qInfo})`;
@@ -3904,14 +4147,17 @@
           // Nie pokazujemy wielkiego banera "Inna rola" przy samym wejściu — subtelny komunikat dopiero przy próbie interakcji!
           interactPrompt.classList.add("hidden");
         } else {
-          const placeLabel = qHere.id === "q3_phone" ? "Telefon na biurku" : (qHere.id === "side_archiwum" ? "Skaner A4" : getGeneralRoomLabel(curRoom));
+          const isCanonStep0 = qHere.id === "q1_canon" && (state.canonStage || 0) === 0;
+          const isCanonStep1 = qHere.id === "q1_canon" && (state.canonStage || 0) === 1;
+          const placeLabel = qHere.id === "q3_phone" ? "Telefon na biurku" : (qHere.id === "side_archiwum" ? "Skaner A4" : (isCanonStep0 ? "Geodeta Piotr" : (isCanonStep1 ? "Ploter A0" : getGeneralRoomLabel(curRoom))));
+          const btnLabel = isCanonStep0 ? "Porozmawiaj z Piotrem" : (isCanonStep1 ? "Wyciągnij mapę" : (qHere.actionLabel || "Rozpocznij").replace(/\s*\([^)]*\)/g, "").trim());
           if (nearNPC) {
             const nearName = nearNPC.type === "kinga" ? "Kinga" : nearNPC.type === "npc" ? nearNPC.npc.name : nearNPC.hero.name;
-            if (nearName === qHere.npcName) talkPrompt.classList.add("hidden");
+            if (nearName === qHere.npcName && !isCanonStep1) talkPrompt.classList.add("hidden");
           }
           interactPrompt.classList.remove("hidden");
           interactTitle.textContent = placeLabel;
-          interactActions.innerHTML = `<button class="interact-btn" id="btn-do-story">[G] ${escapeHtml((qHere.actionLabel || "Rozpocznij").replace(/\s*\([^)]*\)/g, "").trim())}</button>`;
+          interactActions.innerHTML = `<button class="interact-btn" id="btn-do-story">[G] ${escapeHtml(btnLabel)}</button>`;
           document.getElementById("btn-do-story").onclick = () => startStoryQuest(qHere.id);
         }
       } else {
@@ -4133,6 +4379,17 @@
       }
     }
 
+    if (h.pendingSitTimer > 0) {
+      h.pendingSitTimer -= dt;
+      h.isMoving = false;
+      if (h.pendingSitTimer <= 0 && h.pendingSitCb) {
+        const cb = h.pendingSitCb;
+        h.pendingSitCb = null;
+        cb();
+      }
+      return;
+    }
+
     if (h.id === state.selectedHeroId && (h.aiPhase === "idle" || h.aiPhase === "walking")) {
       const manualMove = keysPressed.has("KeyW") || keysPressed.has("KeyS") || keysPressed.has("KeyA") || keysPressed.has("KeyD") ||
         keysPressed.has("ArrowUp") || keysPressed.has("ArrowDown") || keysPressed.has("ArrowLeft") || keysPressed.has("ArrowRight");
@@ -4173,17 +4430,17 @@
     }
 
     if (h.id === state.selectedHeroId && h.aiPhase === "riding_elev") {
-      h.isMoving = false;
-      updateInteractionUI(h);
+      // Pozwól graczowi swobodnie chodzić wewnątrz kabiny windy podczas jazdy!
+      updateActiveHeroManual(h, dt);
       return;
     }
 
     const smokeMult = h.smokeEffectTimer > 0 ? h.smokeSpeedMult : 1.0;
-    const aiSpeed = (4.2 + h.stats.speed * 0.025) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult;
+    const aiSpeed = (2.55 + h.stats.speed * 0.012) * (h.buffTimer > 0 ? 1.35 : 1.0) * smokeMult;
     h.isMoving = false;
 
-    if (h.aiPhase === "waiting_elev") {
-      h.rotY = -Math.PI / 2;
+    if (h.aiPhase === "waiting_elev" || h.aiPhase === "entering_elev" || h.aiPhase === "exiting_elev") {
+      if (h.aiPhase === "waiting_elev") h.rotY = -Math.PI / 2;
       return;
     }
     if (h.aiPhase === "riding_elev") {
@@ -4787,6 +5044,7 @@
     lastTicketSig = "";
     state.activeChallenge = null;
     state.storyAct = 1;
+    state.canonStage = 0;
     state.activeMainQuestId = S ? S.QUESTS[0].id : null;
     state.trackedQuestId = S ? S.QUESTS[0].id : null;
     state.completedQuests.clear();
