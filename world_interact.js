@@ -58,7 +58,10 @@ window.WorldInteract = (function () {
         if (obj.stateIdx === 1) return "[E] Wsuń kontenerek pod biurko";
         return "[E] Wysuń kontenerek spod biurka";
       }
-      case "credenza": return obj.open ? "[E] Zamknij komodę" : "[E] Otwórz komodę";
+      case "credenza":
+        if (obj.stateIdx === 0) return "[E] Otwórz drzwiczki komody";
+        if (obj.stateIdx === 1) return "[E] Wysuń szufladę komody";
+        return "[E] Zamknij komodę";
       case "rack": return obj.open ? "[E] Wsuń karton na półkę" : "[E] Sprawdź karton na regale";
       case "banker_box": return obj.open ? "[E] Załóż pokrywkę pudła" : "[E] Otwórz pudło archiwalne";
       case "euro_crate": return "[E] Przeszukaj skrzynkę z kablami UTP";
@@ -187,9 +190,14 @@ window.WorldInteract = (function () {
             : "🛞 Wysunięto kontenerek spod biurka.";
         break;
       case "credenza":
-        obj.open = !obj.open;
-        heroAnimType = "door_pull";
-        logMsg = obj.open ? "🚪 Otwarto drzwiczki komody biurowej." : "🚪 Zamknięto komodę biurową.";
+        obj.stateIdx = (obj.stateIdx + 1) % 3;
+        obj.open = obj.stateIdx > 0;
+        heroAnimType = obj.stateIdx === 2 ? "drawer_pull" : "door_pull";
+        logMsg = obj.stateIdx === 1
+          ? "🚪 Otwarto drzwiczki komody (widać segregatory, papier i zapasowy toner!)."
+          : obj.stateIdx === 2
+            ? "🗄️ Wysunięto górną szufladę komody z organizerem."
+            : "🚪 Zamknięto szufladę i drzwiczki komody.";
         break;
       case "rack":
         obj.open = !obj.open;
@@ -443,10 +451,17 @@ window.WorldInteract = (function () {
 
       switch (obj.kind) {
         case "cabinet_rodo":
-        case "credenza":
           if (a.doorL) a.doorL.rotation.y = damp(a.doorL.rotation.y, obj.open ? -Math.PI * 0.54 : 0, 8, dt);
           if (a.doorR) a.doorR.rotation.y = damp(a.doorR.rotation.y, obj.open ? Math.PI * 0.54 : 0, 8, dt);
           break;
+        case "credenza": {
+          const doorsOpen = obj.stateIdx >= 1;
+          const drawOpen = obj.stateIdx === 2;
+          if (a.doorL) a.doorL.rotation.y = damp(a.doorL.rotation.y, doorsOpen ? -Math.PI * 0.54 : 0, 8, dt);
+          if (a.doorR) a.doorR.rotation.y = damp(a.doorR.rotation.y, doorsOpen ? Math.PI * 0.54 : 0, 8, dt);
+          if (a.drawer) a.drawer.position.z = damp(a.drawer.position.z, a.baseZ + (drawOpen ? 0.22 : 0), 8, dt);
+          break;
+        }
         case "vitrine":
           if (a.slideR) a.slideR.position.x = damp(a.slideR.position.x, obj.open ? -0.18 : 0.23, 8, dt);
           break;
@@ -547,6 +562,7 @@ window.WorldInteract = (function () {
           break;
         case "fridge":
           if (a.door) a.door.rotation.y = damp(a.door.rotation.y, obj.open ? Math.PI * 0.52 : 0, 8, dt);
+          if (a.light) a.light.visible = obj.open;
           break;
         case "bins":
           if (a.lids) {

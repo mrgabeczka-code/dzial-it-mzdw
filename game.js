@@ -1904,10 +1904,24 @@
         "Dziękuję, że serwerownia dzisiaj się nie przegrzewa!"
       ]
     };
-    return pickFresh(`npc_${npc.name}_ok`, npcCalm[npc.name] || [
-      "Dzień dobry, na razie u nas spokojnie!",
-      "Wszystko działa, oby tak do 15:30!",
-      "Miłego dnia dla całego działu IT!"
+    if (npc.isMeeting && npc.meetingTopic) {
+      const mtgLines = [
+        `Cicho proszę — właśnie trwa: ${npc.meetingTopic}!`,
+        `Mamy spotkanie (${npc.unit}): ${npc.meetingTopic}.`,
+        `Jeśli to pilne z IT, poczekajcie minutkę — kończymy temat „${npc.meetingTopic}”.`,
+        `Dyskutujemy teraz o: ${npc.meetingTopic}. Zajrzyjcie po naradzie!`,
+        `Cały zespół (${npc.unit}) omawia właśnie „${npc.meetingTopic}”.`
+      ];
+      return pickFresh(`npc_mtg_${npc.name}`, npcCalm[npc.name] ? [...mtgLines.slice(0, 3), ...npcCalm[npc.name]] : mtgLines);
+    }
+    if (npcCalm[npc.name]) {
+      return pickFresh(`npc_${npc.name}_ok`, npcCalm[npc.name]);
+    }
+    return pickFresh(`npc_${npc.name}_ok`, [
+      `Dzień dobry! (${npc.unit}) — u nas na razie spokojnie.`,
+      `Wszystko w ${npc.unit} działa, oby tak do 15:30!`,
+      `Pozdrowienia z ${npc.unit} dla całego działu IT!`,
+      `Pracujemy nad bieżącymi sprawami, dzięki że czuwacie.`
     ]);
   }
 
