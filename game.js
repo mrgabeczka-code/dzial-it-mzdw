@@ -1928,30 +1928,32 @@
 
   function getNearbyNPC(h) {
     let best = null;
-    let bestDist = 999;
+    let bestScore = 999;
+    const checkCandidate = (tx, ty, tz, dist, maxD, minDot, payload) => {
+      if (dist >= maxD) return;
+      if (W3D.hasLineOfSight && !W3D.hasLineOfSight(h.floor, h.x3d, h.z3d, tx, tz)) return;
+      const dot = W3D.getLookDot ? W3D.getLookDot(h, tx, ty, tz) : 1;
+      if (dot < minDot) return;
+      const score = (1 - dot) * 3.8 + dist * 0.4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = payload;
+      }
+    };
     for (const other of state.heroes) {
       if (other.id === h.id || other.floor !== h.floor || other.aiPhase === "riding_elev") continue;
       const d = Math.hypot(other.x3d - h.x3d, other.z3d - h.z3d);
-      if (d < 2.7 && d < bestDist) {
-        bestDist = d;
-        best = { type: "hero", hero: other };
-      }
+      checkCandidate(other.x3d, other.y3d + 1.3, other.z3d, d, 2.65, 0.8, { type: "hero", hero: other });
     }
     if (h.floor === W3D.KINGA_POS.floor) {
       const dk = Math.hypot(W3D.KINGA_POS.x - h.x3d, W3D.KINGA_POS.z - h.z3d);
-      if (dk < 3.6 && dk < bestDist) {
-        bestDist = dk;
-        best = { type: "kinga" };
-      }
+      checkCandidate(W3D.KINGA_POS.x, h.y3d + 1.2, W3D.KINGA_POS.z, dk, 3.4, 0.78, { type: "kinga" });
     }
     for (const npc of W3D.getNPCs()) {
       if (npc.name === "Kinga") continue;
       if (Math.round(npc.y / FLOOR_H) !== h.floor) continue;
       const dn = Math.hypot(npc.curX - h.x3d, npc.curZ - h.z3d);
-      if (dn < 2.9 && dn < bestDist) {
-        bestDist = dn;
-        best = { type: "npc", npc };
-      }
+      checkCandidate(npc.curX, npc.y + (npc.isSeatedNPC ? 1.08 : 1.3), npc.curZ, dn, 2.65, 0.84, { type: "npc", npc });
     }
     return best;
   }

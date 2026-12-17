@@ -94,7 +94,7 @@ window.WorldInteract = (function () {
     }
   }
 
-  function getNearest(hero, camYaw, maxDist = 1.95, camPitch = 0, camPos = null) {
+  function getNearest(hero, camYaw, maxDist = 1.95, camPitch = 0, camPos = null, losFn = null) {
     if (!hero || hero.aiPhase === "working" || hero.aiPhase === "riding_elev") return null;
     const cp = Math.cos(camPitch || 0);
     const fwdX = -Math.sin(camYaw) * cp;
@@ -115,15 +115,17 @@ window.WorldInteract = (function () {
       const isWallHigh = it.kind === "artwork" || it.kind === "clock" || it.kind === "tv_conf";
       const limit = Math.min(isWallHigh ? Math.max(maxDist, 2.35) : maxDist, it.radius);
       if (dist > limit) continue;
-      // Musimy patrzeć konkretnie na obiekt (stożek 3D wokół celownika ~31°)!
+      // Brak ściany / zamkniętych drzwi między graczem a obiektem!
+      if (losFn && !losFn(hero.x3d, hero.z3d, it.x, it.z)) continue;
+      // Musimy patrzeć konkretnie na obiekt (ciasny stożek 3D wokół celownika ~28°)!
       const vx = it.x - ox;
       const vy = (it.y !== undefined ? it.y : (hero.y3d + 0.72)) - oy;
       const vz = it.z - oz;
       const len3 = Math.hypot(vx, vy, vz) || 1;
       const dot3 = (vx * fwdX + vy * fwdY + vz * fwdZ) / len3;
-      const minDot = isWallHigh ? 0.84 : (dist < 0.85 ? 0.72 : 0.85);
+      const minDot = isWallHigh ? 0.88 : (dist < 0.8 ? 0.78 : 0.88);
       if (dot3 < minDot) continue;
-      const score = (1 - dot3) * 4.2 + dist * 0.45;
+      const score = (1 - dot3) * 4.5 + dist * 0.45;
       if (score < bestScore) {
         bestScore = score;
         best = { obj: it, dist, dot: dot3, prompt: getPromptText(it) };

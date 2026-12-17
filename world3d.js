@@ -1631,18 +1631,21 @@ window.World3D = (function () {
       addDeskAndPC(null, floor, -23.5, 9.2, false, false, { noMonitor: true, noPeripherals: true });
       taskStations[r.id] = { type: "pc", heroX: -20.5, heroZ: 8.5, rotY: 0, camDx: 1.5, camDy: 1.72, camDz: -1.45, lookDx: -0.1, lookDy: 1.05, lookDz: 0.45 };
     } else if (r.theme === "plotter") {
-      // 502 Ploter Canon TX-3100 (odsunięty pod okno, żeby nikt nie blokował się w ploterze ani papierze!)
-      addBox(cx, y + 0.85, 10.6, 2.8, 0.72, 0.95, new THREE.MeshLambertMaterial({ color: 0x334155 }));
-      addBox(cx, y, 10.6, 2.4, 0.85, 0.75, MAT.darkTrim);
-      const paper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.05, 0.8), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-      paper.position.set(cx, y + 1.15, 10.15);
-      scene.add(paper);
-      const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.28), new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
-      carriage.position.set(cx, y + 1.54, 10.42);
-      scene.add(carriage);
-      plotterAnim = { paper, baseZ: 10.15, carriage, baseX: cx };
-      addFurnCollider(floor, cx, 10.6, 2.9, 1.05);
-      spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", cx - 1.9, y, 8.2, cx - 2.2, 7.6, { isPrimaryWorker: false, seated: false, rotY: 0, hairStyle: "helmet", vest: true, beard: true, unit: "Wydział Dokumentacji i Przygotowania Inwestycji" });
+      // 502 Ploter Canon TX-3100 V2 (przodem do pokoju: rotY = Math.PI, realna rolka A0, panel LCD, kartridże C/M/Y/K i kosz!)
+      const WA = window.WorldAssets;
+      if (WA && WA.buildCanonPlotterA0) {
+        const plt = WA.buildCanonPlotterA0();
+        plt.group.position.set(cx, y, 10.6);
+        plt.group.rotation.y = Math.PI;
+        scene.add(plt.group);
+        plotterAnim = { paper: plt.paper, baseZ: plt.baseZ, carriage: plt.carriage, baseX: plt.baseX, local: true };
+        addFurnCollider(floor, cx, 10.6, plt.w, plt.d);
+      } else {
+        addBox(cx, y + 0.85, 10.6, 2.8, 0.72, 0.95, new THREE.MeshLambertMaterial({ color: 0x334155 }));
+        addFurnCollider(floor, cx, 10.6, 2.9, 1.05);
+      }
+      // Geodeta Piotr stoi z boku w otwartej przestrzeni (zero nachodzenia na szafę mapową A0!)
+      spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", -12.0, y, 7.65, -11.9, 7.4, { isPrimaryWorker: false, seated: false, rotY: -0.45, hairStyle: "helmet", vest: true, beard: true, unit: "Wydział Dokumentacji i Przygotowania Inwestycji" });
       taskStations[r.id] = { type: "plotter", heroX: cx, heroZ: 8.45, rotY: 0, camDx: 1.65, camDy: 1.85, camDz: -1.4, lookDx: 0, lookDy: 1.15, lookDz: 1.1 };
     } else if (r.theme === "director") {
       // 105 Gabinet Dyrektora (Piętro 1!) — orzechowe biurko gabinetowe V2
@@ -2156,6 +2159,52 @@ window.World3D = (function () {
     return Math.hypot(px - (ax + t * abx), pz - (az + t * abz));
   }
 
+  function segIntersect2D(ax, az, bx, bz, cx, cz, dx, dz) {
+    const rX = bx - ax, rZ = bz - az;
+    const sX = dx - cx, sZ = dz - cz;
+    const denom = rX * sZ - rZ * sX;
+    if (Math.abs(denom) < 1e-6) return false;
+    const qpx = cx - ax, qpz = cz - az;
+    const t = (qpx * sZ - qpz * sX) / denom;
+    const u = (qpx * rZ - qpz * rX) / denom;
+    return t > 0.03 && t < 0.94 && u >= 0.0 && u <= 1.0;
+  }
+
+  function hasLineOfSight(floor, x1, z1, x2, z2) {
+    // Sprawdza czy ściana lub zamknięte nieprzeszklone drzwi nie zasłaniają celu!
+    for (let i = 0; i < wallRecords.length; i++) {
+      const w = wallRecords[i];
+      if (w.floor !== floor) continue;
+      if (segIntersect2D(x1, z1, x2, z2, w.x1, w.z1, w.x2, w.z2)) return false;
+    }
+    const keys = Object.keys(roomDoors);
+    for (let i = 0; i < keys.length; i++) {
+      const rd = roomDoors[keys[i]];
+      if (rd.floor !== floor) continue;
+      if (rd.isOpen && Math.abs(rd.openAngle || 0) >= 0.35) continue;
+      const hw = rd.openW / 2;
+      if (!rd.rotated) {
+        if (segIntersect2D(x1, z1, x2, z2, rd.x - hw, rd.z, rd.x + hw, rd.z)) return false;
+      } else {
+        if (segIntersect2D(x1, z1, x2, z2, rd.x, rd.z - hw, rd.x, rd.z + hw)) return false;
+      }
+    }
+    return true;
+  }
+
+  function getLookDot(h, tx, ty, tz) {
+    const cp = Math.cos(camState.pitch || 0);
+    const fx = -Math.sin(camState.yaw) * cp;
+    const fy = Math.sin(camState.pitch || 0);
+    const fz = -Math.cos(camState.yaw) * cp;
+    const ox = camera ? camera.position.x : h.x3d;
+    const oy = camera ? camera.position.y : (h.y3d + 1.62);
+    const oz = camera ? camera.position.z : h.z3d;
+    const vx = tx - ox, vy = ty - oy, vz = tz - oz;
+    const len = Math.hypot(vx, vy, vz) || 1;
+    return (vx * fx + vy * fy + vz * fz) / len;
+  }
+
   function updateStairHeight(h) {
     const insideStair = h.x3d >= 0.8 && h.x3d <= 4.8 && h.z3d >= -3.8 && h.z3d <= 3.8;
     if (!insideStair || h.z3d > 1.3) {
@@ -2505,10 +2554,11 @@ window.World3D = (function () {
     }
     const pltBusy = state.heroes.some((h) => h.aiPhase === "working" && h.roomId === "f5_ploter");
     if (plotterAnim.paper) {
-      plotterAnim.paper.position.z = pltBusy ? plotterAnim.baseZ - Math.abs(Math.sin(timeSec * 2.8)) * 0.3 : plotterAnim.baseZ;
+      const pDir = plotterAnim.local ? 1 : -1;
+      plotterAnim.paper.position.z = pltBusy ? plotterAnim.baseZ + pDir * Math.abs(Math.sin(timeSec * 2.8)) * 0.22 : plotterAnim.baseZ;
     }
     if (plotterAnim.carriage) {
-      plotterAnim.carriage.position.x = plotterAnim.baseX + (pltBusy ? Math.sin(timeSec * 5.2) * 0.95 : 0);
+      plotterAnim.carriage.position.x = plotterAnim.baseX + (pltBusy ? Math.sin(timeSec * 5.2) * 0.92 : 0);
     }
     Object.keys(roomScreens).forEach((rid) => {
       const sc = roomScreens[rid];
@@ -2598,12 +2648,13 @@ window.World3D = (function () {
       }
       if (npc.nameSprite) {
         const maxD = 7.2;
-        const isAimed = activeHero && npcFloor === activeFloor && playerDist < 5.5 && lookDot > 0.945;
+        const canSee = activeHero && npcFloor === activeFloor && playerDist < maxD && hasLineOfSight(activeFloor, activeHero.x3d, activeHero.z3d, npc.curX, npc.curZ);
+        const isAimed = canSee && playerDist < 5.5 && lookDot > 0.945;
         if (isAimed && lookDot > focusScore) {
           focusScore = lookDot;
           focusTarget = { name: npc.name, unit: npc.unit, color: npc.badgeColor || "#38bdf8" };
         }
-        const rawOp = playerDist >= maxD ? 0 : (playerDist < 3.6 ? 0.94 : ((maxD - playerDist) / (maxD - 3.6)) * 0.78);
+        const rawOp = !canSee ? 0 : (playerDist < 3.6 ? 0.94 : ((maxD - playerDist) / (maxD - 3.6)) * 0.78);
         const targetOp = isAimed ? 1.0 : rawOp;
         npc.nameSprite.visible = targetOp > 0.04;
         if (npc.nameSprite.visible) {
@@ -2871,7 +2922,7 @@ window.World3D = (function () {
         const hOp = !sameFl || hDist > 13.5 ? 0 : (hDist < 9.0 ? 0.95 : ((13.5 - hDist) / 4.5) * 0.85);
         hm.labelSprite.visible = hOp > 0.04;
         if (hm.labelSprite.visible) hm.labelSprite.material.opacity = damp(hm.labelSprite.material.opacity, hOp, 10, dt);
-        if (sameFl && activeHero && hDist < 5.5) {
+        if (sameFl && activeHero && hDist < 5.5 && hasLineOfSight(activeFloor, activeHero.x3d, activeHero.z3d, h.x3d, h.z3d)) {
           const vx = h.x3d - camPx, vy = (h.y3d + 1.3) - camPy, vz = h.z3d - camPz;
           const ld = (vx * camFwdX + vy * camFwdY + vz * camFwdZ) / (Math.hypot(vx, vy, vz) || 1);
           if (ld > 0.945 && ld > focusScore) {
@@ -3249,6 +3300,7 @@ window.World3D = (function () {
       if (Math.abs(h.y3d - d.y) >= 1.4) return;
       const dist = Math.hypot(d.x - h.x3d, d.z - h.z3d);
       if (dist >= maxDist) return;
+      if (!hasLineOfSight(d.floor, h.x3d, h.z3d, d.x, d.z)) return;
       const vx = d.x - ox, vy = (d.y + 1.15) - oy, vz = d.z - oz;
       const len3 = Math.hypot(vx, vy, vz) || 1;
       const dot = (vx * fwdX + vy * fwdY + vz * fwdZ) / len3;
@@ -3290,7 +3342,9 @@ window.World3D = (function () {
     getCollectibles: () => collectibles,
     getElevatorsMeta: () => [{ id: 0, name: "Winda A", zCenter: 1.9 }, { id: 1, name: "Winda B", zCenter: -1.9 }],
     getCameraYaw: () => camState.yaw,
-    getNearestInteractive: (h, maxDist = 1.95) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null) : null,
+    hasLineOfSight,
+    getLookDot,
+    getNearestInteractive: (h, maxDist = 1.95) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
     triggerNPCWave: (npc) => { if (npc) { npc.talkAnimTimer = 2.0; npc.talkingToPlayerTimer = 2.2; npc.glanceTimer = 1.0; npc.sawPlayerThisVisit = true; } },
     getMeetingGroups: () => meetingGroups,
     FLOOR_H,
