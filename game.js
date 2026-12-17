@@ -1117,6 +1117,7 @@
 
     const runMinigame = (mgType, choiceRes = {}) => {
       state.paused = true;
+      _captureFreezeBackdrop();
       MG.start(
         mgType,
         {
@@ -1127,6 +1128,7 @@
         },
         (res) => {
           state.paused = false;
+          _clearFreezeBackdrop();
           state.stats.minigamesWon++;
           if (res && res.energyBoost) state.heroes.forEach((hr) => { hr.energy = 100; });
           if (res && res.perfect) state.budget += 15;
@@ -1138,6 +1140,7 @@
         },
         (errMsg) => {
           state.paused = false;
+          _clearFreezeBackdrop();
           state.directorStress = Math.min(100, state.directorStress + 6);
           addLog(`Nie wyszło (${errMsg}) — spokojnie, możesz spróbować ponownie!`, "bad", q.npcName || "Scena");
         }
@@ -1639,7 +1642,9 @@
 
   function startWorking(hero, ticketId) {
     const t = state.tickets.find((tk) => tk.id === ticketId);
-    if (!t) {
+    if (!t || t.isStoryPlaceholder) {
+      hero.workingTicketId = null;
+      hero.workProgress = 0;
       hero.aiPhase = "idle";
       return;
     }
@@ -1670,15 +1675,26 @@
     const idx = state.tickets.findIndex((t) => t.id === ticketId);
     if (idx === -1) return;
     const t = state.tickets[idx];
+    if (!t || t.isStoryPlaceholder) {
+      state.heroes.forEach((h) => {
+        if (h.workingTicketId === ticketId) {
+          h.workingTicketId = null;
+          h.workProgress = 0;
+          h.aiPhase = "idle";
+        }
+      });
+      return;
+    }
     state.tickets.splice(idx, 1);
 
     state.stats.closedTickets++;
     if (t.category === "trivial" && hero && hero.id === "maciek2") state.stats.trivialDumped++;
 
-    let stressDelta = t.reward.stress * bonusMult;
-    let auditDelta = t.reward.audit * bonusMult;
-    let serverDelta = t.reward.server * bonusMult;
-    let budgetDelta = Math.round(t.reward.budget * bonusMult);
+    const rew = t.reward || { stress: 0, audit: 0, server: 0, budget: 0 };
+    let stressDelta = (rew.stress || 0) * bonusMult;
+    let auditDelta = (rew.audit || 0) * bonusMult;
+    let serverDelta = (rew.server || 0) * bonusMult;
+    let budgetDelta = Math.round((rew.budget || 0) * bonusMult);
 
     if (hero && hero.id === "mirek" && t.category === "ad") auditDelta += 10;
     if (hero && hero.id === "daniel" && roomMap[t.roomId].floor === 1) stressDelta -= 6;
@@ -3046,8 +3062,10 @@
         return;
       }
       state.paused = true;
+      _captureFreezeBackdrop();
       MG.start("kinga_chat", {}, (res) => {
         state.paused = false;
+        _clearFreezeBackdrop();
         state.kingaTalkCooldown = 28;
         if (res.hit) {
           SFX.kingaGossip();
@@ -3199,26 +3217,44 @@
     const nearNPC = getNearbyNPC(h);
     if (nearNPC && h.aiPhase !== "working") {
       talkPrompt.classList.remove("hidden");
-      const uSuffix = nearNPC.type === "npc" && nearNPC.npc.unit ? ` • ${nearNPC.npc.unit}` : "";
       btnTalkHero.textContent = nearNPC.type === "kinga"
-        ? "[F] Kinga • Biuro Organizacji (Cynk)"
+        ? "[F] Porozmawiaj: Kinga"
         : nearNPC.type === "npc"
-          ? `[F] ${nearNPC.npc.name}${uSuffix}`
-          : `[F] Interakcja: ${nearNPC.hero.name}`;
+          ? `[F] Porozmawiaj: ${nearNPC.npc.name}`
+          : `[F] Porozmawiaj: ${nearNPC.hero.name}`;
     } else {
       talkPrompt.classList.add("hidden");
     }
+
+    const getGeneralRoomLabel = (r) => {
+      if (!r) return "Biuro";
+      if (r.outdoor) return "Palarnia";
+      if (r.id === "f0_recepcja") return "Hol główny";
+      if (r.id === "f0_kancelaria") return "Kancelaria";
+      if (r.id === "f1_recepcja_kinga") return "Recepcja";
+      if (r.id === "f1_dyrektor") return "Gabinet Dyrektora";
+      if (r.id === "f1_kadry") return "Kadry";
+      if (r.id === "f1_audyt") return "Audyt";
+      if (r.id === "f2_finanse") return "Finanse";
+      if (r.id === "f2_zamowienia") return "Zamówienia";
+      if (r.id === "f2_projekty") return "Projekty";
+      if (r.id === "f5_baza") return "Biuro IT";
+      if (r.id === "f5_serwerownia") return "Serwerownia";
+      if (r.id === "f5_ploter") return "Dokumentacja";
+      if (r.id === "f5_drogi_prawne") return "Biuro Prawne";
+      return "Biuro";
+    };
 
     const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
     if (state.storyMode && S) {
       const qHere = curRoom ? [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => q.roomId === curRoom.id) : null;
       if (qHere) {
+        const placeLabel = getGeneralRoomLabel(curRoom);
         if (isSelfTalkQuest(qHere)) {
           const alt = state.heroes.find((x) => x.id !== qHere.forbidHeroId);
           const altIdx = alt ? D.HEROES.findIndex((d) => d.id === alt.id) + 1 : 1;
           interactPrompt.classList.remove("hidden");
-          const placeLabel = curRoom.outdoor ? "Dziedziniec • Palarnia" : curRoom.id === "f0_recepcja" ? "Hol Główny 001" : `Pokój ${curRoom.num}`;
-          interactTitle.textContent = `${placeLabel} • ${qHere.headline}`;
+          interactTitle.textContent = `${placeLabel} • Przełącz postać`;
           interactActions.innerHTML = `<button class="interact-btn" id="btn-switch-alt">🔄 Przełącz na [${altIdx}] ${escapeHtml(alt ? alt.name : "innego")}</button>`;
           document.getElementById("btn-switch-alt").onclick = () => { if (alt) switchActiveHero(alt.id); };
         } else {
@@ -3227,9 +3263,8 @@
             if (nearName === qHere.npcName) talkPrompt.classList.add("hidden");
           }
           interactPrompt.classList.remove("hidden");
-          const placeLabel = curRoom.outdoor ? "Dziedziniec • Palarnia" : curRoom.id === "f0_recepcja" ? "Hol Główny 001" : `Pokój ${curRoom.num}`;
-          interactTitle.textContent = `${placeLabel} • ${qHere.headline}`;
-          interactActions.innerHTML = `<button class="interact-btn" id="btn-do-story">[G] ${escapeHtml(qHere.actionLabel || "Rozpocznij scenę")}</button>`;
+          interactTitle.textContent = placeLabel;
+          interactActions.innerHTML = `<button class="interact-btn" id="btn-do-story">[G] ${escapeHtml((qHere.actionLabel || "Rozpocznij").replace(/\s*\([^)]*\)/g, "").trim())}</button>`;
           document.getElementById("btn-do-story").onclick = () => startStoryQuest(qHere.id);
         }
       } else {
@@ -3531,7 +3566,7 @@
             h.targetTicketId = null;
             startWorking(h, tid);
           } else {
-            const autoT = state.tickets.find((t) => t.roomId === h.roomId && t.best.includes(h.id));
+            const autoT = state.tickets.find((t) => !t.isStoryPlaceholder && t.roomId === h.roomId && t.best.includes(h.id));
             if (autoT) startWorking(h, autoT.id);
             else h.aiPhase = "idle";
           }
@@ -3539,9 +3574,10 @@
       }
     } else if (h.aiPhase === "working") {
       const t = state.tickets.find((tk) => tk.id === h.workingTicketId);
-      if (!t) {
+      if (!t || t.isStoryPlaceholder) {
         h.aiPhase = "idle";
         h.workingTicketId = null;
+        h.workProgress = 0;
         return;
       }
       const eff = getWorkEfficiency(h, t);
@@ -3600,37 +3636,41 @@
   }
 
   function loop(ts) {
-    if (!lastTs) lastTs = ts;
-    const rawDt = Math.min(0.05, (ts - lastTs) / 1000);
-    lastTs = ts;
-    elapsedSec += rawDt;
+    try {
+      if (!lastTs) lastTs = ts;
+      const rawDt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      elapsedSec += rawDt;
 
-    const activePlay = state.running && !state.paused && !MG.active;
-    if (state.cutsceneOpen) {
-      _clearFreezeBackdrop();
-      updateCutscene(rawDt);
-      W3D.update(rawDt, state, elapsedSec);
-    } else if (activePlay) {
-      _clearFreezeBackdrop();
-      const dt = rawDt * state.speed;
-      updateSimulation(dt);
-      uiAccum += rawDt;
-      if (uiAccum >= 0.12) {
-        uiAccum = 0;
-        updateHUD();
-        updateCrewCardsUI();
-        renderTicketsUI();
-        updateTrackerHUD();
+      const activePlay = state.running && !state.paused && !MG.active;
+      if (state.cutsceneOpen) {
+        _clearFreezeBackdrop();
+        updateCutscene(rawDt);
+        W3D.update(rawDt, state, elapsedSec);
+      } else if (activePlay) {
+        _clearFreezeBackdrop();
+        const dt = rawDt * state.speed;
+        updateSimulation(dt);
+        uiAccum += rawDt;
+        if (uiAccum >= 0.12) {
+          uiAccum = 0;
+          updateHUD();
+          updateCrewCardsUI();
+          renderTicketsUI();
+          updateTrackerHUD();
+        }
+        W3D.update(rawDt, state, elapsedSec);
+      } else if (_modalFrameDirty) {
+        _modalFrameDirty = false;
+        modalRenderAccum = 0;
+        W3D.update(0.016, state, elapsedSec);
+        if (state.running && !state.dialogueOpen) _captureFreezeBackdrop();
       }
-      W3D.update(rawDt, state, elapsedSec);
-    } else if (_modalFrameDirty) {
-      _modalFrameDirty = false;
-      modalRenderAccum = 0;
-      W3D.update(0.016, state, elapsedSec);
-      if (state.running && !state.dialogueOpen) _captureFreezeBackdrop();
+    } catch (err) {
+      console.error("LOOP:", err);
+    } finally {
+      requestAnimationFrame(loop);
     }
-
-    requestAnimationFrame(loop);
   }
 
   function updateSimulation(dt) {
@@ -3716,6 +3756,7 @@
 
     for (let i = state.tickets.length - 1; i >= 0; i--) {
       const t = state.tickets[i];
+      if (!t || t.isStoryPlaceholder) continue;
       t.timeLeft -= dt;
       // Ciągła presja na Stres Dyrektora za nieobsłużone zgłoszenia (zero wygrywania przy bezczynności!)
       const someoneWorking = state.heroes.some((h) => h.aiPhase === "working" && h.workingTicketId === t.id);
@@ -4223,6 +4264,7 @@
     document.getElementById("btn-cancel-minigame").addEventListener("click", () => {
       MG.close();
       state.paused = false;
+      _clearFreezeBackdrop();
     });
 
     btnTalkHero.addEventListener("click", triggerNPCInteraction);

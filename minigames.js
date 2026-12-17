@@ -40,6 +40,8 @@ window.MiniGames = {
     }
     const modal = document.getElementById("minigame-modal");
     if (modal) modal.classList.add("hidden");
+    const box = modal ? modal.querySelector(".minigame-box") : null;
+    if (box) box.classList.remove("kinga-mode");
   },
 
   start(type, ticket, onWin, onFail) {
@@ -87,8 +89,8 @@ window.MiniGames = {
   // 1. MACIEK: Ploter Canon TX-3100 „Operacja na otwartym papierze”
   // --------------------------------------------------------------------------
   _runCanonDrag(titleEl, subEl, body, ticket, onWin) {
-    titleEl.textContent = "🖨️ Ploter Canon TX-3100: Operacja na otwartym papierze";
-    subEl.textContent = "Przeciągnij POWOLI arkusz A0 w prawo (szarpnięcie = rozerwanie!). Potem uruchom Spooler w kolejności.";
+    titleEl.textContent = "🖨️ Ploter: Operacja na otwartym papierze";
+    subEl.textContent = "Przeciągnij POWOLI zacięty arkusz w prawo, a potem uruchom usługę wydruku w kolejności.";
 
     let stage = 1;
     let spoolerStep = 0;
@@ -201,7 +203,7 @@ window.MiniGames = {
       b3.disabled = true; b3.classList.remove("ready"); b3.classList.add("done");
       window.SFX.success();
       this.close();
-      onWin && onWin("Ploter Canon TX-3100 wyczyszczony i uruchomiony!");
+      onWin && onWin("Ploter wyczyszczony i uruchomiony!");
     };
   },
 
@@ -1232,49 +1234,114 @@ window.MiniGames = {
   // 12. MACIEK 2: Bajera u Kingi na Recepcji (Parter)
   // --------------------------------------------------------------------------
   _runKingaChat(titleEl, subEl, body, ticket, onWin) {
-    titleEl.textContent = "💁‍♀️ Bajera u Kingi na Recepcji";
-    subEl.textContent = "Wybierz temat rozmowy! Trafienie daje Złoty Cynk na 30s; pudło kończy się noszeniem 4 pudeł papieru przez 10s.";
+    const modal = document.getElementById("minigame-modal");
+    const box = modal ? modal.querySelector(".minigame-box") : null;
+    if (box) box.classList.add("kinga-mode");
+
+    titleEl.textContent = "Kinga • Recepcja";
+    subEl.textContent = "Wyczuj nastrój i wybierz najlepszy temat rozmowy.";
 
     const scenarios = [
       {
-        cue: "Kinga dyskretnie zerka w stronę bramki wejściowej i teczki gościa...",
+        mood: "Czujna",
+        cue: "Kinga dyskretnie zerka na wejście i co chwilę poprawia listę gości.",
         good: "control",
-        hitMsg: "Kinga: „Pssst! Pan z Kontroli IOD właśnie pytał o 5. piętro — zaraz wyskoczy awaria!”",
-        missMsg: "Kinga: „Skoro już tu stoisz, wnieś proszę te 4 pudła papieru na 4. piętro...”"
+        hitMsg: "Pssst! Gość z Kontroli pytał o nasze piętro — zaraz coś może wyskoczyć!",
+        missMsg: "Skoro już tu stoisz, wnieś proszę te 4 pudła papieru na górę..."
       },
       {
-        cue: "Kinga kręci pustym kubkiem i wzdycha nad ekspresem z korytarza...",
+        mood: "Zmęczona",
+        cue: "Kinga obraca w dłoniach pusty kubek i wzdycha patrząc w stronę kuchni.",
         good: "coffee",
-        hitMsg: "Kinga: „Słyszałam w kuchni, że u Księgowych i w Dokumentacji zaraz coś padnie!”",
-        missMsg: "Kinga: „Skoro już tu stoisz, wnieś proszę te 4 pudła papieru na 4. piętro...”"
+        hitMsg: "Słyszałam w kuchni, że u Księgowych i w Dokumentacji zaraz zacznie się akcja!",
+        missMsg: "Skoro już tu stoisz, wnieś proszę te 4 pudła papieru na górę..."
       },
       {
-        cue: "Kinga nuci czołówkę serialu kryminalnego z wczoraj...",
+        mood: "W dobrym humorze",
+        cue: "Kinga cicho nuci pod nosem czołówkę wczorajszego serialu kryminalnego.",
         good: "series",
-        hitMsg: "Kinga: „Ale odcinek! Aha — dyrektor szukał kogoś do prezentacji i słyszałam alarm w serwerowni!”",
-        missMsg: "Kinga: „Skoro już tu stoisz, wnieś proszę te 4 pudła papieru na 4. piętro...”"
+        hitMsg: "Co za odcinek! A przy okazji — Dyrektor kogoś szukał, a z serwerowni coś piszczało!",
+        missMsg: "Skoro już tu stoisz, wnieś proszę te 4 pudła papieru na górę..."
       }
     ];
     const sc = scenarios[Math.floor(Math.random() * scenarios.length)];
 
+    const topics = [
+      { id: "coffee", icon: "☕", tone: "Kuchnia", text: "„Znowu jakaś przygoda z ekspresem do kawy?”" },
+      { id: "control", icon: "🕵️", tone: "Plotki", text: "„Kto dzisiaj przyszedł w ważnej sprawie?”" },
+      { id: "series", icon: "📺", tone: "Na luzie", text: "„Oglądałaś wczoraj nowy odcinek tego serialu?”" }
+    ];
+
     body.innerHTML = `
-      <div class="mg-ad-card" style="color:#fde68a;">💡 Wskazówka wzrokowa: ${sc.cue}</div>
-      <div class="ch-btn-row">
-        <button class="ch-btn mg-k-opt" data-topic="coffee">☕ „Słyszałem, że z automatem do kawy znów jest jakaś akcja?”</button>
-        <button class="ch-btn mg-k-opt" data-topic="control">🕵️ „Kto dziś przyszedł na kontrolę albo w ważnej sprawie?”</button>
-        <button class="ch-btn mg-k-opt" data-topic="series">📺 „Oglądałaś wczoraj nowy odcinek tego serialu?”</button>
+      <div class="kinga-chat-hero">
+        <div class="kinga-portrait">
+          <span>💁‍♀️</span>
+          <div class="kinga-mood-badge">${sc.mood}</div>
+        </div>
+        <div class="kinga-cue-bubble">
+          <div class="kinga-cue-label">Obserwacja</div>
+          <div class="kinga-cue-text">${sc.cue}</div>
+        </div>
+      </div>
+      <div class="kinga-topic-list">
+        ${topics.map((t, idx) => `
+          <button type="button" class="kinga-topic-btn" data-topic="${t.id}">
+            <span class="kt-icon">${t.icon}</span>
+            <span class="kt-copy">
+              <span class="kt-quote">${t.text}</span>
+            </span>
+            <span class="kt-tone">${t.tone}</span>
+            <span class="kt-key">${idx + 1}</span>
+          </button>
+        `).join("")}
       </div>
     `;
 
-    body.querySelectorAll(".mg-k-opt").forEach(btn => {
-      btn.onclick = () => {
-        const hit = btn.dataset.topic === sc.good;
-        if (hit) window.SFX.kingaGossip();
-        else window.SFX.error();
+    const showResult = (hit) => {
+      const msg = hit ? sc.hitMsg : sc.missMsg;
+      const fx = hit ? "🎯 Złoty Cynk na 30 s • −4% Stresu" : "📦 Przerwa: 4 pudła papieru (10 s)";
+      body.innerHTML = `
+        <div class="kinga-result ${hit ? "hit" : "miss"}">
+          <div class="kr-badge">${hit ? "TRAFIONY TEMAT" : "PUDŁO"}</div>
+          <div class="kr-quote">„${msg}”</div>
+          <div class="kr-fx">${fx}</div>
+          <button type="button" class="kinga-done-btn ${hit ? "hit" : "miss"}" id="kinga-done-btn">
+            ${hit ? "Super, dzięki! →" : "No dobra, idę..."}
+          </button>
+        </div>
+      `;
+      const finish = () => {
+        if (!this.active) return;
         this.close();
-        onWin && onWin({ hit, message: hit ? sc.hitMsg : sc.missMsg });
+        onWin && onWin({ hit, message: `Kinga: „${msg}”` });
       };
+      document.getElementById("kinga-done-btn").onclick = finish;
+      const onKey = (ev) => {
+        if (ev.code === "Enter" || ev.code === "Space") { ev.preventDefault(); finish(); }
+      };
+      document.addEventListener("keydown", onKey, { once: true });
+      this._onCleanup(() => document.removeEventListener("keydown", onKey));
+    };
+
+    const pickTopic = (topicId) => {
+      if (!this.active) return;
+      const hit = topicId === sc.good;
+      if (hit) window.SFX.kingaGossip();
+      else window.SFX.error();
+      showResult(hit);
+    };
+
+    body.querySelectorAll(".kinga-topic-btn").forEach(btn => {
+      btn.onclick = () => pickTopic(btn.dataset.topic);
     });
+    const onNumKey = (ev) => {
+      if (!this.active) return;
+      if (ev.key === "1") { document.removeEventListener("keydown", onNumKey); pickTopic(topics[0].id); }
+      else if (ev.key === "2") { document.removeEventListener("keydown", onNumKey); pickTopic(topics[1].id); }
+      else if (ev.key === "3") { document.removeEventListener("keydown", onNumKey); pickTopic(topics[2].id); }
+    };
+    document.addEventListener("keydown", onNumKey);
+    this._onCleanup(() => document.removeEventListener("keydown", onNumKey));
   },
 
   // --------------------------------------------------------------------------

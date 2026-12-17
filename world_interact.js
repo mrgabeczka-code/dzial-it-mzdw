@@ -49,11 +49,11 @@ window.WorldInteract = (function () {
       return `⏳ ${obj.label} (${Math.ceil(obj.cooldown)}s)`;
     }
     switch (obj.kind) {
-      case "cabinet_rodo": return obj.open ? "[E] Zamknij szafę RODO" : "[E] Otwórz szafę RODO";
+      case "cabinet_rodo": return obj.open ? "[E] Zamknij szafę" : "[E] Otwórz szafę";
       case "vitrine": return obj.open ? "[E] Zasuwaj witrynę" : "[E] Odsłoń segregatory";
-      case "locker_bhp": return obj.open ? "[E] Zamknij szafkę BHP" : "[E] Otwórz szafkę BHP";
-      case "lateral_4": return obj.open ? "[E] Wsuń szufladę aktową" : "[E] Wysuń szufladę aktową";
-      case "map_a0": return obj.open ? "[E] Wsuń szufladę z mapą A0" : "[E] Wysuń mapę DW 747 (A0)";
+      case "locker_bhp": return obj.open ? "[E] Zamknij szafkę" : "[E] Otwórz szafkę";
+      case "lateral_4": return obj.open ? "[E] Wsuń szufladę" : "[E] Wysuń szufladę";
+      case "map_a0": return obj.open ? "[E] Wsuń szufladę z mapą" : "[E] Wysuń szufladę z mapą";
       case "pedestal": {
         if (obj.stateIdx === 0) return "[E] Wysuń szufladę kontenerka";
         if (obj.stateIdx === 1) return "[E] Wsuń kontenerek pod biurko";
@@ -64,27 +64,27 @@ window.WorldInteract = (function () {
         if (obj.stateIdx === 1) return "[E] Wysuń szufladę komody";
         return "[E] Zamknij komodę";
       case "rack": return obj.open ? "[E] Wsuń karton na półkę" : "[E] Sprawdź karton na regale";
-      case "banker_box": return obj.open ? "[E] Załóż pokrywkę pudła" : "[E] Otwórz pudło archiwalne";
-      case "euro_crate": return "[E] Przeszukaj skrzynkę z kablami UTP";
-      case "cart": return obj.open ? "[E] Cofnij wózek platformowy" : "[E] Popchnij wózek platformowy";
-      case "pallet": return obj.open ? "[E] Zamknij klapy kartonu" : "[E] Rozpakuj dostawę z palety";
-      case "printer_toner": return "[E] Wymień toner i zrób test wydruku";
-      case "mfp_finisher": return obj.open ? "[E] Wsuń szufladę papieru MFP" : "[E] Uzupełnij ryzę papieru w MFP";
-      case "zebra": return "[E] Wydrukuj etykietę inwentarzową";
-      case "scanner": return "[E] Zeskanuj dokument (LED)";
-      case "shredder": return "[E] Zniszcz dokument RODO (P-4)";
-      case "ups_tower": return "[E] Test baterii UPS APC";
-      case "laptop": return obj.open ? "[E] Uśpij laptopa (zamknij)" : "[E] Otwórz i wybudź laptopa";
-      case "power_strip": return obj.open ? "[E] Włącz listwę zasilającą" : "[E] Wyłącz listwę zasilającą";
+      case "banker_box": return obj.open ? "[E] Załóż pokrywkę pudła" : "[E] Otwórz pudło";
+      case "euro_crate": return "[E] Przeszukaj skrzynkę z kablami";
+      case "cart": return obj.open ? "[E] Cofnij wózek" : "[E] Popchnij wózek";
+      case "pallet": return obj.open ? "[E] Zamknij karton na palecie" : "[E] Zajrzyj do dostawy";
+      case "printer_toner": return "[E] Wymień toner";
+      case "mfp_finisher": return obj.open ? "[E] Wsuń szufladę drukarki" : "[E] Uzupełnij papier";
+      case "zebra": return "[E] Wydrukuj etykietę";
+      case "scanner": return "[E] Zeskanuj dokument";
+      case "shredder": return "[E] Zniszcz dokument";
+      case "ups_tower": return "[E] Sprawdź zasilacz awaryjny";
+      case "laptop": return obj.open ? "[E] Zamknij laptopa" : "[E] Otwórz laptopa";
+      case "power_strip": return obj.open ? "[E] Włącz listwę" : "[E] Wyłącz listwę";
       case "plant": return "[E] Podlej roślinę";
-      case "water_cooler": return "[E] Nalej kubek wody (+Energia)";
-      case "microwave": return "[E] Podgrzej posiłek (+Energia)";
+      case "water_cooler": return "[E] Nalej kubek wody";
+      case "microwave": return "[E] Podgrzej posiłek";
       case "fridge": return obj.open ? "[E] Zamknij lodówkę" : "[E] Otwórz lodówkę";
-      case "bins": return "[E] Wrzuć śmieci (segregacja)";
-      case "whiteboard": return "[E] Zetrzyj / dopisz notatkę na tablicy";
-      case "tv_conf": return "[E] Przełącz ekran TV (Call / Zabbix)";
-      case "fire_ext": return "[E] Kontrola BHP gaśnic ABC / CO₂";
-      case "purifier": return obj.stateIdx === 0 ? "[E] Oczyszczacz: tryb TURBO" : "[E] Oczyszczacz: tryb AUTO";
+      case "bins": return "[E] Wrzuć śmieci";
+      case "whiteboard": return "[E] Zetrzyj / dopisz na tablicy";
+      case "tv_conf": return "[E] Przełącz obraz na ekranie";
+      case "fire_ext": return "[E] Sprawdź gaśnice";
+      case "purifier": return "[E] Przełącz tryb oczyszczacza";
       case "coat_rack": return "[E] Obróć wieszak na ubrania";
       case "clock": return "[E] Sprawdź zegar zmiany";
       case "artwork": return `[E] Obejrzyj: ${obj.meta.short || obj.label}`;
@@ -159,7 +159,7 @@ window.WorldInteract = (function () {
       case "cabinet_rodo":
         obj.open = !obj.open;
         heroAnimType = obj.open ? "double_open" : "double_close"; heroAnimDur = 0.85;
-        logMsg = obj.open ? "🗄️ Otwarto szafę aktową RODO RAL 7035." : "🗄️ Zamknięto szafę aktową RODO na klucz.";
+        logMsg = obj.open ? "🗄️ Otwarto szafę na dokumenty." : "🗄️ Zamknięto szafę na klucz.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.auditScore = Math.min(100, state.auditScore + 3);
@@ -175,7 +175,7 @@ window.WorldInteract = (function () {
       case "locker_bhp":
         obj.open = !obj.open;
         heroAnimType = obj.open ? "door_open" : "door_close"; heroAnimDur = 0.8;
-        logMsg = obj.open ? "🚪 Otwarto szafkę pracowniczą BHP." : "🚪 Zamknięto szafkę BHP.";
+        logMsg = obj.open ? "🚪 Otwarto szafkę pracowniczą." : "🚪 Zamknięto szafkę.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.budget += 5;
@@ -191,7 +191,7 @@ window.WorldInteract = (function () {
       case "map_a0":
         obj.open = !obj.open;
         heroAnimType = obj.open ? "drawer_open" : "drawer_close"; heroAnimDur = 0.95;
-        logMsg = obj.open ? "🗺️ Wysunięto płaską szufladę z planem mostu DW 747 (A0)!" : "🗺️ Wsunięto szufladę szafy mapowej A0.";
+        logMsg = obj.open ? "🗺️ Wysunięto szufladę z mapą." : "🗺️ Wsunięto szufladę z mapą.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.auditScore = Math.min(100, state.auditScore + 3);
@@ -221,7 +221,7 @@ window.WorldInteract = (function () {
       case "rack":
         obj.open = !obj.open;
         heroAnimType = obj.open ? "rack_slide_open" : "rack_slide_close"; heroAnimDur = 1.05;
-        logMsg = obj.open ? "📦 Wysunięto karton ze switchami MikroTik z regału." : "📦 Odłożono karton równo na półkę MDF.";
+        logMsg = obj.open ? "📦 Wysunięto karton z regału." : "📦 Odłożono karton z powrotem na półkę.";
         break;
       case "banker_box":
         obj.open = !obj.open;
@@ -240,11 +240,11 @@ window.WorldInteract = (function () {
         if (!obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.budget += 6;
-          logMsg = "🧰 Wygrzebano działające patchcordy Cat6 z Euro-boxa (+6 pkt Budżetu)!";
+          logMsg = "🧰 Wygrzebano sprawne kable ze skrzynki (+6 pkt Budżetu)!";
           logKind = "good"; playOk = true;
-          speech = "O, są patchcordy!";
+          speech = "O, są kable!";
         } else {
-          logMsg = "🧰 Przegrzebano kable UTP w pojemniku Euro-box (same krótkie).";
+          logMsg = "🧰 Same krótkie kable w skrzynce.";
         }
         break;
       case "cart":
@@ -280,7 +280,7 @@ window.WorldInteract = (function () {
         obj.open = !obj.open;
         obj.pulse = 1.4; obj.pulseDur = 1.4;
         heroAnimType = obj.open ? "swap_paper" : "drawer_close"; heroAnimDur = 1.35;
-        logMsg = obj.open ? "🖨️ Wysunięto szufladę papieru A3/A4 i dołożono ryzę POLSPEED." : "🖨️ Zamknięto szufladę MFP — finisher wyrównał stos wydruków!";
+        logMsg = obj.open ? "🖨️ Wysunięto szufladę i dołożono papieru." : "🖨️ Zamknięto szufladę drukarki.";
         break;
       case "zebra":
         obj.pulse = 1.4; obj.pulseDur = 1.4;
@@ -288,10 +288,10 @@ window.WorldInteract = (function () {
         if (!obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.budget += 3;
-          logMsg = "🏷️ Wydrukowano etykietę inwentarzową IT-MZDW na Zebrze ZD420 (+3 pkt)!";
+          logMsg = "🏷️ Wydrukowano etykietę inwentarzową (+3 pkt)!";
           logKind = "good"; playOk = true;
         } else {
-          logMsg = "🏷️ Druk testowy kodu kreskowego na Zebrze ZD420.";
+          logMsg = "🏷️ Wydrukowano etykietę testową.";
         }
         break;
       case "scanner":
@@ -306,7 +306,7 @@ window.WorldInteract = (function () {
         if (!obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.auditScore = Math.min(100, state.auditScore + 3);
-          logMsg = "🗑️ Zniszczono brudnopis RODO w niszczarce P-4 (+3% Audyt)!";
+          logMsg = "🗑️ Zniszczono dokument w niszczarce (+3% Audyt)!";
           logKind = "good"; playOk = true;
         } else {
           logMsg = "🗑️ Bzzz... dokument pocięty na ścinki!";
@@ -315,7 +315,7 @@ window.WorldInteract = (function () {
       case "ups_tower":
         obj.pulse = 1.8; obj.pulseDur = 1.8;
         heroAnimType = "press_btn";
-        logMsg = "🔋 Autotest UPS APC Smart-UPS: baterie 100%, przełączenie OK!";
+        logMsg = "🔋 Test zasilacza awaryjnego: baterie pełne, wszystko działa!";
         playOk = true;
         break;
       case "laptop":
@@ -345,7 +345,7 @@ window.WorldInteract = (function () {
         obj.cooldown = 20;
         heroAnimType = "drink"; heroAnimDur = 1.2;
         hero.energy = Math.min(100, hero.energy + 15);
-        logMsg = `💧 ${hero.name} napił się zimnej wody z dystrybutora 19L (+15% Energii)!`;
+        logMsg = `💧 ${hero.name} napił się zimnej wody (+15% Energii)!`;
         logKind = "good"; playOk = true;
         speech = "Orzeźwiająca!";
         break;
@@ -386,7 +386,7 @@ window.WorldInteract = (function () {
         if (!obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.auditScore = Math.min(100, state.auditScore + 3);
-          logMsg = "🧯 Kontrola BHP gaśnic ABC 6 kg & CO₂ 5 kg: plomby całe (+3% Audyt)!";
+          logMsg = "🧯 Gaśnice sprawdzone — plomby całe (+3% Audyt)!";
           logKind = "good"; playOk = true;
         } else {
           logMsg = "🧯 Gaśnice sprawne, manometr na zielonym polu.";
@@ -455,7 +455,7 @@ window.WorldInteract = (function () {
         obj.stateIdx = (obj.stateIdx + 1) % 3;
         obj.pulse = 1.4; obj.pulseDur = 1.4;
         heroAnimType = "look_art";
-        logMsg = `🎄 Choinka w Recepcji 104: tryb lampek „${["Klasyczny", "Szybkie miganie", "Złota poświata"][obj.stateIdx]}”!`;
+        logMsg = `🎄 Choinka w Recepcji: tryb lampek „${["Klasyczny", "Szybkie miganie", "Złota poświata"][obj.stateIdx]}”!`;
         playOk = true;
         break;
     }

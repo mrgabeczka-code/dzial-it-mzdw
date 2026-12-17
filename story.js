@@ -484,7 +484,7 @@ window.MZDW_STORY = {
   DIALOGUES: {
     dlg_q1_briefing: {
       speaker: "Daniel",
-      unit: "Kierownik IT • Pokój 501",
+      unit: "Kierownik IT • Biuro IT",
       color: "#f59e0b",
       voicePitch: 0.85,
       avatarHero: "daniel",
@@ -492,12 +492,12 @@ window.MZDW_STORY = {
       lines: [
         "Dobrze, że jesteście. Dzisiaj nie bawimy się w gaszenie stu bzdur — czuję po kościach, że to będzie grubszy piątek.",
         "Kinga pisała o 07:14, że na pierwszym piętrze kręci się jakiś nowy gość z czerwoną teczką i pytał prosto o logi IT.",
-        "Do tego Geodeta Piotr już dwa razy biegł obok drzwi 501, jakby Canon TX-3100 właśnie połknął mu cały powiat.",
+        "Do tego Geodeta Piotr już dwa razy biegł obok naszych drzwi, jakby wielki ploter właśnie połknął mu cały powiat.",
         "Mamy tylko jedną kawę w dzbanku. Jak otwieramy ten dzień?"
       ],
       choices: [
         {
-          label: "„Pełna mobilizacja — lecimy od razu do Kingi w 104”",
+          label: "„Pełna mobilizacja — lecimy od razu do Kingi”",
           tone: "Konkret",
           effectHint: "−4% Stresu • +10% Energii",
           reply: "I to jest energia, której potrzebowałem! Maciek 2 jest już zresztą na dole przy recepcji — można go przełączyć [5] albo zejść windą.",
@@ -525,22 +525,22 @@ window.MZDW_STORY = {
 
     dlg_q1_kinga: {
       speaker: "Kinga",
-      unit: "Biuro Organizacji — Recepcja 104",
+      unit: "Biuro Organizacji • Recepcja",
       color: "#ec4899",
       voicePitch: 1.38,
       mood: "Szept przy ladzie",
       lines: [
-        "Ciii! Pochyl się na chwilę, bo ściana do gabinetu 105 ma dzisiaj wyjątkowo cienkie uszy...",
+        "Ciii! Pochyl się na chwilę, bo ściana do gabinetu obok ma dzisiaj wyjątkowo cienkie uszy...",
         "O 07:10 wszedł nowy Audytor IOD. Taka gruba czerwona teczka, że aż mi się latte przestało pienić! Pytał o jakieś nocne logowania z Rejonu Ciechanów.",
-        "A pięć minut później przemknął kurier bez identyfikatora — zostawił w Kadrach (106) nieopisaną kopertę z logo „ZUS” i zwiał na parking.",
-        "Jak będziecie u Zofii w 106, uprzedźcie ją, żeby tego nie wtykała w komputer!"
+        "A pięć minut później przemknął kurier bez identyfikatora — zostawił w Kadrach nieopisaną kopertę z logo „ZUS” i zwiał na parking.",
+        "Jak będziecie u Zofii, uprzedźcie ją, żeby tego nie wtykała w komputer!"
       ],
       choices: [
         {
-          label: "„Zapisuję trop — najpierw ratujemy ploter u Piotra w 502”",
+          label: "„Zapisuję trop — najpierw ratujemy ploter u Piotra”",
           tone: "Trop 🔍",
           effectHint: "🔍 Nowy trop • +6% Audyt",
-          reply: "Mądrze! Piotr zaraz zacznie rozkręcać tego Canona łyżeczką od herbaty, więc lepiej tam zajrzyjcie.",
+          reply: "Mądrze! Piotr zaraz zacznie rozkręcać ten ploter łyżeczką od herbaty, więc lepiej tam zajrzyjcie.",
           effects: { audit: 6, stress: -3 },
           clue: "clue_audit",
           flag: "got_kinga_tip"
@@ -558,7 +558,7 @@ window.MZDW_STORY = {
           label: "„Widziałaś numery auta tego kuriera? Zgłaszamy do Ochrony!”",
           tone: "Śledczy",
           effectHint: "🔍 Nowy trop • +10% Audyt • +4 pkt",
-          reply: "Białe dostawcze bez naklejek! Ochrona na parterze w 001 powinna mieć go na liście — w wolnej chwili można tam podesłać Maćka 2.",
+          reply: "Białe dostawcze bez naklejek! Ochrona na parterze powinna mieć go na liście — w wolnej chwili można tam podesłać Maćka 2.",
           effects: { audit: 10, budget: 4 },
           clue: "clue_audit",
           flag: "courier_tracked"
@@ -568,23 +568,23 @@ window.MZDW_STORY = {
 
     dlg_q1_canon_intro: {
       speaker: "Geodeta Piotr",
-      unit: "Wydział Dokumentacji • Pokój 502",
+      unit: "Wydział Dokumentacji",
       color: "#0284c7",
       voicePitch: 0.92,
       mood: "Panika przy ploterze",
       lines: [
-        "Panowie, koniec świata! Ten wielki Canon TX-3100 zjadł jedyny wydruk mapy DW 634 w harmonijkę!",
+        "Panowie, koniec świata! Ten wielki ploter zjadł jedyny wydruk mapy w harmonijkę!",
         "Komisja chce ją mieć na stole za chwilę. Żadnych szarpnięć — jak się rozedrze, do poniedziałku siedzimy przy druku...",
-        "Otwórzcie pokrywę i wyciągnijcie arkusz delikatnie wzdłuż strzałki, potem reset Spoolera!"
+        "Otwórzcie pokrywę i wyciągnijcie arkusz delikatnie wzdłuż strzałki, potem zresetujcie kolejkę wydruku!"
       ],
       choices: [
-        { label: "Otwieram ploter — działamy jak chirurg", tone: "Akcja ⚡", effectHint: "Mini-gra: Canon TX-3100", startMinigame: true }
+        { label: "Otwieram ploter — działamy jak chirurg", tone: "Akcja ⚡", effectHint: "Mini-gra: Ploter", startMinigame: true }
       ]
     },
 
     dlg_q1_canon_outro: {
       speaker: "Geodeta Piotr",
-      unit: "Wydział Dokumentacji • Pokój 502",
+      unit: "Wydział Dokumentacji",
       color: "#0284c7",
       voicePitch: 0.92,
       mood: "Niespodziewane znalezisko",
@@ -629,7 +629,7 @@ window.MZDW_STORY = {
       ],
       choices: [
         {
-          label: "„Księgowa Ewa przyniosła domowy sernik do pokoju 501!”",
+          label: "„Księgowa Ewa przyniosła domowy sernik do naszego biura!”",
           tone: "Sernik 🍰",
           effectHint: "−6% Stresu • +15% Energii • +3% Audyt",
           reply: "Czekaj — domowy, na kruchym spodzie?! Rzucam to od razu i lecę! Dla takiego sernika to ja nawet cały las domenowy odbuduję!",
@@ -657,7 +657,7 @@ window.MZDW_STORY = {
 
     dlg_q2_kadry_intro: {
       speaker: "Kadrowa Zofia",
-      unit: "Biuro Organizacji • Pokój 106",
+      unit: "Biuro Organizacji • Kadry",
       color: "#9333ea",
       voicePitch: 1.22,
       mood: "Nowe stanowisko",
@@ -673,7 +673,7 @@ window.MZDW_STORY = {
 
     dlg_q2_kadry_outro: {
       speaker: "Kadrowa Zofia",
-      unit: "Biuro Organizacji • Pokój 106",
+      unit: "Biuro Organizacji • Kadry",
       color: "#9333ea",
       voicePitch: 1.22,
       mood: "Ważna decyzja",
@@ -687,7 +687,7 @@ window.MZDW_STORY = {
           label: "„Zabezpieczamy do koperty dowodowej dla Audytora IOD”",
           tone: "Trop 🔍",
           effectHint: "🔍 Kluczowy dowód • +10% Audyt",
-          reply: "Bardzo rozsądnie. Zanotowałam godzinę przyjścia kuriera i zaklejam kopertę — w 107 może Wam to uratować głowę!",
+          reply: "Bardzo rozsądnie. Zanotowałam godzinę przyjścia kuriera i zaklejam kopertę — u Audytora może Wam to uratować głowę!",
           clue: "clue_usb",
           flag: "usb_secured",
           effects: { audit: 10, stress: -2 }
@@ -705,7 +705,7 @@ window.MZDW_STORY = {
 
     dlg_q2_finanse_intro: {
       speaker: "Księgowa Ewa",
-      unit: "Wydział Finansowy • Pokój 201",
+      unit: "Wydział Finansowy",
       color: "#be185d",
       voicePitch: 1.28,
       mood: "5 minut przed przelewami",
@@ -721,7 +721,7 @@ window.MZDW_STORY = {
 
     dlg_q2_finanse_outro: {
       speaker: "Księgowa Ewa",
-      unit: "Wydział Finansowy • Pokój 201",
+      unit: "Wydział Finansowy",
       color: "#be185d",
       voicePitch: 1.28,
       mood: "Szczere wyznanie",
@@ -735,7 +735,7 @@ window.MZDW_STORY = {
           label: "„Spokojnie Ewa — liczy się, że powiedziałaś od razu. Dzięki!”",
           tone: "Trop 🔍",
           effectHint: "🔍 Nowy trop • −4% Stres • +6% Audyt",
-          reply: "Kamień z serca! Wysyłam Wam pełne nagłówki maila — zaraz sprawdźcie w 501, czy Ciechanów w ogóle coś wysyłał!",
+          reply: "Kamień z serca! Wysyłam Wam pełne nagłówki maila — zaraz sprawdźcie w biurze, czy Ciechanów w ogóle coś wysyłał!",
           clue: "clue_ewa_confess",
           flag: "honest_ewa",
           effects: { stress: -4, audit: 6 }
@@ -754,7 +754,7 @@ window.MZDW_STORY = {
 
     dlg_q3_phone_intro: {
       speaker: "Telefon z Rejonu Ciechanów",
-      unit: "Linia alarmowa • Pokój 501",
+      unit: "Linia alarmowa • Biuro IT",
       color: "#38bdf8",
       voicePitch: 1.08,
       mood: "Alarm z terenu",
@@ -770,19 +770,19 @@ window.MZDW_STORY = {
 
     dlg_q3_phone_outro: {
       speaker: "Maciek",
-      unit: "Full-Stack Ratownik • Pokój 501",
+      unit: "Full-Stack Ratownik • Biuro IT",
       color: "#3b82f6",
       voicePitch: 1.0,
       avatarHero: "maciek",
       mood: "Przełom w śledztwie",
       lines: [
-        "No i wszystko układa się w całość! W Ciechanowie od rana listwa pod biurkiem była wyłączona — nikt nawet nie włączył PC!",
-        "Czyli ktoś podszył się pod ich konto podczas błędu na tunelu VPN i próbował rzucić winę na Rejon.",
-        "Słyszycie to wycie zza ściany? Jacek w Serwerowni 520 chyba właśnie odkrył, gdzie to siedzi!"
+        "No i wszystko układa się w całość! W Ciechanowie od rana listwa pod biurkiem była wyłączona — nikt nawet nie włączył komputera!",
+        "Czyli ktoś podszył się pod ich konto podczas błędu na połączeniu zdalnym i próbował rzucić winę na Rejon.",
+        "Słyszycie to wycie zza ściany? Jacek w serwerowni chyba właśnie odkrył, gdzie to siedzi!"
       ],
       choices: [
         {
-          label: "„Zapisujemy trop z Ciechanowa i biegniemy do 520!”",
+          label: "„Zapisujemy trop z Ciechanowa i biegniemy do serwerowni!”",
           tone: "Trop 🔍",
           effectHint: "🔍 Nowy trop • +4% Serwer • +5% Audyt",
           reply: "Jeśli uda nam się zabezpieczyć logi w PBS przed przegrzaniem węzła — mamy całą sprawę na talerzu!",
@@ -795,31 +795,31 @@ window.MZDW_STORY = {
 
     dlg_q3_proxmox_intro: {
       speaker: "Jacek",
-      unit: "Architekt Proxmox • Serwerownia 520",
+      unit: "Architekt systemów • Serwerownia",
       color: "#10b981",
       voicePitch: 0.95,
       avatarHero: "jacek",
-      mood: "Alarm w szafie RACK-01",
+      mood: "Alarm w serwerowni",
       lines: [
-        "Dobrze, że jesteście! Ten podejrzany ruch z maila wywołał skok obciążenia na RACK-01.",
-        "Node 1 zaraz odleci jak rakieta — wentylatory wyją na 100%, a temperatura leci pod sufit!",
-        "Przerzućmy VM-ki metodą Live Migration na spokojniejsze węzły i odpalmy natychmiast backup PBS."
+        "Dobrze, że jesteście! Ten podejrzany ruch z maila wywołał skok obciążenia na głównej szafie.",
+        "Pierwszy węzeł zaraz odleci jak rakieta — wentylatory wyją na 100%, a temperatura leci pod sufit!",
+        "Przerzućmy maszyny wirtualne na spokojniejsze węzły i odpalmy natychmiast kopię zapasową."
       ],
       choices: [
-        { label: "Otwieram klaster Proxmox VE", tone: "Akcja ⚡", effectHint: "Mini-gra: Balans klastra", startMinigame: true }
+        { label: "Otwieram panel klastra", tone: "Akcja ⚡", effectHint: "Mini-gra: Balans klastra", startMinigame: true }
       ]
     },
 
     dlg_q3_proxmox_outro: {
       speaker: "Jacek",
-      unit: "Architekt Proxmox • Serwerownia 520",
+      unit: "Architekt systemów • Serwerownia",
       color: "#10b981",
       voicePitch: 0.95,
       avatarHero: "jacek",
       mood: "Uff, uratowane",
       lines: [
-        "Backup PBS na RACK-02 zakończony sukcesem! Wszystkie logi z dzisiejszego poranka są bezpieczne i niezmienialne.",
-        "Temperatura wróciła do 19.5°C — klimatyzator precyzyjny właśnie odetchnął z ulgą.",
+        "Kopia zapasowa zakończona sukcesem! Wszystkie logi z dzisiejszego poranka są bezpieczne.",
+        "Temperatura wróciła do normy — klimatyzacja właśnie odetchnęła z ulgą.",
         "No dobra, ale to jeszcze nie koniec niespodzianek..."
       ],
       choices: [
@@ -829,19 +829,19 @@ window.MZDW_STORY = {
 
     dlg_q3_choice: {
       speaker: "Jacek",
-      unit: "Serwerownia 520",
+      unit: "Serwerownia",
       color: "#10b981",
       voicePitch: 0.95,
       avatarHero: "jacek",
       mood: "Rozgałęzienie taktyczne",
       lines: [
         "Klasyka piątku! Na korytarzu zaraz piknie mikrofalówka z moim kurczakiem z ryżem...",
-        "...a jednocześnie na switchu MikroTik w RACK-02 mruga pętla na VLAN-ie 20 i zaczyna piszczeć UPS APC!",
+        "...a jednocześnie na switchu mruga pętla w sieci i zaczyna piszczeć zasilacz awaryjny!",
         "Wybierajcie szybko — na co rzucamy siły w pierwszej kolejności?"
       ],
       choices: [
         {
-          label: "Przełącz kable VLAN 20 na MikroTiku (bezpieczna sieć)",
+          label: "Uporządkuj kable na switchu (bezpieczna sieć)",
           tone: "Sieć ⚡",
           effectHint: "Patchpanel • +12% Serwer • +6% Audyt",
           startMinigameType: "patchpanel",
@@ -849,7 +849,7 @@ window.MZDW_STORY = {
           reward: { server: 12, audit: 6, budget: 18 }
         },
         {
-          label: "Uratuj UPS APC i kurczaka Jacka (+Energia całej ekipy)",
+          label: "Uratuj zasilanie i kurczaka Jacka (+Energia całej ekipy)",
           tone: "Zespół 🍱",
           effectHint: "Mikrofalówka vs UPS • 100% Energii",
           startMinigameType: "microwave_ups",
@@ -861,14 +861,14 @@ window.MZDW_STORY = {
 
     dlg_q4_prawne_intro: {
       speaker: "Prawnik Beata",
-      unit: "Biuro Prawne • Pokój 503",
+      unit: "Biuro Prawne",
       color: "#64748b",
       voicePitch: 1.25,
       mood: "Pisma na „wczoraj”",
       lines: [
-        "Siadajcie szybciutko — za moment Audytor IOD otwiera pokój 107 i będzie sprawdzał każdy przecinek.",
+        "Siadajcie szybciutko — za moment Audytor IOD zaczyna przesłuchanie i będzie sprawdzał każdy przecinek.",
         "Na biurku leżą 3 dokumenty: wniosek o nowe monitory, pismo dla IOD i faktura za licencje.",
-        "Sprawdźcie daty, pieczątki i zgodność KRI/RODO — jedna wpadka i będzie naprawdę gorąco!"
+        "Sprawdźcie daty, pieczątki i zgodność z przepisami — jedna wpadka i będzie naprawdę gorąco!"
       ],
       choices: [
         { label: "Siadam do pieczątek (styl Papers, Please)", tone: "Akcja ⚡", effectHint: "Mini-gra: 3 dokumenty", startMinigame: true }
@@ -877,22 +877,22 @@ window.MZDW_STORY = {
 
     dlg_q4_prawne_outro: {
       speaker: "Prawnik Beata",
-      unit: "Biuro Prawne • Pokój 503",
+      unit: "Biuro Prawne",
       color: "#64748b",
       voicePitch: 1.25,
       mood: "Zapięte na ostatni guzik",
       lines: [
         "No proszę — rzadko kiedy widzę tak czystą dokumentację z działu technicznego!",
-        "Teczka jest gotowa, parafowana i zgodna z KRI/KSC. Możecie śmiało schodzić do Audytora IOD w pokoju 107."
+        "Teczka jest gotowa i parafowana. Możecie śmiało schodzić do Audytora IOD."
       ],
       choices: [
-        { label: "„Schodzimy na 1. piętro do pokoju 107”", tone: "Dalej", effectHint: "+6% Audytu", effects: { audit: 6 } }
+        { label: "„Schodzimy na spotkanie z Audytorem”", tone: "Dalej", effectHint: "+6% Audytu", effects: { audit: 6 } }
       ]
     },
 
     dlg_q4_audyt: {
       speaker: "Audytor IOD",
-      unit: "Biuro Kontroli i Audytu • Pokój 107",
+      unit: "Biuro Kontroli i Audytu",
       color: "#475569",
       voicePitch: 0.82,
       mood: "Przesłuchanie",
@@ -904,7 +904,7 @@ window.MZDW_STORY = {
       ],
       choices: [
         {
-          label: "„Pokazujemy wszystko: pendrive z Kadr, mapę DW 634 i logi z PBS”",
+          label: "„Pokazujemy wszystko: pendrive z Kadr, mapę z dopiskiem i logi”",
           tone: "Pełna jawność",
           effectHint: "+18% Audyt • −14% Stres • +25 pkt",
           reply: "Imponujące. Zabezpieczony nośnik, spójna oś czasu i gotowy backup PBS — taką przejrzystość mogę wpisać jako wzór KRI/KSC!",
@@ -933,12 +933,12 @@ window.MZDW_STORY = {
 
     dlg_q4_przetarg_intro: {
       speaker: "Pan Tomek",
-      unit: "Zamówienia Publiczne • Pokój 202",
+      unit: "Zamówienia Publiczne",
       color: "#6366f1",
       voicePitch: 0.96,
       mood: "Kryzys komediowy",
       lines: [
-        "Ratujcie!! Za chwilę wrzucamy przetarg DW 634 na platformę, a mój komputer po prostu się SPALIŁ!",
+        "Ratujcie!! Za chwilę wrzucamy ważny przetarg na platformę, a mój komputer po prostu się SPALIŁ!",
         "Czarny ekran! Zero reakcji! Myszka nawet nie drgnie! Ja chyba zawału dostanę!",
         "Zajrzyjcie natychmiast pod biurko — macie sekundę na znalezienie przyczyny!"
       ],
@@ -949,23 +949,23 @@ window.MZDW_STORY = {
 
     dlg_q4_przetarg_outro: {
       speaker: "Pan Tomek",
-      unit: "Zamówienia Publiczne • Pokój 202",
+      unit: "Zamówienia Publiczne",
       color: "#6366f1",
       voicePitch: 0.96,
       mood: "Uff, bez zawału",
       lines: [
         "Aha... no dobra, nie śmiejcie się tylko zbyt głośno na korytarzu!",
-        "Przetarg DW 634 właśnie przeszedł i dostałem potwierdzenie publikacji w terminie!",
-        "Słyszycie? Znowu wyją alarmy z pokoju 201 obok... to jeszcze nie koniec!"
+        "Przetarg właśnie przeszedł i dostałem potwierdzenie publikacji w terminie!",
+        "Słyszycie? Znowu wyją alarmy z Finansów obok... to jeszcze nie koniec!"
       ],
       choices: [
-        { label: "„Trzymaj się Tomek — lecimy do Finansów (201)!”", tone: "Dalej", effectHint: "−6% Stresu", effects: { stress: -6 } }
+        { label: "„Trzymaj się Tomek — lecimy do Finansów!”", tone: "Dalej", effectHint: "−6% Stresu", effects: { stress: -6 } }
       ]
     },
 
     dlg_q5_crisis_intro: {
       speaker: "Daniel",
-      unit: "Alarm w całej Centrali • Pokój 201",
+      unit: "Alarm w całej Centrali",
       color: "#ef4444",
       voicePitch: 0.85,
       avatarHero: "daniel",
@@ -988,18 +988,18 @@ window.MZDW_STORY = {
       avatarHero: "maciek",
       mood: "Zwycięstwo techniczne",
       lines: [
-        "Czysto! Sieć odizolowana, wszystkie serwery i backupy w 520 nienaruszone — zero strat w danych!",
-        "Nawet Jacek uśmiecha się przy szafie RACK-01, a Mirek pierwszy raz nie uciekł w połowie akcji.",
-        "Został tylko jeden boss na dzisiaj: za minutę w pokoju 105 zaczyna się narada Zarządu Województwa."
+        "Czysto! Sieć odizolowana, wszystkie serwery i kopie nienaruszone — zero strat w danych!",
+        "Nawet Jacek uśmiecha się przy szafach, a Mirek pierwszy raz nie uciekł w połowie akcji.",
+        "Został tylko jeden boss na dzisiaj: za minutę w gabinecie Dyrektora zaczyna się narada Zarządu Województwa."
       ],
       choices: [
-        { label: "„Idziemy na 1. piętro do Gabinetu Dyrektora (105)”", tone: "Finał", effectHint: "+10% Serwerownia", effects: { server: 10 } }
+        { label: "„Idziemy do Gabinetu Dyrektora”", tone: "Finał", effectHint: "+10% Serwerownia", effects: { server: 10 } }
       ]
     },
 
     dlg_q5_director_intro: {
       speaker: "Dyrektor",
-      unit: "Gabinet Dyrektora • Pokój 105",
+      unit: "Gabinet Dyrektora",
       color: "#38bdf8",
       voicePitch: 0.78,
       mood: "Narada z Zarządem",
@@ -1019,7 +1019,7 @@ window.MZDW_STORY = {
       voicePitch: 0.78,
       mood: "Epilog — Twój wybór",
       lines: [
-        "Ufff... prezentacja przeszła bez jednego zacięcia. Przetarg DW 634 opublikowany, Audytor IOD właśnie kiwnął mi głową na korytarzu.",
+        "Ufff... prezentacja przeszła bez jednego zacięcia. Przetarg opublikowany, Audytor IOD właśnie kiwnął mi głową na korytarzu.",
         "Nie wiem dokładnie, co dzisiaj przeszliście od 07:30 — ale widać, że trzymacie ten budynek w ryzach.",
         "Zanim wszyscy wyjdziecie o 15:30 na zasłużony weekend... jak podsumowujecie ten dzień w notatce dla mnie?"
       ],
@@ -1043,7 +1043,7 @@ window.MZDW_STORY = {
           ending: "corpo"
         },
         {
-          label: "„Pełny dowód: pendrive z Kadr, mapa DW 634 i logi z Ciechanowa”",
+          label: "„Pełny dowód: pendrive z Kadr, mapa z dopiskiem i logi z Ciechanowa”",
           tone: "Sekret S+ 🌟",
           effectHint: "Sekretne zakończenie!",
           requireSecret: true,
@@ -1055,7 +1055,7 @@ window.MZDW_STORY = {
     // ==================== WĄTKI POBOCZNE (BŁAHE — allowSend: true) ====================
     dlg_side_kancelaria: {
       speaker: "Ochrona",
-      unit: "Hol Główny • Stanowisko Ochrony (001)",
+      unit: "Hol Główny • Ochrona",
       color: "#f59e0b",
       voicePitch: 0.84,
       mood: "Wzmianka z parteru",
@@ -1068,7 +1068,7 @@ window.MZDW_STORY = {
           label: "„Dzięki! Zanotuj proszę dokładną godzinę na liście wejść”",
           tone: "Współpraca",
           effectHint: "+6% Audyt • +12 pkt",
-          reply: "Już wpisane: 07:15, białe dostawcze. Jak coś jeszcze wypatrzę, dzwonię do 501!",
+          reply: "Już wpisane: 07:15, białe dostawcze. Jak coś jeszcze wypatrzę, dzwonię do Was!",
           effects: { audit: 6, budget: 12 },
           flag: "guard_log"
         }
@@ -1077,7 +1077,7 @@ window.MZDW_STORY = {
 
     dlg_side_archiwum: {
       speaker: "Kancelaria",
-      unit: "Hol Tylny • Pokój 004",
+      unit: "Hol Tylny • Kancelaria",
       color: "#06b6d4",
       voicePitch: 1.15,
       mood: "Szybki serwis",
@@ -1099,13 +1099,13 @@ window.MZDW_STORY = {
 
     dlg_side_ola: {
       speaker: "Koord. Ola",
-      unit: "Biuro Finansowania Projektów • Pokój 203",
+      unit: "Biuro Finansowania Projektów",
       color: "#0891b2",
       voicePitch: 1.32,
       mood: "Dobre wieści o budżecie",
       lines: [
         "Hej! Portal unijny co prawda dziś lekko muli, ale mam dla Was super informację:",
-        "Zostały wolne środki w projekcie na cyberbezpieczeństwo — mogę podbić wniosek Daniela na nowy switch MikroTik!"
+        "Zostały wolne środki w projekcie na cyberbezpieczeństwo — mogę podbić wniosek Daniela na nowy sprzęt sieciowy!"
       ],
       choices: [
         {
@@ -1121,7 +1121,7 @@ window.MZDW_STORY = {
 
     dlg_side_kawa: {
       speaker: "Jacek",
-      unit: "Pokój IT • 501",
+      unit: "Biuro IT",
       color: "#10b981",
       voicePitch: 0.95,
       avatarHero: "jacek",
@@ -1144,12 +1144,12 @@ window.MZDW_STORY = {
 
     dlg_side_kinga_plotki: {
       speaker: "Kinga",
-      unit: "Biuro Organizacji — Recepcja 104",
+      unit: "Biuro Organizacji • Recepcja",
       color: "#ec4899",
       voicePitch: 1.38,
       mood: "Cynk z korytarza",
       lines: [
-        "Szybki update! Dyrektor wyszedł z porannej rozmowy w całkiem niezłym humorze — chyba kawa w 105 w końcu zadziałała.",
+        "Szybki update! Dyrektor wyszedł z porannej rozmowy w całkiem niezłym humorze — chyba kawa w końcu zadziałała.",
         "Jeśli wejdziecie na finałową naradę ze spokojem i bez zwalania winy, macie duże szanse na podwyżkę budżetu IT!"
       ],
       choices: [
