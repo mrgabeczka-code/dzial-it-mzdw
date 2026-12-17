@@ -2810,15 +2810,15 @@ window.World3D = (function () {
       // Prawa ręka sięga do klamki, przekręca ją w dół i ciągnie do siebie
       const pull = Math.sin(p * Math.PI);
       const twist = p < 0.45 ? Math.sin((p / 0.45) * Math.PI) * 0.45 : 0;
-      _setArmPose(fppR, 0.22 - pull * 0.05, -0.26 + env * 0.16, -0.34 - Math.sin(Math.min(1, p * 2) * Math.PI * 0.5) * 0.16 + Math.max(0, p - 0.35) * 0.24, 0.15 - twist * 0.2, 0.12, -twist);
+      _setArmPose(fppR, 0.08 - pull * 0.03, -0.2 + env * 0.19, -0.36 - Math.sin(Math.min(1, p * 2) * Math.PI * 0.5) * 0.22 + Math.max(0, p - 0.38) * 0.26, 0.12 - twist * 0.22, 0.04, -twist);
     } else if (t === "door_close") {
       // Prawa ręka pcha drzwi płynnie do przodu aż się domkną
       const push = Math.sin(Math.min(1, p * 1.1) * Math.PI);
-      _setArmPose(fppR, 0.2, -0.26 + env * 0.15, -0.26 - push * 0.28, 0.22, 0.08, -0.1);
+      _setArmPose(fppR, 0.08, -0.2 + env * 0.19, -0.28 - push * 0.34, 0.18, 0.04, -0.08);
     } else if (t === "door_locked") {
       // Szarpnięcie zablokowanej klamki (3 szybkie wstrząsy)
       const shk = Math.sin(p * Math.PI * 6) * 0.04;
-      _setArmPose(fppR, 0.2 + shk, -0.22 + env * 0.12, -0.44, 0.1, 0.08, -0.28 + shk * 6);
+      _setArmPose(fppR, 0.07 + shk, -0.16 + env * 0.17, -0.52, 0.08, 0.04, -0.32 + shk * 6);
     } else if (t === "double_open") {
       // Obie ręce chwytają uchwyty szafy/komody i otwierają na boki
       const out = Math.max(0, Math.min(1, (p - 0.2) * 1.4));
@@ -2970,6 +2970,87 @@ window.World3D = (function () {
       // look_art / domyślny spokojny gest (gładzenie brody / kiwnięcie)
       _setArmPose(fppR, 0.16, -0.3 + env * 0.16, -0.34, 0.35, -0.22, 0.1);
     }
+  }
+
+
+  // Fizyczne podejście gracza i płynne wycelowanie kamery w uchwyt / klamkę / urządzenie (zero łapania powietrza!)
+  let fppApproach = { active: false, heroId: null, timer: 0, targetX: 0, targetZ: 0, targetYaw: 0, targetPitch: 0, hasPos: false };
+
+  function _wrapAngleDiff(target, cur) {
+    let d = target - cur;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function startPointApproach(hero, tx, ty, tz, standDist = 0.72, forceSideX = null, forceSideZ = null) {
+    if (!hero || !camera) return;
+    let dx = hero.x3d - tx;
+    let dz = hero.z3d - tz;
+    let dist = Math.hypot(dx, dz) || 1;
+    let ux = dx / dist, uz = dz / dist;
+    if (forceSideX !== null && forceSideZ !== null) {
+      ux = forceSideX; uz = forceSideZ;
+    }
+
+    // Wylicz bezpieczny punkt stania w zasięgu ramienia (nie wchodzimy w ściany ani biurka!)
+    let hasPos = false;
+    let destX = hero.x3d, destZ = hero.z3d;
+    const hitCol = (px, pz) => furnColsByFloor[hero.floor] ? furnColsByFloor[hero.floor].some((c) => px >= c.minX && px <= c.maxX && pz >= c.minZ && pz <= c.maxZ) : false;
+    if (dist > standDist + 0.08) {
+      for (const sd of [standDist, standDist + 0.14, standDist + 0.28]) {
+        const cx = tx + ux * sd;
+        const cz = tz + uz * sd;
+        if (canStandAt(hero.floor, cx, cz) && !hitCol(cx, cz) && hasLineOfSight(hero.floor, hero.x3d, hero.z3d, cx, cz)) {
+          destX = cx; destZ = cz; hasPos = true; break;
+        }
+      }
+    }
+
+    const eyeH = hero.id === "maciek2" ? 1.88 : 1.62;
+    const aimX = tx - (hasPos ? destX : hero.x3d);
+    const aimZ = tz - (hasPos ? destZ : hero.z3d);
+    const aimH = Math.max(0.18, Math.hypot(aimX, aimZ));
+    const targetYaw = Math.atan2(-aimX, -aimZ);
+    const rawPitch = Math.atan2(ty - (hero.y3d + eyeH), aimH);
+    const targetPitch = Math.max(-0.62, Math.min(0.45, rawPitch));
+
+    fppApproach = {
+      active: true,
+      heroId: hero.id,
+      timer: 0.42,
+      targetX: destX,
+      targetZ: destZ,
+      targetYaw,
+      targetPitch,
+      hasPos
+    };
+  }
+
+  function startInteractApproach(hero, obj) {
+    if (!hero || !obj) return;
+    // Bierne podglądanie obrazów / zegara / choinki nie wymaga podchodzenia nosem w ścianę
+    if (obj.kind === "artwork" || obj.kind === "clock" || obj.kind === "xmas_tree") return;
+    const hMap = {
+      cabinet_rodo: 1.06, credenza: 0.68, vitrine: 1.08, locker_bhp: 1.02,
+      lateral_4: 0.68, map_a0: 0.62, pedestal: 0.48, rack: 0.95,
+      banker_box: 0.42, euro_crate: 0.42, pallet: 0.65, cart: 0.82,
+      printer_toner: 0.22, mfp_finisher: 0.95, zebra: 0.16, scanner: 0.16,
+      shredder: 0.62, ups_tower: 0.58, laptop: 0.14, power_strip: 0.08,
+      plant: 0.86, water_cooler: 0.96, microwave: 0.22, fridge: 0.72,
+      bins: 0.72, whiteboard: 1.42, tv_conf: 1.38, fire_ext: 0.16,
+      purifier: 0.72, coat_rack: 1.22, chair: 0.65, toilet: 1.02,
+      sink: 0.94, hand_dryer: 0.05, urinal: 1.12
+    };
+    const dMap = {
+      whiteboard: 0.95, tv_conf: 1.05, toilet: 0.98, rack: 0.92,
+      pallet: 0.95, cart: 0.92, credenza: 0.88, map_a0: 0.95,
+      cabinet_rodo: 0.88, sink: 0.84, fridge: 0.86, fire_ext: 0.72
+    };
+    const baseY = obj.floor * FLOOR_H + (obj.yOff || 0);
+    const ty = baseY + (hMap[obj.kind] !== undefined ? hMap[obj.kind] : 0.9);
+    const sd = dMap[obj.kind] !== undefined ? dMap[obj.kind] : 0.78;
+    startPointApproach(hero, obj.x, ty, obj.z, sd);
   }
 
   function init(containerEl, data) {
@@ -3279,6 +3360,13 @@ window.World3D = (function () {
         d.aiHold = 0.85;
       } else if (d.aiHold > 0) {
         d.aiHold = Math.max(0, d.aiHold - dt);
+      }
+      if (d.actionDelay > 0) {
+        d.actionDelay = Math.max(0, d.actionDelay - dt);
+        if (d.actionDelay <= 0 && d.pendingManual !== undefined) {
+          d.manualOpen = d.pendingManual;
+          d.pendingManual = undefined;
+        }
       }
       d.isOpen = !!d.manualOpen || d.aiHold > 0;
       const target = d.isOpen ? d.inwardSign * Math.PI * 0.48 : 0;
@@ -4019,6 +4107,20 @@ window.World3D = (function () {
         return;
       }
 
+      if (fppApproach.active) {
+        if (fppApproach.heroId !== activeHero.id || activeHero.isMoving || fppApproach.timer <= 0 || camState.switching || taskCamActive || mirekSwagCam) {
+          fppApproach.active = false;
+        } else {
+          fppApproach.timer -= dt;
+          if (fppApproach.hasPos) {
+            activeHero.x3d = damp(activeHero.x3d, fppApproach.targetX, 13, dt);
+            activeHero.z3d = damp(activeHero.z3d, fppApproach.targetZ, 13, dt);
+          }
+          camState.yaw += _wrapAngleDiff(fppApproach.targetYaw, camState.yaw) * (1 - Math.exp(-14 * dt));
+          camState.pitch = damp(camState.pitch, fppApproach.targetPitch, 14, dt);
+        }
+      }
+
       // Realistyczne kołysanie kamery FPP (head-bob przy chodzeniu + subtelny oddech na postoju!)
       const bobTarget = activeHero.isMoving ? (activeHero.buffTimer > 0 ? 1.45 : 1.0) : 0.0;
       camState.bobAmp = damp(camState.bobAmp, bobTarget, 10, dt);
@@ -4090,7 +4192,7 @@ window.World3D = (function () {
     renderer.autoClear = true;
   }
 
-  function getNearestDoor(h, maxDist = 1.95) {
+  function getNearestDoor(h, maxDist = 1.42) {
     const cp = Math.cos(camState.pitch || 0);
     const fwdX = -Math.sin(camState.yaw) * cp;
     const fwdY = Math.sin(camState.pitch || 0);
@@ -4119,15 +4221,40 @@ window.World3D = (function () {
     return best;
   }
 
-  function toggleDoor(doorId) {
+  function _getDoorHandleWorld(d) {
+    const ang = d.openAngle || 0;
+    const hDist = (d.leafW || 1.3) - 0.15;
+    if (!d.rotated) {
+      return {
+        x: d.pivotX + Math.cos(ang) * hDist,
+        y: d.y + 1.0,
+        z: d.z - Math.sin(ang) * hDist
+      };
+    }
+    return {
+      x: d.x + Math.sin(ang) * hDist,
+      y: d.y + 1.0,
+      z: d.pivotZ + Math.cos(ang) * hDist
+    };
+  }
+
+  function toggleDoor(doorId, hero = null) {
     const d = roomDoors[doorId];
     if (!d) return { ok: false, locked: false };
+    const hw = _getDoorHandleWorld(d);
+    if (hero) {
+      const fx = d.rotated ? (hero.x3d >= d.x ? 1 : -1) : 0;
+      const fz = d.rotated ? 0 : (hero.z3d >= d.z ? 1 : -1);
+      startPointApproach(hero, hw.x, hw.y, hw.z, 0.64, fx, fz);
+    }
     if (d.locked) return { ok: false, locked: true };
-    const willOpen = !d.manualOpen;
+    const curTarget = d.pendingManual !== undefined ? d.pendingManual : d.manualOpen;
+    const willOpen = !curTarget;
     d.swingSign = d.inwardSign;
-    d.manualOpen = willOpen;
-    d.isOpen = willOpen || d.aiHold > 0;
-    return { ok: true, isOpen: d.isOpen, locked: false };
+    // Opóźnij ruch skrzydła o 0.22s (otwieranie) / 0.14s (zamykanie), żeby dłoń najpierw złapała za klamkę!
+    d.pendingManual = willOpen;
+    d.actionDelay = willOpen ? 0.22 : 0.14;
+    return { ok: true, isOpen: willOpen, locked: false };
   }
 
   return {
@@ -4139,6 +4266,8 @@ window.World3D = (function () {
     getTaskStation: (rid) => taskStations[rid] || null,
     getNearestDoor,
     toggleDoor,
+    startInteractApproach,
+    startPointApproach,
     canStandAt,
     updateStairHeight,
     getRoomAt,
@@ -4149,7 +4278,7 @@ window.World3D = (function () {
     getCameraYaw: () => camState.yaw,
     hasLineOfSight,
     getLookDot,
-    getNearestInteractive: (h, maxDist = 1.95) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
+    getNearestInteractive: (h, maxDist = 1.42) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
     triggerNPCWave: (npc) => { if (npc) { npc.talkAnimTimer = 2.0; npc.talkingToPlayerTimer = 2.2; npc.glanceTimer = 1.0; npc.sawPlayerThisVisit = true; } },
     getMeetingGroups: () => meetingGroups,
     FLOOR_H,

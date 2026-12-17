@@ -1117,10 +1117,10 @@
     if (call) return { type: "elev_call", call };
     const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
     const hasFixableTicket = curRoom && state.tickets.some((t) => t.roomId === curRoom.id && t.best.includes(h.id));
-    const doorMaxDist = hasFixableTicket ? 1.5 : 1.85;
+    const doorMaxDist = hasFixableTicket ? 1.25 : 1.42;
     const door = W3D.getNearestDoor(h, doorMaxDist);
     if (door) return { type: "door", door };
-    const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.85 : 2.3) : null;
+    const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.25 : 1.42) : null;
     if (intHit && (!hasFixableTicket || intHit.dot > 0.45)) {
       return { type: "interact", item: intHit };
     }
@@ -1137,19 +1137,20 @@
       return true;
     }
     if (act.type === "interact" && window.WorldInteract) {
+      if (W3D.startInteractApproach) W3D.startInteractApproach(h, act.item.obj);
       window.WorldInteract.trigger(act.item.obj, h, {
         addLog, SFX, state,
         showSpeech: (hid, txt) => W3D.showSpeech3D(hid, txt)
       });
       return true;
     }
-    const res = W3D.toggleDoor(act.door.id);
+    const res = W3D.toggleDoor(act.door.id, h);
     if (res.locked) {
-      h.interactAnim = { type: "door_locked", timer: 0.55, maxTimer: 0.55 };
+      h.interactAnim = { type: "door_locked", timer: 0.65, maxTimer: 0.65 };
       SFX.cardBeep(false);
       showAccessToast("🔒 Drzwi zamknięte (brak dostępu)!", true);
     } else if (res.ok) {
-      h.interactAnim = { type: res.isOpen ? "door_open" : "door_close", timer: 0.72, maxTimer: 0.72 };
+      h.interactAnim = { type: res.isOpen ? "door_open" : "door_close", timer: 0.88, maxTimer: 0.88 };
       SFX.click();
     }
     return true;
@@ -1348,7 +1349,8 @@
     state.coffeeCooldown = 25;
     h.energy = Math.min(100, h.energy + 35);
     h.buffTimer = 20;
-    h.interactAnim = { type: "drink_coffee", timer: 1.35, maxTimer: 1.35 };
+    if (W3D.startPointApproach) W3D.startPointApproach(h, W3D.COFFEE_POS.x, 5 * W3D.FLOOR_H + 1.08, W3D.COFFEE_POS.z, 0.78);
+    h.interactAnim = { type: "drink_coffee", timer: 1.45, maxTimer: 1.45 };
     SFX.success();
     addLog(`☕ ${h.name} wypił Espresso z ekspresu w Bazie IT (+35% Energii, Szybkość x1.4)!`, "good");
   }
@@ -2061,7 +2063,7 @@
     else swagOverlay.classList.add("hidden");
 
     // Ekspres kawy w 501 Baza IT (Piętro 5) — ciasny zasięg < 1.8m
-    if (h.floor === W3D.COFFEE_POS.floor && Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) < 1.8 && state.coffeeCooldown <= 0) {
+    if (h.floor === W3D.COFFEE_POS.floor && Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) < 1.38 && state.coffeeCooldown <= 0) {
       coffeePrompt.classList.remove("hidden");
     } else {
       coffeePrompt.classList.add("hidden");
@@ -2883,7 +2885,7 @@
         if (hero) switchActiveHero(hero.id);
       } else if (e.code === "KeyC" && state.running && !MG.active) {
         const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
-        if (activeHero && activeHero.floor === W3D.COFFEE_POS.floor && Math.hypot(activeHero.x3d - W3D.COFFEE_POS.x, activeHero.z3d - W3D.COFFEE_POS.z) < 1.8) {
+        if (activeHero && activeHero.floor === W3D.COFFEE_POS.floor && Math.hypot(activeHero.x3d - W3D.COFFEE_POS.x, activeHero.z3d - W3D.COFFEE_POS.z) < 1.38) {
           drinkCoffee();
         }
       } else if ((e.code === "KeyQ" || e.code === "KeyR" || e.code === "KeyE") && state.running && !MG.active) {

@@ -98,7 +98,7 @@ window.WorldInteract = (function () {
     }
   }
 
-  function getNearest(hero, camYaw, maxDist = 1.95, camPitch = 0, camPos = null, losFn = null) {
+  function getNearest(hero, camYaw, maxDist = 1.42, camPitch = 0, camPos = null, losFn = null) {
     if (!hero || hero.aiPhase === "working" || hero.aiPhase === "riding_elev") return null;
     const cp = Math.cos(camPitch || 0);
     const fwdX = -Math.sin(camYaw) * cp;
@@ -116,8 +116,8 @@ window.WorldInteract = (function () {
       const dxH = it.x - hero.x3d;
       const dzH = it.z - hero.z3d;
       const dist = Math.hypot(dxH, dzH);
-      const isWallHigh = it.kind === "artwork" || it.kind === "clock" || it.kind === "tv_conf";
-      const limit = Math.min(isWallHigh ? Math.max(maxDist, 2.35) : maxDist, it.radius);
+      const isWallHigh = it.kind === "artwork" || it.kind === "clock";
+      const limit = Math.min(isWallHigh ? Math.max(maxDist, 1.85) : maxDist, it.radius);
       if (dist > limit) continue;
       // Brak ściany / zamkniętych drzwi między graczem a obiektem!
       if (losFn && !losFn(hero.x3d, hero.z3d, it.x, it.z)) continue;
@@ -471,7 +471,14 @@ window.WorldInteract = (function () {
       if (playOk && SFX.success) SFX.success();
       else if (SFX.click) SFX.click();
     }
-    obj.dirtyTimer = Math.max(obj.pulseDur || 0, 1.8);
+    // Opóźnij start ruchu mebla/urządzenia o ~0.18s żeby dłoń FPP najpierw fizycznie go dotknęła!
+    const touchWait = (obj.kind === "artwork" || obj.kind === "clock" || obj.kind === "xmas_tree") ? 0 : 0.18;
+    obj.animDelay = touchWait;
+    obj.dirtyTimer = Math.max(obj.pulseDur || 0, 2.2) + touchWait;
+    if (obj.pulse > 0) {
+      obj.pulse += touchWait;
+      obj.pulseDur = Math.max(obj.pulseDur || 0, obj.pulse);
+    }
     if (addLog && logMsg) addLog(logMsg, logKind);
     if (showSpeech && speech) showSpeech(hero.id, speech);
     return { ok: true, obj, logMsg };
@@ -488,6 +495,10 @@ window.WorldInteract = (function () {
     for (let i = 0; i < items.length; i++) {
       const obj = items[i];
       if (obj.cooldown > 0) obj.cooldown = Math.max(0, obj.cooldown - dt);
+      if (obj.animDelay > 0) {
+        obj.animDelay = Math.max(0, obj.animDelay - dt);
+        continue;
+      }
       if (obj.pulse > 0) obj.pulse = Math.max(0, obj.pulse - dt);
       if (obj.dirtyTimer > 0) obj.dirtyTimer = Math.max(0, obj.dirtyTimer - dt);
 
