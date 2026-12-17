@@ -22,11 +22,12 @@ window.WorldInteract = (function () {
       kind: cfg.kind,
       floor: cfg.floor,
       x: cfg.x,
+      y: cfg.y !== undefined ? cfg.y : (cfg.floor * 3.6 + (cfg.yOff || 0) + (cfg.kind === "artwork" || cfg.kind === "clock" ? 0.0 : cfg.yOff >= 0.7 ? 0.16 : 0.72)),
       z: cfg.z,
       label: cfg.label || cfg.kind,
       group: cfg.group,
       anim: cfg.anim || {},
-      radius: cfg.radius || 2.15,
+      radius: cfg.radius || (cfg.kind === "artwork" || cfg.kind === "clock" ? 2.4 : 1.95),
       meta: cfg.meta || {},
       // Stan interakcji
       open: false,
@@ -93,27 +94,39 @@ window.WorldInteract = (function () {
     }
   }
 
-  function getNearest(hero, camYaw, maxDist = 2.15) {
+  function getNearest(hero, camYaw, maxDist = 1.95, camPitch = 0, camPos = null) {
     if (!hero || hero.aiPhase === "working" || hero.aiPhase === "riding_elev") return null;
-    const fwdX = -Math.sin(camYaw);
-    const fwdZ = -Math.cos(camYaw);
+    const cp = Math.cos(camPitch || 0);
+    const fwdX = -Math.sin(camYaw) * cp;
+    const fwdY = Math.sin(camPitch || 0);
+    const fwdZ = -Math.cos(camYaw) * cp;
+    const ox = camPos ? camPos.x : hero.x3d;
+    const oy = camPos ? camPos.y : (hero.y3d + 1.62);
+    const oz = camPos ? camPos.z : hero.z3d;
     let best = null;
     let bestScore = 999;
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       if (it.floor !== hero.floor) continue;
-      const dx = it.x - hero.x3d;
-      const dz = it.z - hero.z3d;
-      const dist = Math.hypot(dx, dz);
-      const limit = Math.min(maxDist, it.radius);
+      const dxH = it.x - hero.x3d;
+      const dzH = it.z - hero.z3d;
+      const dist = Math.hypot(dxH, dzH);
+      const isWallHigh = it.kind === "artwork" || it.kind === "clock" || it.kind === "tv_conf";
+      const limit = Math.min(isWallHigh ? Math.max(maxDist, 2.35) : maxDist, it.radius);
       if (dist > limit) continue;
-      const dot = dist > 0.08 ? (dx * fwdX + dz * fwdZ) / dist : 1;
-      if (dot < 0.05) continue;
-      const score = dist - dot * 0.85;
+      // Musimy patrzeć konkretnie na obiekt (stożek 3D wokół celownika ~31°)!
+      const vx = it.x - ox;
+      const vy = (it.y !== undefined ? it.y : (hero.y3d + 0.72)) - oy;
+      const vz = it.z - oz;
+      const len3 = Math.hypot(vx, vy, vz) || 1;
+      const dot3 = (vx * fwdX + vy * fwdY + vz * fwdZ) / len3;
+      const minDot = isWallHigh ? 0.84 : (dist < 0.85 ? 0.72 : 0.85);
+      if (dot3 < minDot) continue;
+      const score = (1 - dot3) * 4.2 + dist * 0.45;
       if (score < bestScore) {
         bestScore = score;
-        best = { obj: it, dist, dot, prompt: getPromptText(it) };
+        best = { obj: it, dist, dot: dot3, prompt: getPromptText(it) };
       }
     }
     return best;

@@ -338,7 +338,7 @@ window.World3D = (function () {
 
     // labelFacesPosZ=true -> korytarz/zewnątrz jest po +Z, wnętrze po -Z -> +PI/2 obraca skrzydło (+X) w stronę -Z (do wewnątrz!)
     const inwardSign = labelFacesPosZ ? 1 : -1;
-    roomDoors[doorId] = { floor, x: doorX, y, z: zPos, openW, pivot, rotated: false, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
+    roomDoors[doorId] = { floor, x: doorX, y, z: zPos, openW, leafW, pivotX: doorX - leafW / 2, pivotZ: zPos, pivot, rotated: false, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
     if (label) {
       const sign = new THREE.Mesh(
@@ -386,7 +386,7 @@ window.World3D = (function () {
 
     // labelFacesPosX=true -> korytarz jest po +X, wnętrze po -X -> -PI/2 obraca skrzydło (+Z) w stronę -X (do wewnątrz!)
     const inwardSign = labelFacesPosX ? -1 : 1;
-    roomDoors[doorId] = { floor, x: xPos, y, z: doorZ, openW, pivot, rotated: true, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
+    roomDoors[doorId] = { floor, x: xPos, y, z: doorZ, openW, leafW, pivotX: xPos, pivotZ: doorZ - leafW / 2, pivot, rotated: true, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
     if (label) {
       const sign = new THREE.Mesh(
@@ -540,8 +540,8 @@ window.World3D = (function () {
     }
     if (window.WorldInteract) {
       return window.WorldInteract.register({
-        id, kind, floor, x, z, label, group: built.group, anim: built.anim,
-        radius: opts.radius || 2.15, meta: opts.meta || {}
+        id, kind, floor, x, z, yOff: opts.yOff || 0, label, group: built.group, anim: built.anim,
+        radius: opts.radius || (kind === "artwork" || kind === "clock" ? 2.4 : 1.95), meta: opts.meta || {}
       });
     }
     return null;
@@ -587,10 +587,9 @@ window.World3D = (function () {
     placeInt("p1_dyr_ch", "chair", 1, 5.8, 8.0, 0.3, "Fotel gościa (105)", WA.buildSpinChair());
     placeInt("p1_dyr_art", "artwork", 1, 10.08, 8.5, -Math.PI / 2, arts[1].title, WA.buildFramedArt(arts[1], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
 
-    // 106 Kadry & Administracja
+    // 106 Kadry & Administracja (jeden kontenerek wbudowany pod biurkiem!)
     placeInt("p1_hr_lock", "locker_bhp", 1, -15.45, 11.35, Math.PI, "Szafa socjalna BHP", WA.buildLockerBHP());
     placeInt("p1_hr_rodo", "cabinet_rodo", 1, -11.05, 11.35, Math.PI, "Szafa aktowa RODO", WA.buildCabinetRODO());
-    placeInt("p1_hr_ped", "pedestal", 1, -11.8, 9.2, 0, "Kontenerek na kółkach", WA.buildRollingPedestal("ral9016"));
     placeInt("p1_hr_shr", "shredder", 1, -15.45, 6.65, 0, "Niszczarka P-4 (Kadry)", WA.buildShredder());
     placeInt("p1_hr_cred", "credenza", 1, -10.85, 8.2, -Math.PI / 2, "Komoda (106)", WA.buildCredenza());
     placeInt("p1_hr_prn", "printer_toner", 1, -10.85, 8.2, -Math.PI / 2, "Drukarka A4 (Kadry)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
@@ -605,7 +604,10 @@ window.World3D = (function () {
 
     // 103 Ewidencja, 108 Sala Narad, 120 Archiwum P1, Korytarze P1
     placeInt("p1_103_vit", "vitrine", 1, -9.4, 11.35, Math.PI, "Witryna Ewidencji", WA.buildGlassVitrine());
-    placeInt("p1_103_ped", "pedestal", 1, -5.85, 9.2, 0, "Kontenerek Caddy", WA.buildRollingPedestal("oak", true));
+    placeInt("p1_103_cred", "credenza", 1, -4.95, 8.2, -Math.PI / 2, "Komoda Ewidencji (103)", WA.buildCredenza());
+    placeInt("p1_103_scn", "scanner", 1, -4.95, 8.2, -Math.PI / 2, "Skaner A4 (103)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("p1_103_snk", "plant", 1, -9.45, 6.65, 0, "Sansewieria (103)", WA.buildPlant("snake"));
+    placeInt("p1_103_box", "banker_box", 1, -5.05, 11.2, Math.PI, "Pudło EWIDENCJA", WA.buildBankerBox("EWID. 2026"));
     placeInt("p1_108_tv", "tv_conf", 1, 24.8, 9.1, -Math.PI / 2, "TV 65\" Wideokonf.", WA.buildConfTV());
     placeInt("p1_108_wb", "whiteboard", 1, 17.1, 10.8, 0.3, "Tablica magnetyczna", WA.buildWhiteboard());
     placeInt("p1_108_yuc", "plant", 1, 24.9, 6.7, 0, "Dracena / Juka", WA.buildPlant("yucca"));
@@ -620,7 +622,6 @@ window.World3D = (function () {
 
     // --- PIĘTRO 2: Finanse, Zamówienia, Projekty ---
     placeInt("p2_fin_rodo", "cabinet_rodo", 2, -11.05, 11.35, Math.PI, "Szafa RODO (Finanse)", WA.buildCabinetRODO());
-    placeInt("p2_fin_ped", "pedestal", 2, -11.9, 9.2, 0, "Kontenerek (Finanse)", WA.buildRollingPedestal("ral7016"));
     placeInt("p2_fin_mfp", "mfp_finisher", 2, -15.1, 6.9, Math.PI / 2, "MFP Ricoh + Finisher", WA.buildMFPFinisher());
     placeInt("p2_fin_shr", "shredder", 2, -15.45, 11.2, Math.PI, "Niszczarka (Finanse)", WA.buildShredder());
     placeInt("p2_fin_ps", "power_strip", 2, -12.6, 9.2, 0, "Listwa zasilająca", WA.buildPowerStrip(), { yOff: 0.8, noCol: true });
@@ -640,7 +641,10 @@ window.World3D = (function () {
     placeInt("p2_prj_art", "artwork", 2, 10.42, 8.5, Math.PI / 2, arts[5].title, WA.buildFramedArt(arts[5], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "Mapa DW", title: arts[5].title, info: arts[5].info } });
 
     placeInt("p2_204_rodo", "cabinet_rodo", 2, -9.4, 11.35, Math.PI, "Szafa Płac RODO", WA.buildCabinetRODO());
-    placeInt("p2_204_ped", "pedestal", 2, -5.85, 9.2, 0, "Kontenerek Płac", WA.buildRollingPedestal("oak", true));
+    placeInt("p2_204_cred", "credenza", 2, -4.95, 8.2, -Math.PI / 2, "Komoda Płac (204)", WA.buildCredenza());
+    placeInt("p2_204_prn", "printer_toner", 2, -4.95, 8.2, -Math.PI / 2, "Drukarka Płac (204)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("p2_204_shr", "shredder", 2, -9.5, 6.65, 0, "Niszczarka Płac (204)", WA.buildShredder());
+    placeInt("p2_204_zami", "plant", 2, -5.05, 11.2, 0, "Zamiokulkas (204)", WA.buildPlant("zami"));
     placeInt("p2_205_tv", "tv_conf", 2, 24.8, 9.1, -Math.PI / 2, "TV 65\" Przetargowy", WA.buildConfTV());
     placeInt("p2_205_wb", "whiteboard", 2, 17.1, 10.8, 0.3, "Tablica przetargów", WA.buildWhiteboard());
     placeInt("p2_205_wat", "water_cooler", 2, 24.9, 6.65, 0, "Dystrybutor wody P2", WA.buildWaterCooler());
@@ -659,8 +663,6 @@ window.World3D = (function () {
     placeInt("p5_it_fridge", "fridge", 5, -25.3, 9.85, Math.PI / 2, "Lodówka IT", WA.buildMiniFridge());
     placeInt("p5_it_water", "water_cooler", 5, -16.9, 10.6, -Math.PI / 2, "Dystrybutor wody (501)", WA.buildWaterCooler());
     placeInt("p5_it_bins", "bins", 5, -18.3, 11.35, Math.PI, "Segregacja (Baza IT)", WA.buildRecyclingBins());
-    placeInt("p5_it_ped1", "pedestal", 5, -21.65, 9.2, 0, "Kontenerek Maćka", WA.buildRollingPedestal("ral9016"));
-    placeInt("p5_it_ped2", "pedestal", 5, -24.65, 9.2, 0, "Kontenerek Jacka", WA.buildRollingPedestal("oak", true));
     placeInt("p5_it_lap1", "laptop", 5, -19.95, 9.2, 0, "ThinkPad Maćka", WA.buildLaptop("thinkpad"), { yOff: 0.8, noCol: true });
     placeInt("p5_it_lap2", "laptop", 5, -23.5, 9.2, 0, "Laptop serwisowy SSH", WA.buildLaptop("ssh"), { yOff: 0.8, noCol: true });
     placeInt("p5_it_ps", "power_strip", 5, -20.1, 9.5, 0, "Listwa IT (czerwony!)", WA.buildPowerStrip(), { yOff: 0.8, noCol: true });
@@ -708,6 +710,172 @@ window.World3D = (function () {
     });
     placeInt("p5_cor_fire", "fire_ext", 5, 1.55, -4.15, Math.PI, "Gaśnice P5 (Hol Wind)", WA.buildFireExtinguishers());
     placeInt("p5_cor_clk", "clock", 5, -0.4, -3.65, 0, "Zegar P5", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+
+    populateArchitectDecorations(WA, arts);
+  }
+
+  // ============================================================================
+  // ARCHITEKT WNĘTRZ: schludne, spójne, niezatłoczone meble w każdym pokoju P1/P2/P5
+  // (wszystkie szafy przy pełnych ścianach, szerokie przejścia >= 1.1m, zero dublowania kontenerków!)
+  // ============================================================================
+  function populateArchitectDecorations(WA, arts) {
+    // --- PIĘTRO 1: sale spotkań, pokoje tylne, Open Space, salki rdzenia ---
+    // 101 Sala Spotkań (x:-26..-16.2, z:5.8..12, drzwi -17.2,5.8, stół -21.1,9.1)
+    placeInt("a1_101_tv", "tv_conf", 1, -25.15, 9.1, Math.PI / 2, "TV 65\" (101)", WA.buildConfTV());
+    placeInt("a1_101_wb", "whiteboard", 1, -17.15, 10.6, -Math.PI / 2 + 0.25, "Tablica (101)", WA.buildWhiteboard());
+    placeInt("a1_101_plm", "plant", 1, -25.1, 6.7, 0, "Palma Areka (101)", WA.buildPlant("palm"));
+    placeInt("a1_101_wat", "water_cooler", 1, -25.1, 11.2, 0.4, "Dystrybutor wody (101)", WA.buildWaterCooler());
+    placeInt("a1_101_art", "artwork", 1, -21.5, 5.96, 0, arts[2].title, WA.buildFramedArt(arts[2], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "DW 634", title: arts[2].title, info: arts[2].info } });
+
+    // 107 Audyt: dodaj zieleń w wolnym narożniku + 108 Sala Narad: woda + obraz
+    placeInt("a1_107_zam", "plant", 1, 15.45, 8.95, 0, "Zamiokulkas (107)", WA.buildPlant("zami"));
+    placeInt("a1_108_wat", "water_cooler", 1, 24.9, 11.2, -0.4, "Dystrybutor wody (108)", WA.buildWaterCooler());
+    placeInt("a1_108_art", "artwork", 1, 21.5, 5.96, 0, arts[5].title, WA.buildFramedArt(arts[5], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "Sieć DW", title: arts[5].title, info: arts[5].info } });
+    placeInt("a1_120_clk", "clock", 1, -12.2, -3.65, 0, "Zegar (Archiwum 120)", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+
+    // 121 / 122 Salki konferencyjne rdzenia (x:8.2..16.2, z:-3.8..3.8)
+    placeInt("a1_121_tv", "tv_conf", 1, 10.2, -3.38, 0, "TV 65\" (121)", WA.buildConfTV());
+    placeInt("a1_121_snk", "plant", 1, 11.55, -3.15, 0, "Sansewieria (121)", WA.buildPlant("snake"));
+    placeInt("a1_122_wb", "whiteboard", 1, 14.2, -3.35, 0, "Tablica (122)", WA.buildWhiteboard());
+    placeInt("a1_122_zam", "plant", 1, 15.55, -3.15, 0, "Zamiokulkas (122)", WA.buildPlant("zami"));
+
+    // 108r / 113r (3-biurkowe biura narożne z=-12..-5.8)
+    placeInt("a1_rw1_rodo", "cabinet_rodo", 1, -24.5, -6.28, 0, "Szafa aktowa (108r)", WA.buildCabinetRODO());
+    placeInt("a1_rw1_cred", "credenza", 1, -21.8, -6.28, 0, "Komoda (108r)", WA.buildCredenza());
+    placeInt("a1_rw1_prn", "printer_toner", 1, -21.8, -6.28, 0, "Drukarka (108r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("a1_rw1_mon", "plant", 1, -25.2, -11.15, 0, "Monstera (108r)", WA.buildPlant("monstera"));
+    placeInt("a1_rw1_wb", "whiteboard", 1, -19.4, -6.32, 0, "Tablica (108r)", WA.buildWhiteboard());
+
+    placeInt("a1_re3_vit", "vitrine", 1, 24.5, -6.28, 0, "Witryna (113r)", WA.buildGlassVitrine());
+    placeInt("a1_re3_cred", "credenza", 1, 21.8, -6.28, 0, "Komoda (113r)", WA.buildCredenza());
+    placeInt("a1_re3_scn", "scanner", 1, 21.8, -6.28, 0, "Skaner (113r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("a1_re3_yuc", "plant", 1, 19.6, -6.55, 0, "Dracena (113r)", WA.buildPlant("yucca"));
+    placeInt("a1_re3_art", "artwork", 1, 25.82, -8.6, -Math.PI / 2, arts[1].title, WA.buildFramedArt(arts[1], 1.85, 1.15), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
+
+    // Tylne gabinety 109–112 (biurko cx, -9.2, drzwi z=-5.8) — szafa + roślina + niszczarka/pudło po bokach!
+    [
+      ["a1_rw2", -15.55, -10.95, Math.PI / 2, "cabinet_rodo", "Szafa (109)", "snake", -10.95, -6.65],
+      ["a1_rw3", -9.6, -4.95, Math.PI / 2, "vitrine", "Witryna (110)", "zami", -4.95, -6.65],
+      ["a1_re1", 4.95, 9.55, Math.PI / 2, "cabinet_rodo", "Szafa (111)", "monstera", 9.55, -6.65],
+      ["a1_re2", 10.9, 15.5, Math.PI / 2, "vitrine", "Witryna (112)", "yucca", 15.5, -6.65]
+    ].forEach(([pfx, xCab, xPl, ry, cabKind, cabLbl, plantSp, px, pz], idx) => {
+      placeInt(`${pfx}_cab`, cabKind, 1, xCab, -8.4, ry, cabLbl, cabKind === "vitrine" ? WA.buildGlassVitrine() : WA.buildCabinetRODO());
+      placeInt(`${pfx}_pl`, "plant", 1, px, pz, 0, "Roślina biurowa", WA.buildPlant(plantSp));
+      placeInt(`${pfx}_sh`, idx % 2 === 0 ? "shredder" : "banker_box", 1, xCab, -10.8, ry, idx % 2 === 0 ? "Niszczarka P-4" : "Pudło AKTA", idx % 2 === 0 ? WA.buildShredder() : WA.buildBankerBox("AKTA 2026"));
+    });
+
+    // Open Space 114 & 115 (strefa socjalna/druku w szerokim przejściu z=0 między wyspami 2×2!)
+    placeInt("a1_wmid_mfp", "mfp_finisher", 1, -24.9, 0.0, Math.PI / 2, "MFP Ricoh (114)", WA.buildMFPFinisher());
+    placeInt("a1_wmid_wat", "water_cooler", 1, -19.05, -4.85, Math.PI / 4, "Dystrybutor wody (114)", WA.buildWaterCooler());
+    placeInt("a1_wmid_bins", "bins", 1, -21.8, -5.25, 0, "Segregacja (114)", WA.buildRecyclingBins());
+    placeInt("a1_wmid_plm", "plant", 1, -19.0, 4.9, 0, "Palma Areka (114)", WA.buildPlant("palm"));
+
+    placeInt("a1_emid_mfp", "mfp_finisher", 1, 24.9, 0.0, -Math.PI / 2, "MFP Ricoh (115)", WA.buildMFPFinisher());
+    placeInt("a1_emid_wat", "water_cooler", 1, 19.05, -4.85, -Math.PI / 4, "Dystrybutor wody (115)", WA.buildWaterCooler());
+    placeInt("a1_emid_bins", "bins", 1, 21.8, -5.25, 0, "Segregacja (115)", WA.buildRecyclingBins());
+    placeInt("a1_emid_mon", "plant", 1, 19.0, 4.9, 0, "Monstera (115)", WA.buildPlant("monstera"));
+
+    // --- PIĘTRO 2: sale, atrium, tylne biura, Open Space ---
+    placeInt("a2_200_tv", "tv_conf", 2, -25.15, 9.1, Math.PI / 2, "TV 65\" (200)", WA.buildConfTV());
+    placeInt("a2_200_wb", "whiteboard", 2, -17.15, 10.6, -Math.PI / 2 + 0.25, "Tablica (200)", WA.buildWhiteboard());
+    placeInt("a2_200_mon", "plant", 2, -25.1, 6.7, 0, "Monstera (200)", WA.buildPlant("monstera"));
+    placeInt("a2_200_wat", "water_cooler", 2, -25.1, 11.2, 0.4, "Dystrybutor wody (200)", WA.buildWaterCooler());
+    placeInt("a2_200_art", "artwork", 2, -21.5, 5.96, 0, arts[3].title, WA.buildFramedArt(arts[3], 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: "Obwodnice", title: arts[3].title, info: arts[3].info } });
+
+    placeInt("a2_atr_wb", "whiteboard", 2, 3.5, 6.65, -Math.PI / 2, "Tablica (P2 Atrium)", WA.buildWhiteboard());
+    placeInt("a2_atr_plm", "plant", 2, -3.55, 6.65, 0, "Palma Areka (P2 Atrium)", WA.buildPlant("palm"));
+    placeInt("a2_atr_clk", "clock", 2, 4.12, 8.3, -Math.PI / 2, "Zegar Atrium P2", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("a2_rc_rodo", "cabinet_rodo", 2, -3.72, -6.7, Math.PI / 2, "Szafa Sprawozdań", WA.buildCabinetRODO());
+    placeInt("a2_rc_vit", "vitrine", 2, 3.72, -6.7, -Math.PI / 2, "Witryna Księgowa", WA.buildGlassVitrine());
+    placeInt("a2_rc_snk", "plant", 2, 3.55, -10.1, 0, "Sansewieria (Sprawozd.)", WA.buildPlant("snake"));
+    placeInt("a2_221_tv", "tv_conf", 2, 10.2, -3.38, 0, "TV 65\" (221)", WA.buildConfTV());
+    placeInt("a2_221_snk", "plant", 2, 11.55, -3.15, 0, "Sansewieria (221)", WA.buildPlant("snake"));
+    placeInt("a2_222_rodo", "cabinet_rodo", 2, 15.65, -2.6, -Math.PI / 2, "Szafa SIWZ (222)", WA.buildCabinetRODO());
+    placeInt("a2_222_zam", "plant", 2, 15.55, 2.75, 0, "Zamiokulkas (222)", WA.buildPlant("zami"));
+    placeInt("a2_222_art", "artwork", 2, 14.2, -3.62, 0, arts[0].title, WA.buildFramedArt(arts[0], 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: "DW 747", title: arts[0].title, info: arts[0].info } });
+
+    placeInt("a2_rw1_rodo", "cabinet_rodo", 2, -24.5, -6.28, 0, "Szafa UE (208r)", WA.buildCabinetRODO());
+    placeInt("a2_rw1_cred", "credenza", 2, -21.8, -6.28, 0, "Komoda (208r)", WA.buildCredenza());
+    placeInt("a2_rw1_scn", "scanner", 2, -21.8, -6.28, 0, "Skaner UE (208r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("a2_rw1_snk", "plant", 2, -19.6, -6.55, 0, "Sansewieria (208r)", WA.buildPlant("snake"));
+    placeInt("a2_re3_lat", "lateral_4", 2, 24.5, -6.28, 0, "Szufladowiec umów (213r)", WA.buildLateralFile4());
+    placeInt("a2_re3_cred", "credenza", 2, 21.8, -6.28, 0, "Komoda (213r)", WA.buildCredenza());
+    placeInt("a2_re3_prn", "printer_toner", 2, 21.8, -6.28, 0, "Drukarka (213r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("a2_re3_zam", "plant", 2, 19.6, -6.55, 0, "Zamiokulkas (213r)", WA.buildPlant("zami"));
+
+    [
+      ["a2_rw2", -15.55, -10.95, Math.PI / 2, "cabinet_rodo", "Szafa (209)", "yucca", -10.95, -6.65],
+      ["a2_rw3", -9.6, -4.95, Math.PI / 2, "lateral_4", "Szufladowiec (210)", "snake", -4.95, -6.65],
+      ["a2_re1", 4.95, 9.55, Math.PI / 2, "vitrine", "Witryna (211)", "zami", 9.55, -6.65],
+      ["a2_re2", 10.9, 15.5, Math.PI / 2, "cabinet_rodo", "Szafa (212)", "monstera", 15.5, -6.65]
+    ].forEach(([pfx, xCab, xPl, ry, cabKind, cabLbl, plantSp, px, pz], idx) => {
+      const built = cabKind === "vitrine" ? WA.buildGlassVitrine() : cabKind === "lateral_4" ? WA.buildLateralFile4() : WA.buildCabinetRODO();
+      placeInt(`${pfx}_cab`, cabKind, 2, xCab, -8.4, ry, cabLbl, built);
+      placeInt(`${pfx}_pl`, "plant", 2, px, pz, 0, "Roślina biurowa", WA.buildPlant(plantSp));
+      placeInt(`${pfx}_sh`, idx % 2 === 0 ? "banker_box" : "shredder", 2, xCab, -10.8, ry, idx % 2 === 0 ? "Pudło FAKTURY" : "Niszczarka P-4", idx % 2 === 0 ? WA.buildBankerBox("FAKTURY") : WA.buildShredder());
+    });
+
+    placeInt("a2_wmid_mfp", "mfp_finisher", 2, -24.9, 0.0, Math.PI / 2, "MFP Ricoh (214)", WA.buildMFPFinisher());
+    placeInt("a2_wmid_wat", "water_cooler", 2, -19.05, -4.85, Math.PI / 4, "Dystrybutor wody (214)", WA.buildWaterCooler());
+    placeInt("a2_wmid_bins", "bins", 2, -21.8, -5.25, 0, "Segregacja (214)", WA.buildRecyclingBins());
+    placeInt("a2_wmid_yuc", "plant", 2, -19.0, 4.9, 0, "Dracena (214)", WA.buildPlant("yucca"));
+
+    placeInt("a2_emid_mfp", "mfp_finisher", 2, 24.9, 0.0, -Math.PI / 2, "MFP Ricoh (215)", WA.buildMFPFinisher());
+    placeInt("a2_emid_wat", "water_cooler", 2, 19.05, -4.85, -Math.PI / 4, "Dystrybutor wody (215)", WA.buildWaterCooler());
+    placeInt("a2_emid_bins", "bins", 2, 21.8, -5.25, 0, "Segregacja (215)", WA.buildRecyclingBins());
+    placeInt("a2_emid_plm", "plant", 2, 19.0, 4.9, 0, "Palma Areka (215)", WA.buildPlant("palm"));
+
+    // --- PIĘTRO 5: Drogi, Geodezja, Inwestycje, Atrium, Biura techniczne, Open Space ---
+    placeInt("a5_503_cred", "credenza", 5, 9.6, 8.2, -Math.PI / 2, "Komoda (503)", WA.buildCredenza());
+    placeInt("a5_503_scn", "scanner", 5, 9.6, 8.2, -Math.PI / 2, "Skaner prawny (503)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("a5_503_shr", "shredder", 5, 5.05, 6.65, 0, "Niszczarka P-4 (503)", WA.buildShredder());
+    placeInt("a5_504_snk", "plant", 5, -4.95, 6.65, 0, "Sansewieria (504)", WA.buildPlant("snake"));
+    placeInt("a5_504_box", "banker_box", 5, -9.5, 6.65, 0, "Pudło OPERATY", WA.buildBankerBox("OPERATY"));
+    placeInt("a5_505_rodo", "cabinet_rodo", 5, 15.5, 9.6, -Math.PI / 2, "Szafa budów (505)", WA.buildCabinetRODO());
+    placeInt("a5_atr_wb", "whiteboard", 5, 3.5, 6.65, -Math.PI / 2, "Tablica DW 634", WA.buildWhiteboard());
+    placeInt("a5_atr_plm", "plant", 5, -3.55, 6.65, 0, "Palma Areka (P5 Atrium)", WA.buildPlant("palm"));
+    placeInt("a5_atr_clk", "clock", 5, 4.12, 8.3, -Math.PI / 2, "Zegar Atrium P5", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+    placeInt("a5_rc_rodo", "cabinet_rodo", 5, -3.72, -6.7, Math.PI / 2, "Szafa Nadzoru", WA.buildCabinetRODO());
+    placeInt("a5_rc_vit", "vitrine", 5, 3.72, -6.7, -Math.PI / 2, "Witryna Projektów", WA.buildGlassVitrine());
+    placeInt("a5_rc_mon", "plant", 5, 3.55, -10.1, 0, "Monstera (Nadzór)", WA.buildPlant("monstera"));
+    placeInt("a5_521_tv", "tv_conf", 5, 10.2, -3.38, 0, "TV 65\" (521)", WA.buildConfTV());
+    placeInt("a5_521_zam", "plant", 5, 11.55, -3.15, 0, "Zamiokulkas (521)", WA.buildPlant("zami"));
+    placeInt("a5_522_rodo", "cabinet_rodo", 5, 15.65, -2.6, -Math.PI / 2, "Szafa TOR (522)", WA.buildCabinetRODO());
+    placeInt("a5_522_mon", "plant", 5, 15.55, 2.75, 0, "Monstera (522)", WA.buildPlant("monstera"));
+    placeInt("a5_522_art", "artwork", 5, 14.2, -3.62, 0, arts[4].title, WA.buildFramedArt(arts[4], 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: "Rowery", title: arts[4].title, info: arts[4].info } });
+
+    placeInt("a5_rw1_map", "map_a0", 5, -24.3, -6.38, 0, "Szafa mapowa (508r)", WA.buildMapCabinetA0());
+    placeInt("a5_rw1_cred", "credenza", 5, -21.5, -6.28, 0, "Komoda (508r)", WA.buildCredenza());
+    placeInt("a5_rw1_prn", "printer_toner", 5, -21.5, -6.28, 0, "Drukarka (508r)", WA.buildDesktopPrinterToner(), { yOff: 0.8, noCol: true });
+    placeInt("a5_rw1_plm", "plant", 5, -19.5, -6.55, 0, "Palma (508r)", WA.buildPlant("palm"));
+
+    placeInt("a5_re3_rodo", "cabinet_rodo", 5, 24.5, -6.28, 0, "Szafa ISO (513r)", WA.buildCabinetRODO());
+    placeInt("a5_re3_cred", "credenza", 5, 21.8, -6.28, 0, "Komoda (513r)", WA.buildCredenza());
+    placeInt("a5_re3_scn", "scanner", 5, 21.8, -6.28, 0, "Skaner (513r)", WA.buildFlatbedScanner(), { yOff: 0.8, noCol: true });
+    placeInt("a5_re3_yuc", "plant", 5, 19.6, -6.55, 0, "Dracena (513r)", WA.buildPlant("yucca"));
+
+    [
+      ["a5_rw2", -15.55, -10.95, Math.PI / 2, "cabinet_rodo", "Szafa (509)", "monstera", -10.95, -6.65],
+      ["a5_rw3", -9.6, -4.95, Math.PI / 2, "vitrine", "Witryna (510)", "snake", -4.95, -6.65],
+      ["a5_re1", 4.95, 9.55, Math.PI / 2, "cabinet_rodo", "Szafa (511)", "yucca", 9.55, -6.65],
+      ["a5_re2", 10.9, 15.5, Math.PI / 2, "vitrine", "Witryna (512)", "zami", 15.5, -6.65]
+    ].forEach(([pfx, xCab, xPl, ry, cabKind, cabLbl, plantSp, px, pz], idx) => {
+      placeInt(`${pfx}_cab`, cabKind, 5, xCab, -8.4, ry, cabLbl, cabKind === "vitrine" ? WA.buildGlassVitrine() : WA.buildCabinetRODO());
+      placeInt(`${pfx}_pl`, "plant", 5, px, pz, 0, "Roślina biurowa", WA.buildPlant(plantSp));
+      placeInt(`${pfx}_sh`, idx % 2 === 0 ? "banker_box" : "shredder", 5, xCab, -10.8, ry, idx % 2 === 0 ? "Pudło DOKUMENT." : "Niszczarka P-4", idx % 2 === 0 ? WA.buildBankerBox("DOKUM. 2026") : WA.buildShredder());
+    });
+
+    placeInt("a5_wmid_mfp", "mfp_finisher", 5, -24.9, 0.0, Math.PI / 2, "MFP Ricoh (514)", WA.buildMFPFinisher());
+    placeInt("a5_wmid_wat", "water_cooler", 5, -19.05, -4.85, Math.PI / 4, "Dystrybutor wody (514)", WA.buildWaterCooler());
+    placeInt("a5_wmid_bins", "bins", 5, -21.8, -5.25, 0, "Segregacja (514)", WA.buildRecyclingBins());
+    placeInt("a5_wmid_snk", "plant", 5, -19.0, 4.9, 0, "Sansewieria (514)", WA.buildPlant("snake"));
+    placeInt("a5_wmid_wb", "whiteboard", 5, -22.2, 5.15, Math.PI, "Tablica tras rowerowych", WA.buildWhiteboard());
+
+    placeInt("a5_emid_mfp", "mfp_finisher", 5, 24.9, 0.0, -Math.PI / 2, "MFP Ricoh (515)", WA.buildMFPFinisher());
+    placeInt("a5_emid_wat", "water_cooler", 5, 19.05, -4.85, -Math.PI / 4, "Dystrybutor wody (515)", WA.buildWaterCooler());
+    placeInt("a5_emid_bins", "bins", 5, 21.8, -5.25, 0, "Segregacja (515)", WA.buildRecyclingBins());
+    placeInt("a5_emid_zam", "plant", 5, 19.0, 4.9, 0, "Zamiokulkas (515)", WA.buildPlant("zami"));
+    placeInt("a5_emid_wb", "whiteboard", 5, 22.2, 5.15, Math.PI, "Tablica mostów/ISO", WA.buildWhiteboard());
   }
 
   function addDeskAndPC(roomId, floor, x, z, registerScreen = false, facingPosZ = false, opts = {}) {
@@ -909,8 +1077,9 @@ window.World3D = (function () {
     lbl.position.set(0, 1.98 * (npc.heightScale || 1), 0);
     npc.group.add(lbl);
     scene.add(npc.group);
-    const deskModes = ["typing", "mouse", "think_chin", "typing", "mouse", "think_head"];
-    const startIdx = npcList.length % deskModes.length;
+    const deskModes = ["typing", "mouse", "think_chin", "think_head", "read_doc", "stretch"];
+    const startIdx = Math.floor(Math.random() * deskModes.length);
+    const seed = Math.random() * 100;
     const entry = {
       ...npc, name, unit: opts.unit || "Centrala MZDW", roomId,
       badgeColor: badgeCol, nameSprite: lbl,
@@ -922,7 +1091,10 @@ window.World3D = (function () {
       lastSpokenLine: "",
       deskMode: deskModes[startIdx],
       deskCycleIdx: startIdx,
-      deskModeTimer: 1.5 + (npcList.length % 5) * 0.9,
+      deskModeTimer: 1.2 + Math.random() * 4.2,
+      animSeed: seed,
+      typeSpeed: 0.72 + Math.random() * 0.72,
+      mouseSpeed: 0.65 + Math.random() * 0.8,
       seatRotY: opts.rotY !== undefined ? opts.rotY : 0,
       seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z,
       bubbleSprite: null, bubbleTimer: 0, talkAnimTimer: 0,
@@ -1929,22 +2101,37 @@ window.World3D = (function () {
       }
     }
 
-    // Zamknięte drzwi są FIZYCZNIE nieprzekraczalne tylko przy ręcznym sterowaniu WASD (AI i wysłani bohaterowie otwierają sami!)
+    // Zamknięte drzwi ORAZ otwarte skrzydło drzwiowe są FIZYCZNIE nieprzekraczalne dla gracza!
     const isPlayerHero = !state || !h || (h.id === state.selectedHeroId && h.aiPhase !== "walking");
     if (isPlayerHero) {
+      const checkedDoors = new Set();
       for (const d of doorBridgesByFloor[fl]) {
-        if (!d.doorId) continue;
+        if (!d.doorId || checkedDoors.has(d.doorId)) continue;
+        checkedDoors.add(d.doorId);
         const rd = roomDoors[d.doorId];
-        if (!rd || rd.isOpen) continue;
+        if (!rd) continue;
         const pad = PLAYER_RADIUS + 0.08;
-        if (!rd.rotated) {
-          if (Math.abs(nx - rd.x) < rd.openW / 2 + 0.18 && Math.abs(nz - rd.z) < pad) {
-            if (Math.abs(nz - rd.z) <= Math.abs(h.z3d - rd.z) + 0.001) return false;
+        const absAng = Math.abs(rd.openAngle || 0);
+        if (!rd.isOpen || absAng < 0.62) {
+          if (!rd.rotated) {
+            if (Math.abs(nx - rd.x) < rd.openW / 2 + 0.18 && Math.abs(nz - rd.z) < pad) {
+              if (Math.abs(nz - rd.z) <= Math.abs(h.z3d - rd.z) + 0.001) return false;
+            }
+          } else {
+            if (Math.abs(nz - rd.z) < rd.openW / 2 + 0.18 && Math.abs(nx - rd.x) < pad) {
+              if (Math.abs(nx - rd.x) <= Math.abs(h.x3d - rd.x) + 0.001) return false;
+            }
           }
-        } else {
-          if (Math.abs(nz - rd.z) < rd.openW / 2 + 0.18 && Math.abs(nx - rd.x) < pad) {
-            if (Math.abs(nx - rd.x) <= Math.abs(h.x3d - rd.x) + 0.001) return false;
-          }
+        }
+        // Kolizja z otwartym skrzydłem drzwi (żeby nie przechodzić przez drewniane skrzydło!)
+        if (absAng >= 0.14 && rd.leafW) {
+          const hx = rd.pivotX, hz = rd.pivotZ;
+          const a = rd.openAngle;
+          const tx = rd.rotated ? hx + Math.sin(a) * rd.leafW : hx + Math.cos(a) * rd.leafW;
+          const tz = rd.rotated ? hz + Math.cos(a) * rd.leafW : hz - Math.sin(a) * rd.leafW;
+          const dNew = distToSegment2D(nx, nz, hx, hz, tx, tz);
+          const dOld = distToSegment2D(h.x3d, h.z3d, hx, hz, tx, tz);
+          if (dNew < 0.3 && dNew < dOld) return false;
         }
       }
     }
@@ -1956,10 +2143,17 @@ window.World3D = (function () {
       if (nx >= d.minX && nx <= d.maxX && nz >= d.minZ && nz <= d.maxZ) {
         if (!d.doorId || !isPlayerHero) return true;
         const rd = roomDoors[d.doorId];
-        if (rd && rd.isOpen) return true;
+        if (rd && rd.isOpen && Math.abs(rd.openAngle || 0) >= 0.55) return true;
       }
     }
     return false;
+  }
+
+  function distToSegment2D(px, pz, ax, az, bx, bz) {
+    const abx = bx - ax, abz = bz - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq)) : 0;
+    return Math.hypot(px - (ax + t * abx), pz - (az + t * abz));
   }
 
   function updateStairHeight(h) {
@@ -2369,7 +2563,7 @@ window.World3D = (function () {
     const camFwdZ = -Math.cos(camState.yaw) * Math.cos(camState.pitch);
     const camPx = camera.position.x, camPy = camera.position.y, camPz = camera.position.z;
     const activeRoomId = activeHero ? getRoomAt(activeHero.x3d, activeHero.z3d, activeFloor) : null;
-    const deskModesCycle = ["typing", "mouse", "think_chin", "typing", "mouse", "think_head"];
+    const deskModesCycle = ["typing", "typing", "mouse", "mouse", "read_doc", "think_chin", "think_head", "stretch"];
     let focusTarget = null, focusScore = 0;
 
     npcList.forEach((npc, ni) => {
@@ -2446,9 +2640,10 @@ window.World3D = (function () {
         ((playerDist < (hasActiveRoom && inSameRoom ? 5.5 : 4.4) && lookDot > 0.88 && (inSameRoom || npcFrontDot > 0.05)) || (playerDist < 2.8 && inSameRoom));
       if (!npc.sawPlayerThisVisit && lookingNow && npc.talkAnimTimer <= 0) {
         npc.sawPlayerThisVisit = true;
-        npc.glanceTimer = 1.05;
+        npc.glanceTimer = 2.6;
       }
       const playerNoticed = npc.glanceTimer > 0;
+      const trackPlayer = activeHero && activeFloor === npcFloor && (inSameRoom || playerDist < 4.2);
 
       if (dist > 0.08) {
         // NPC faktycznie idzie krokami, ustępując bohaterowi miejsca!
@@ -2504,28 +2699,37 @@ window.World3D = (function () {
         npc.headGroup.rotation.x = Math.sin(timeSec * 7.0) * 0.07;
       } else if (!heroTakingSeat && npc.isSeatedNPC) {
         applySitPose(npc, npc.y, dt);
-        const breath = Math.sin(timeSec * 1.9 + ni * 1.1);
+        const sd = npc.animSeed || (ni * 3.17);
+        const breath = Math.sin(timeSec * (1.55 + (sd % 0.7)) + sd);
         npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + breath * 0.012, 8, dt);
         npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, 0, 8, dt);
+        let trackYaw = null;
+        if (trackPlayer) {
+          const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
+          const wrapH = Math.atan2(Math.sin(toH), Math.cos(toH));
+          if (Math.abs(wrapH) < 1.35) trackYaw = Math.max(-0.82, Math.min(0.82, wrapH));
+        }
         if (npc.isMeeting) {
-          // Uczestnik spotkania: dłonie oparte wygodnie NAD blatem (y≈0.85m)
-          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.12, 8, dt);
-          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.66 + breath * 0.02, 8, dt);
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.66 - breath * 0.02, 8, dt);
+          // Uczestnik spotkania: zdesynchronizowany oddech, dłonie ponad blatem i śledzenie wzrokiem!
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.11 + Math.sin(timeSec * 0.6 + sd) * 0.03, 8, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.66 + breath * 0.025, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.66 - breath * 0.025, 8, dt);
           npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.14, 8, dt);
           npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.14, 8, dt);
           npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.16, 8, dt);
           npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.16, 8, dt);
-          let targetHeadY = Math.sin(timeSec * 0.85 + ni * 1.9) * 0.3;
-          if (npc.meetingLookX !== null) {
+          let targetHeadY = Math.sin(timeSec * (0.62 + (sd % 0.4)) + sd) * 0.34;
+          if (trackYaw !== null && playerDist < 3.6) {
+            targetHeadY = trackYaw;
+          } else if (npc.meetingLookX !== null) {
             const toS = Math.atan2(npc.meetingLookX - npc.curX, npc.meetingLookZ - npc.curZ) - npc.seatRotY;
             const wrap = Math.atan2(Math.sin(toS), Math.cos(toS));
             targetHeadY = Math.max(-0.65, Math.min(0.65, wrap));
           }
           npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, targetHeadY, 5, dt);
-          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.05 + Math.sin(timeSec * 1.6 + ni) * 0.05, 5, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.05 + Math.sin(timeSec * 1.3 + sd) * 0.05, 5, dt);
         } else if (playerNoticed) {
-          // ★ Przestaje pisać, prostuje się i patrzy na gracza!
+          // ★ Wyraźna pauza 2.6s po wejściu i spojrzeniu: prostuje się i patrzy na gracza!
           npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.02, 8, dt);
           npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.34, 8, dt);
           npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.34, 8, dt);
@@ -2533,49 +2737,79 @@ window.World3D = (function () {
           npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.08, 8, dt);
           npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.18, 8, dt);
           npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.18, 8, dt);
-          const toHero = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
-          const wrap = Math.atan2(Math.sin(toHero), Math.cos(toHero));
-          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.82, Math.min(0.82, wrap)), 8, dt);
+          const lookY = trackYaw !== null ? trackYaw : 0;
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, lookY, 9, dt);
           npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.02 + breath * 0.02, 8, dt);
         } else {
-          // ★ Bogaty cykl pracy przy biurku (FK-zweryfikowane pozycje NAD klawiaturą y=0.854 i myszką!)
+          // ★ Zdesynchronizowany, losowany cykl pracy przy biurku (6 stanów, indywidualne tempo + śledzenie gracza wzrokiem!)
           npc.deskModeTimer -= dt;
           if (npc.deskModeTimer <= 0) {
-            npc.deskCycleIdx = (npc.deskCycleIdx + 1) % deskModesCycle.length;
-            npc.deskMode = deskModesCycle[npc.deskCycleIdx];
-            npc.deskModeTimer = npc.deskMode === "typing" ? (3.6 + (ni % 3) * 1.1)
-              : npc.deskMode === "mouse" ? (2.4 + (ni % 2) * 0.9)
-              : (2.2 + (ni % 3) * 0.6);
+            const prevMode = npc.deskMode;
+            let nxt = prevMode;
+            for (let tries = 0; tries < 5 && nxt === prevMode; tries++) {
+              nxt = deskModesCycle[Math.floor(Math.random() * deskModesCycle.length)];
+            }
+            npc.deskMode = nxt;
+            npc.deskModeTimer = nxt === "typing" ? (2.8 + Math.random() * 4.0)
+              : nxt === "mouse" ? (2.0 + Math.random() * 2.8)
+              : nxt === "read_doc" ? (2.4 + Math.random() * 2.6)
+              : nxt === "stretch" ? (1.9 + Math.random() * 1.4)
+              : (2.0 + Math.random() * 2.4);
           }
-          // Uwaga: w createCharacterV2 leftArm stoi po stronie -X (mysz!), rightArm po stronie +X (lewa ręka pracownika!)
+          const tSpd = npc.typeSpeed || 1.0;
+          const mSpd = npc.mouseSpeed || 1.0;
+          // Subtelne śledzenie gracza wzrokiem (nawet podczas pracy, z okazjonalnym zerkaniem na monitor!)
+          const eyeGlance = trackYaw !== null && Math.sin(timeSec * 0.7 + sd) > -0.45 ? trackYaw : null;
           if (npc.deskMode === "typing") {
-            const kL = Math.sin(timeSec * 14 + ni * 1.7);
-            const kR = Math.cos(timeSec * 16 + ni * 2.1);
+            const kL = Math.sin(timeSec * 12.5 * tSpd + sd * 1.7);
+            const kR = Math.cos(timeSec * 14.5 * tSpd + sd * 2.3);
             npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.16, 8, dt);
-            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.72 + kL * 0.03, 12, dt);
-            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.18 + kL * 0.02, 12, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.72 + kL * 0.032, 12, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.18 + kL * 0.025, 12, dt);
             npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.16 + kL * 0.1, 14, dt);
-            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.72 + kR * 0.03, 12, dt);
-            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.18 + kR * 0.02, 12, dt);
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.72 + kR * 0.032, 12, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.18 + kR * 0.025, 12, dt);
             npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.16 + kR * 0.1, 14, dt);
-            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 1.1 + ni) * 0.14, 6, dt);
-            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.1 + breath * 0.02, 6, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, eyeGlance !== null ? eyeGlance : Math.sin(timeSec * 0.95 + sd) * 0.16, 6, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.1 + breath * 0.025, 6, dt);
           } else if (npc.deskMode === "mouse") {
-            const mx = Math.sin(timeSec * 2.7 + ni);
-            const mz = Math.cos(timeSec * 1.9 + ni);
+            const mx = Math.sin(timeSec * 2.5 * mSpd + sd);
+            const mz = Math.cos(timeSec * 1.8 * mSpd + sd * 0.7);
             npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.15, 8, dt);
-            // Prawa ręka pracownika (leftArm w -X) przesuwa myszkę po podkładce (-0.34, 0.86, 0.47)!
             npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.76 + mz * 0.035, 10, dt);
             npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, -0.28 + mx * 0.055, 10, dt);
             npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.08 + mz * 0.06, 10, dt);
-            // Druga ręka (rightArm w +X) spoczywa spokojnie z boku klawiatury
             npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.60, 8, dt);
             npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.12, 8, dt);
             npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.24, 8, dt);
-            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, -0.06 + mx * 0.06, 6, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, eyeGlance !== null ? eyeGlance : (-0.06 + mx * 0.08), 6, dt);
             npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.06 + breath * 0.02, 6, dt);
+          } else if (npc.deskMode === "read_doc") {
+            // Pochylenie i uważne czytanie dokumentu/monitora od lewej do prawej
+            const scan = Math.sin(timeSec * 1.35 + sd);
+            npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.19, 6, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.62, 8, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.12, 8, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.24, 8, dt);
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.62, 8, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.12, 8, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.24, 8, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, eyeGlance !== null ? eyeGlance : scan * 0.24, 5, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.14 + Math.cos(timeSec * 1.1 + sd) * 0.03, 5, dt);
+          } else if (npc.deskMode === "stretch") {
+            // Odchylenie w fotelu i rozluźnienie ramion / karku
+            const tilt = Math.sin(timeSec * 1.6 + sd);
+            npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.1, 6, dt);
+            npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, tilt * 0.04, 6, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.25, 6, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, -0.18, 6, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.95, 6, dt);
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.25, 6, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, 0.18, 6, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95, 6, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, eyeGlance !== null ? eyeGlance : tilt * 0.28, 5, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.06, 5, dt);
           } else if (npc.deskMode === "think_chin") {
-            // Ręka pod brodą, odchylenie i zastanowienie
             npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.03, 6, dt);
             npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -1.08, 8, dt);
             npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.34, 8, dt);
@@ -2583,10 +2817,9 @@ window.World3D = (function () {
             npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.58, 6, dt);
             npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.12, 6, dt);
             npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.24, 6, dt);
-            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 0.8 + ni) * 0.14, 5, dt);
-            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.04 + Math.sin(timeSec * 1.3 + ni) * 0.05, 5, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, eyeGlance !== null ? eyeGlance : Math.sin(timeSec * 0.72 + sd) * 0.16, 5, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.04 + Math.sin(timeSec * 1.2 + sd) * 0.05, 5, dt);
           } else {
-            // Złapanie się obiema rękami za głowę / skronie — chwila zadumy nad Excelem!
             npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.05, 6, dt);
             npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -1.92, 7, dt);
             npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.32, 7, dt);
@@ -2594,7 +2827,7 @@ window.World3D = (function () {
             npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -1.92, 7, dt);
             npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.32, 7, dt);
             npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.78, 7, dt);
-            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 0.9 + ni) * 0.12, 5, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, eyeGlance !== null ? eyeGlance : Math.sin(timeSec * 0.85 + sd) * 0.14, 5, dt);
             npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.08 + breath * 0.04, 5, dt);
           }
         }
@@ -3002,20 +3235,25 @@ window.World3D = (function () {
     renderer.render(scene, camera);
   }
 
-  function getNearestDoor(h, maxDist = 1.85) {
-    const fwdX = -Math.sin(camState.yaw);
-    const fwdZ = -Math.cos(camState.yaw);
+  function getNearestDoor(h, maxDist = 1.95) {
+    const cp = Math.cos(camState.pitch || 0);
+    const fwdX = -Math.sin(camState.yaw) * cp;
+    const fwdY = Math.sin(camState.pitch || 0);
+    const fwdZ = -Math.cos(camState.yaw) * cp;
+    const ox = camera ? camera.position.x : h.x3d;
+    const oy = camera ? camera.position.y : (h.y3d + 1.62);
+    const oz = camera ? camera.position.z : h.z3d;
     let best = null, bestScore = 999;
     Object.keys(roomDoors).forEach((id) => {
       const d = roomDoors[id];
       if (Math.abs(h.y3d - d.y) >= 1.4) return;
-      const dx = d.x - h.x3d;
-      const dz = d.z - h.z3d;
-      const dist = Math.hypot(dx, dz);
+      const dist = Math.hypot(d.x - h.x3d, d.z - h.z3d);
       if (dist >= maxDist) return;
-      const dot = dist > 0.05 ? (dx * fwdX + dz * fwdZ) / dist : 1;
-      if (dot < -0.15) return; // Nie pokazuj drzwi stojących za plecami!
-      const score = dist - dot * 0.9;
+      const vx = d.x - ox, vy = (d.y + 1.15) - oy, vz = d.z - oz;
+      const len3 = Math.hypot(vx, vy, vz) || 1;
+      const dot = (vx * fwdX + vy * fwdY + vz * fwdZ) / len3;
+      if (dot < 0.72) return; // Musimy patrzeć konkretnie na drzwi!
+      const score = (1 - dot) * 3.5 + dist * 0.45;
       if (score < bestScore) {
         bestScore = score;
         best = { id, isOpen: d.isOpen, manualOpen: d.manualOpen, locked: d.locked, dist };
@@ -3052,7 +3290,7 @@ window.World3D = (function () {
     getCollectibles: () => collectibles,
     getElevatorsMeta: () => [{ id: 0, name: "Winda A", zCenter: 1.9 }, { id: 1, name: "Winda B", zCenter: -1.9 }],
     getCameraYaw: () => camState.yaw,
-    getNearestInteractive: (h, maxDist = 2.15) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist) : null,
+    getNearestInteractive: (h, maxDist = 1.95) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null) : null,
     triggerNPCWave: (npc) => { if (npc) { npc.talkAnimTimer = 2.0; npc.talkingToPlayerTimer = 2.2; npc.glanceTimer = 1.0; npc.sawPlayerThisVisit = true; } },
     getMeetingGroups: () => meetingGroups,
     FLOOR_H,
