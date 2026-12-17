@@ -158,7 +158,7 @@ window.WorldInteract = (function () {
     switch (obj.kind) {
       case "cabinet_rodo":
         obj.open = !obj.open;
-        heroAnimType = "door_pull";
+        heroAnimType = obj.open ? "double_open" : "double_close"; heroAnimDur = 0.85;
         logMsg = obj.open ? "🗄️ Otwarto szafę aktową RODO RAL 7035." : "🗄️ Zamknięto szafę aktową RODO na klucz.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
@@ -169,12 +169,12 @@ window.WorldInteract = (function () {
         break;
       case "vitrine":
         obj.open = !obj.open;
-        heroAnimType = "slide_hand";
+        heroAnimType = obj.open ? "slide_open" : "slide_close"; heroAnimDur = 0.78;
         logMsg = obj.open ? "🪟 Odsunięto szklane drzwi witryny biurowej." : "🪟 Zasunięto drzwi witryny biurowej.";
         break;
       case "locker_bhp":
         obj.open = !obj.open;
-        heroAnimType = "door_pull";
+        heroAnimType = obj.open ? "door_open" : "door_close"; heroAnimDur = 0.8;
         logMsg = obj.open ? "🚪 Otwarto szafkę pracowniczą BHP." : "🚪 Zamknięto szafkę BHP.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
@@ -185,12 +185,12 @@ window.WorldInteract = (function () {
         break;
       case "lateral_4":
         obj.open = !obj.open;
-        heroAnimType = "drawer_pull";
+        heroAnimType = obj.open ? "drawer_open" : "drawer_close"; heroAnimDur = 0.85;
         logMsg = obj.open ? "📂 Wysunięto szufladę z teczkami wiszącymi." : "📂 Wsunięto szufladę aktową.";
         break;
       case "map_a0":
         obj.open = !obj.open;
-        heroAnimType = "drawer_pull"; heroAnimDur = 0.9;
+        heroAnimType = obj.open ? "drawer_open" : "drawer_close"; heroAnimDur = 0.95;
         logMsg = obj.open ? "🗺️ Wysunięto płaską szufladę z planem mostu DW 747 (A0)!" : "🗺️ Wsunięto szufladę szafy mapowej A0.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
@@ -201,7 +201,7 @@ window.WorldInteract = (function () {
         break;
       case "pedestal":
         obj.stateIdx = (obj.stateIdx + 1) % 3;
-        heroAnimType = "drawer_pull";
+        heroAnimType = obj.stateIdx === 1 ? "drawer_open" : "drawer_close"; heroAnimDur = 0.82;
         logMsg = obj.stateIdx === 1
           ? "🗄️ Wysunięto górną szufladę kontenerka na kółkach."
           : obj.stateIdx === 2
@@ -211,7 +211,7 @@ window.WorldInteract = (function () {
       case "credenza":
         obj.stateIdx = (obj.stateIdx + 1) % 3;
         obj.open = obj.stateIdx > 0;
-        heroAnimType = obj.stateIdx === 2 ? "drawer_pull" : "door_pull";
+        heroAnimType = obj.stateIdx === 1 ? "double_open" : (obj.stateIdx === 2 ? "drawer_open" : "double_close"); heroAnimDur = 0.88;
         logMsg = obj.stateIdx === 1
           ? "🚪 Otwarto drzwiczki komody (widać segregatory, papier i zapasowy toner!)."
           : obj.stateIdx === 2
@@ -220,12 +220,12 @@ window.WorldInteract = (function () {
         break;
       case "rack":
         obj.open = !obj.open;
-        heroAnimType = "box_lift";
+        heroAnimType = obj.open ? "box_lift" : "box_put"; heroAnimDur = 0.95;
         logMsg = obj.open ? "📦 Wysunięto karton ze switchami MikroTik z regału." : "📦 Odłożono karton równo na półkę MDF.";
         break;
       case "banker_box":
         obj.open = !obj.open;
-        heroAnimType = "box_lift";
+        heroAnimType = obj.open ? "box_lid_open" : "box_lid_close"; heroAnimDur = 0.9;
         logMsg = obj.open ? "📁 Zdjęto pokrywę pudła archiwalnego MZDW." : "📁 Zamknięto pudło archiwalne.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
@@ -254,7 +254,7 @@ window.WorldInteract = (function () {
         break;
       case "pallet":
         obj.open = !obj.open;
-        heroAnimType = "box_lift"; heroAnimDur = 0.95;
+        heroAnimType = obj.open ? "box_lid_open" : "box_lid_close"; heroAnimDur = 0.95;
         logMsg = obj.open ? "📦 Otwarto klapy kartonu na europalecie." : "📦 Zamknięto karton na europalecie.";
         if (obj.open && !obj.bonusUsed && state) {
           obj.bonusUsed = true;
@@ -279,12 +279,12 @@ window.WorldInteract = (function () {
       case "mfp_finisher":
         obj.open = !obj.open;
         obj.pulse = 1.4; obj.pulseDur = 1.4;
-        heroAnimType = "swap_toner"; heroAnimDur = 1.2;
+        heroAnimType = obj.open ? "swap_paper" : "drawer_close"; heroAnimDur = 1.35;
         logMsg = obj.open ? "🖨️ Wysunięto szufladę papieru A3/A4 i dołożono ryzę POLSPEED." : "🖨️ Zamknięto szufladę MFP — finisher wyrównał stos wydruków!";
         break;
       case "zebra":
         obj.pulse = 1.4; obj.pulseDur = 1.4;
-        heroAnimType = "press_btn";
+        heroAnimType = "swap_label"; heroAnimDur = 1.1;
         if (!obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.budget += 3;
@@ -320,7 +320,7 @@ window.WorldInteract = (function () {
         break;
       case "laptop":
         obj.open = !obj.open;
-        heroAnimType = "press_btn";
+        heroAnimType = obj.open ? "laptop_open" : "laptop_close"; heroAnimDur = 0.85;
         logMsg = obj.open ? `💻 Otwarto i wybudzono: ${obj.label}.` : `💻 Uśpiono i zamknięto pokrywę: ${obj.label}.`;
         break;
       case "power_strip":
@@ -352,7 +352,7 @@ window.WorldInteract = (function () {
       case "microwave":
         obj.pulse = 2.6; obj.pulseDur = 2.6;
         obj.cooldown = 35;
-        heroAnimType = "press_btn"; heroAnimDur = 1.0;
+        heroAnimType = "microwave_heat"; heroAnimDur = 1.55;
         hero.energy = Math.min(100, hero.energy + 22);
         logMsg = `🍱 ${hero.name} podgrzał pudełko w mikrofalówce (+22% Energii)!`;
         logKind = "good"; playOk = true;
@@ -360,18 +360,18 @@ window.WorldInteract = (function () {
         break;
       case "fridge":
         obj.open = !obj.open;
-        heroAnimType = "door_pull";
+        heroAnimType = obj.open ? "door_open" : "door_close"; heroAnimDur = 0.82;
         logMsg = obj.open ? "🧊 Otwarto lodówkę (mleko do kawy jeszcze jest!)." : "🧊 Zamknięto drzwi lodówki.";
         break;
       case "bins":
         obj.stateIdx = (obj.stateIdx + 1) % 3;
         obj.pulse = 1.0; obj.pulseDur = 1.0;
-        heroAnimType = "shred";
+        heroAnimType = "toss_trash"; heroAnimDur = 0.88;
         logMsg = `♻️ Wyrzucono śmieci do pojemnika: ${["PAPIER (niebieski)", "PLASTIK I METALE (żółty)", "ZMIESZANE (czarny)"][obj.stateIdx]}.`;
         break;
       case "whiteboard":
         obj.pulse = 1.3; obj.pulseDur = 1.3;
-        heroAnimType = "slide_hand";
+        heroAnimType = "wipe_board"; heroAnimDur = 1.15;
         logMsg = "📋 Zaktualizowano harmonogram na tablicy magnetycznej!";
         break;
       case "tv_conf":
@@ -382,7 +382,7 @@ window.WorldInteract = (function () {
         break;
       case "fire_ext":
         obj.pulse = 1.3; obj.pulseDur = 1.3;
-        heroAnimType = "box_lift";
+        heroAnimType = "fire_check"; heroAnimDur = 1.25;
         if (!obj.bonusUsed && state) {
           obj.bonusUsed = true;
           state.auditScore = Math.min(100, state.auditScore + 3);
@@ -399,7 +399,7 @@ window.WorldInteract = (function () {
         break;
       case "coat_rack":
         obj.spinVel = 5.5;
-        heroAnimType = "slide_hand";
+        heroAnimType = "spin_flick"; heroAnimDur = 0.72;
         logMsg = "🧥 Zakręcono stojącym wieszakiem na kurtki.";
         break;
       case "clock": {
@@ -407,7 +407,7 @@ window.WorldInteract = (function () {
         const hh = String(Math.floor(mins / 60)).padStart(2, "0");
         const mm = String(mins % 60).padStart(2, "0");
         obj.pulse = 0.8; obj.pulseDur = 0.8;
-        heroAnimType = "look_art";
+        heroAnimType = "check_watch"; heroAnimDur = 0.9;
         const left = Math.max(0, 15 * 60 + 30 - mins);
         logMsg = `🕒 Na zegarze ściennym: ${hh}:${mm} (do końca zmiany zostało ${left} min).`;
         break;
@@ -426,24 +426,24 @@ window.WorldInteract = (function () {
         break;
       case "chair":
         obj.spinVel = 7.2;
-        heroAnimType = "spin_chair";
+        heroAnimType = "spin_flick"; heroAnimDur = 0.72;
         logMsg = "🪑 Zakręcono ergonomiczny fotel biurowy!";
         break;
       case "toilet":
         obj.open = !obj.open;
         obj.pulse = 1.2; obj.pulseDur = 1.2;
-        heroAnimType = "door_pull";
+        heroAnimType = obj.open ? "door_open" : "door_close"; heroAnimDur = 0.85;
         logMsg = obj.open ? "🚽 Otwarto kabinę WC." : "🚽 Zamknięto kabinę WC i spłukano wodę.";
         break;
       case "sink":
         obj.pulse = 1.8; obj.pulseDur = 1.8;
-        heroAnimType = "water_pour";
+        heroAnimType = "wash_hands"; heroAnimDur = 1.45;
         logMsg = "🧼 Umyto ręce ciepłą wodą z mydłem!";
         if (hero) hero.energy = Math.min(100, (hero.energy || 0) + 4);
         break;
       case "hand_dryer":
         obj.pulse = 1.6; obj.pulseDur = 1.6;
-        heroAnimType = "press_btn";
+        heroAnimType = "dry_hands"; heroAnimDur = 1.35;
         logMsg = "💨 Suszarka do rąk: WZIUUMMM!";
         break;
       case "urinal":

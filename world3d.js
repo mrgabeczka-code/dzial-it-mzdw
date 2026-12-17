@@ -2614,6 +2614,364 @@ window.World3D = (function () {
     return null;
   }
 
+
+  // ============================================================================
+  // SYSTEM ANIMACJI PIERWSZOOSOBOWYCH (FPP RĘCE + REKWIZYTY)
+  // depthTest: false, renderOrder: 50 -> ręce nigdy nie wchodzą w drzwi ani ściany!
+  // Kiedy brak aktywnej animacji: fppRig.visible = false (0 dodatkowych draw calli!).
+  // ============================================================================
+  let fppScene = null;
+  let fppRig = null;
+  let fppL = null, fppR = null;
+  let fppProps = {};
+  let fppSleeveMat = null, fppSkinMat = null, fppLastHeroId = null;
+
+  function _fppMesh(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.frustumCulled = false;
+    parent.add(m);
+    return m;
+  }
+
+  function _fppMat(opts) {
+    return new THREE.MeshLambertMaterial(opts);
+  }
+
+  function _fppBasic(opts) {
+    return new THREE.MeshBasicMaterial(opts);
+  }
+
+  function buildFPPRig() {
+    fppRig = new THREE.Group();
+    fppRig.visible = false;
+    fppRig.renderOrder = 50;
+
+    fppSleeveMat = _fppMat({ color: 0x3b82f6 });
+    fppSkinMat = _fppMat({ color: 0xfbd3b6 });
+    const cuffMat = _fppMat({ color: 0xf1f5f9 });
+    const darkMat = _fppMat({ color: 0x1e293b });
+    const whiteMat = _fppMat({ color: 0xf8fafc });
+    const yellowMat = _fppMat({ color: 0xfacc15 });
+    const blueMat = _fppMat({ color: 0x0ea5e9 });
+    const greenMat = _fppMat({ color: 0x10b981 });
+    const redMat = _fppMat({ color: 0xdc2626 });
+    const brassMat = _fppMat({ color: 0xd4af37 });
+    const coffeeMat = _fppBasic({ color: 0x3f2008 });
+    const waterMat = _fppBasic({ color: 0x38bdf8, transparent: true, opacity: 0.78 });
+
+    function makeArm(side) {
+      const arm = new THREE.Group();
+      // Przedramię (rękaw koszuli biegnący od dołu ekranu w stronę środka -Z)
+      _fppMesh(arm, new THREE.CylinderGeometry(0.036, 0.048, 0.34, 8), fppSleeveMat, 0, -0.02, 0.16, Math.PI / 2, 0, 0);
+      // Mankiet
+      _fppMesh(arm, new THREE.CylinderGeometry(0.039, 0.039, 0.026, 8), cuffMat, 0, -0.012, 0.0, Math.PI / 2, 0, 0);
+      // Zegarek na lewym nadgarstku (widoczny przy check_watch!)
+      if (side === -1) {
+        _fppMesh(arm, new THREE.BoxGeometry(0.056, 0.016, 0.028), darkMat, 0, 0.024, -0.012);
+        _fppMesh(arm, new THREE.BoxGeometry(0.032, 0.004, 0.022), _fppBasic({ color: 0xf8fafc }), 0, 0.033, -0.012);
+      }
+      // Dłoń + palce + kciuk
+      const hand = new THREE.Group();
+      hand.position.set(0, -0.005, -0.058);
+      _fppMesh(hand, new THREE.BoxGeometry(0.07, 0.026, 0.078), fppSkinMat, 0, 0, 0);
+      _fppMesh(hand, new THREE.BoxGeometry(0.066, 0.021, 0.05), fppSkinMat, 0, -0.012, -0.055, 0.36, 0, 0);
+      _fppMesh(hand, new THREE.BoxGeometry(0.02, 0.02, 0.046), fppSkinMat, -side * 0.04, 0.002, -0.014, 0, -side * 0.45, 0);
+      arm.add(hand);
+      return arm;
+    }
+
+    fppL = makeArm(-1);
+    fppR = makeArm(1);
+    fppRig.add(fppL, fppR);
+
+    // 1. Kartridż toneru (wymiana tonera w drukarce)
+    const toner = new THREE.Group();
+    _fppMesh(toner, new THREE.CylinderGeometry(0.038, 0.038, 0.28, 10), darkMat, 0, 0, 0, 0, 0, Math.PI / 2);
+    _fppMesh(toner, new THREE.BoxGeometry(0.04, 0.018, 0.06), yellowMat, 0.12, 0.022, -0.028);
+    _fppMesh(toner, new THREE.CylinderGeometry(0.016, 0.016, 0.29, 8), cuffMat, 0, -0.028, 0.01, 0, 0, Math.PI / 2);
+    toner.visible = false;
+    fppRig.add(toner);
+
+    // 2. Ryza papieru A4 POLSPEED (dokładanie papieru do MFP / plotera)
+    const paperReam = new THREE.Group();
+    const reamTex = window.WorldAssets && window.WorldAssets.initShared ? window.WorldAssets.initShared().TEX.paperReam : null;
+    const reamMat = reamTex ? _fppMat({ map: reamTex }) : blueMat;
+    _fppMesh(paperReam, new THREE.BoxGeometry(0.21, 0.062, 0.26), whiteMat, 0, 0, 0);
+    _fppMesh(paperReam, new THREE.BoxGeometry(0.214, 0.046, 0.14), reamMat, 0, 0.002, 0.05);
+    paperReam.visible = false;
+    fppRig.add(paperReam);
+
+    // 3. Pojedynczy arkusz A4 / etykieta (skaner, niszczarka, zebra)
+    const sheet = new THREE.Group();
+    _fppMesh(sheet, new THREE.BoxGeometry(0.18, 0.004, 0.24), whiteMat, 0, 0, 0);
+    _fppMesh(sheet, new THREE.BoxGeometry(0.12, 0.005, 0.014), blueMat, -0.01, 0.003, -0.07);
+    _fppMesh(sheet, new THREE.BoxGeometry(0.14, 0.005, 0.008), darkMat, 0, 0.003, -0.03);
+    _fppMesh(sheet, new THREE.BoxGeometry(0.13, 0.005, 0.008), darkMat, -0.005, 0.003, 0.0);
+    sheet.visible = false;
+    fppRig.add(sheet);
+
+    // 4. Pudełko z obiadem (mikrofalówka)
+    const mealBox = new THREE.Group();
+    _fppMesh(mealBox, new THREE.BoxGeometry(0.16, 0.058, 0.12), greenMat, 0, 0, 0);
+    _fppMesh(mealBox, new THREE.BoxGeometry(0.164, 0.012, 0.124), cuffMat, 0, 0.031, 0);
+    mealBox.visible = false;
+    fppRig.add(mealBox);
+
+    // 5. Kubek wody (dystrybutor 19L)
+    const waterCup = new THREE.Group();
+    _fppMesh(waterCup, new THREE.CylinderGeometry(0.036, 0.025, 0.088, 10), whiteMat, 0, 0, 0);
+    _fppMesh(waterCup, new THREE.CircleGeometry(0.032, 10), waterMat, 0, 0.038, 0, -Math.PI / 2, 0, 0);
+    waterCup.visible = false;
+    fppRig.add(waterCup);
+
+    // 6. Kubek kawy IT (ekspres w Bazie 501)
+    const coffeeMug = new THREE.Group();
+    _fppMesh(coffeeMug, new THREE.CylinderGeometry(0.04, 0.036, 0.095, 10), whiteMat, 0, 0, 0);
+    _fppMesh(coffeeMug, new THREE.BoxGeometry(0.06, 0.03, 0.006), blueMat, 0, 0.0, -0.038);
+    _fppMesh(coffeeMug, new THREE.TorusGeometry(0.022, 0.006, 6, 10), whiteMat, 0.044, 0, 0);
+    _fppMesh(coffeeMug, new THREE.CircleGeometry(0.035, 10), coffeeMat, 0, 0.042, 0, -Math.PI / 2, 0, 0);
+    coffeeMug.visible = false;
+    fppRig.add(coffeeMug);
+
+    // 7. Konewka (podlewanie roślin)
+    const wateringCan = new THREE.Group();
+    _fppMesh(wateringCan, new THREE.CylinderGeometry(0.048, 0.055, 0.12, 10), greenMat, 0, 0, 0);
+    _fppMesh(wateringCan, new THREE.CylinderGeometry(0.01, 0.018, 0.12, 8), greenMat, 0, 0.03, -0.085, -0.85, 0, 0);
+    _fppMesh(wateringCan, new THREE.CylinderGeometry(0.018, 0.012, 0.025, 8), waterMat, 0, 0.075, -0.125, -0.85, 0, 0);
+    wateringCan.visible = false;
+    fppRig.add(wateringCan);
+
+    // 8. Zgnieciona kulka papieru (kosz)
+    const paperBall = new THREE.Group();
+    _fppMesh(paperBall, new THREE.OctahedronGeometry(0.034, 1), whiteMat, 0, 0, 0);
+    paperBall.visible = false;
+    fppRig.add(paperBall);
+
+    // 9. Gąbka magnetyczna (tablica suchościeralna)
+    const eraser = new THREE.Group();
+    _fppMesh(eraser, new THREE.BoxGeometry(0.095, 0.032, 0.048), blueMat, 0, 0, 0);
+    _fppMesh(eraser, new THREE.BoxGeometry(0.095, 0.012, 0.048), darkMat, 0, -0.02, 0);
+    eraser.visible = false;
+    fppRig.add(eraser);
+
+    // 10. Podręczna gaśnica ABC (kontrola BHP)
+    const miniExt = new THREE.Group();
+    _fppMesh(miniExt, new THREE.CylinderGeometry(0.045, 0.045, 0.2, 10), redMat, 0, 0, 0);
+    _fppMesh(miniExt, new THREE.SphereGeometry(0.045, 8, 6), redMat, 0, 0.1, 0);
+    _fppMesh(miniExt, new THREE.CylinderGeometry(0.014, 0.016, 0.035, 8), brassMat, 0, 0.14, 0);
+    _fppMesh(miniExt, new THREE.CircleGeometry(0.012, 8), _fppBasic({ color: 0x22c55e }), 0, 0.14, 0.022);
+    miniExt.visible = false;
+    fppRig.add(miniExt);
+
+    fppProps = { toner, paperReam, sheet, mealBox, waterCup, coffeeMug, wateringCan, paperBall, eraser, miniExt };
+    fppScene = new THREE.Scene();
+    fppScene.add(new THREE.AmbientLight(0xf1f5f9, 0.78));
+    const fppKey = new THREE.DirectionalLight(0xfffbeb, 0.65);
+    fppKey.position.set(1.5, 2.8, 2.2);
+    fppScene.add(fppKey);
+    fppScene.add(fppRig);
+  }
+
+  function _hideFppProps() {
+    for (const k in fppProps) fppProps[k].visible = false;
+  }
+
+  function _setArmPose(arm, x, y, z, rx, ry, rz) {
+    arm.visible = true;
+    arm.position.set(x, y, z);
+    arm.rotation.set(rx, ry, rz);
+  }
+
+  function updateFPPView(activeHero, timeSec, mirekSwagCam, taskCamActive) {
+    if (!fppRig) return;
+    const ia = activeHero && activeHero.interactAnim;
+    const show = !!(ia && ia.timer > 0 && !mirekSwagCam && !taskCamActive && !camState.switching);
+    fppRig.visible = show;
+    if (!show) return;
+
+    if (fppLastHeroId !== activeHero.id) {
+      fppLastHeroId = activeHero.id;
+      fppSleeveMat.color.set(activeHero.shirt || "#3b82f6");
+      fppSkinMat.color.set(activeHero.skin || "#fbd3b6");
+    }
+
+    _hideFppProps();
+    fppL.visible = false;
+    fppR.visible = false;
+
+    const p = Math.max(0, Math.min(1, 1 - ia.timer / Math.max(0.1, ia.maxTimer)));
+    const env = Math.sin(p * Math.PI);
+    const wave = Math.sin(p * Math.PI * 2);
+    const t = ia.type;
+
+    if (t === "door_open" || t === "door_pull") {
+      // Prawa ręka sięga do klamki, przekręca ją w dół i ciągnie do siebie
+      const pull = Math.sin(p * Math.PI);
+      const twist = p < 0.45 ? Math.sin((p / 0.45) * Math.PI) * 0.45 : 0;
+      _setArmPose(fppR, 0.22 - pull * 0.05, -0.26 + env * 0.16, -0.34 - Math.sin(Math.min(1, p * 2) * Math.PI * 0.5) * 0.16 + Math.max(0, p - 0.35) * 0.24, 0.15 - twist * 0.2, 0.12, -twist);
+    } else if (t === "door_close") {
+      // Prawa ręka pcha drzwi płynnie do przodu aż się domkną
+      const push = Math.sin(Math.min(1, p * 1.1) * Math.PI);
+      _setArmPose(fppR, 0.2, -0.26 + env * 0.15, -0.26 - push * 0.28, 0.22, 0.08, -0.1);
+    } else if (t === "door_locked") {
+      // Szarpnięcie zablokowanej klamki (3 szybkie wstrząsy)
+      const shk = Math.sin(p * Math.PI * 6) * 0.04;
+      _setArmPose(fppR, 0.2 + shk, -0.22 + env * 0.12, -0.44, 0.1, 0.08, -0.28 + shk * 6);
+    } else if (t === "double_open") {
+      // Obie ręce chwytają uchwyty szafy/komody i otwierają na boki
+      const out = Math.max(0, Math.min(1, (p - 0.2) * 1.4));
+      _setArmPose(fppL, -0.1 - out * 0.22, -0.25 + env * 0.14, -0.42 + out * 0.16, 0.12, -out * 0.35, 0.15);
+      _setArmPose(fppR, 0.1 + out * 0.22, -0.25 + env * 0.14, -0.42 + out * 0.16, 0.12, out * 0.35, -0.15);
+    } else if (t === "double_close") {
+      const inn = Math.max(0, Math.min(1, (p - 0.15) * 1.4));
+      _setArmPose(fppL, -0.32 + inn * 0.2, -0.25 + env * 0.14, -0.28 - inn * 0.18, 0.16, -0.35 + inn * 0.35, 0.1);
+      _setArmPose(fppR, 0.32 - inn * 0.2, -0.25 + env * 0.14, -0.28 - inn * 0.18, 0.16, 0.35 - inn * 0.35, -0.1);
+    } else if (t === "slide_open" || t === "slide_close") {
+      const dir = t === "slide_open" ? -1 : 1;
+      const slide = (p - 0.5) * 0.28 * dir;
+      _setArmPose(fppR, 0.16 + slide, -0.24 + env * 0.16, -0.44, 0.08, -slide * 0.5, 0.0);
+    } else if (t === "drawer_open" || t === "drawer_pull") {
+      const pull = Math.sin(p * Math.PI);
+      _setArmPose(fppL, -0.14, -0.34 + env * 0.14, -0.48 + pull * 0.24, -0.12, 0, 0.08);
+      _setArmPose(fppR, 0.14, -0.34 + env * 0.14, -0.48 + pull * 0.24, -0.12, 0, -0.08);
+    } else if (t === "drawer_close") {
+      const push = Math.sin(p * Math.PI);
+      _setArmPose(fppL, -0.14, -0.34 + env * 0.12, -0.26 - push * 0.24, 0.05, 0, 0.08);
+      _setArmPose(fppR, 0.14, -0.34 + env * 0.12, -0.26 - push * 0.24, 0.05, 0, -0.08);
+    } else if (t === "box_lift" || t === "box_put") {
+      const h = t === "box_lift" ? env * 0.18 : (1 - env * 0.12) * 0.08;
+      _setArmPose(fppL, -0.19, -0.34 + h, -0.44, 0.05, 0.1, 0.12);
+      _setArmPose(fppR, 0.19, -0.34 + h, -0.44, 0.05, -0.1, -0.12);
+    } else if (t === "box_lid_open" || t === "box_lid_close") {
+      const dir = t === "box_lid_open" ? 1 : -1;
+      _setArmPose(fppL, -0.18, -0.3 + env * 0.18 * dir, -0.42 + wave * 0.05, 0.25 * dir, 0.08, 0.15);
+      _setArmPose(fppR, 0.18, -0.3 + env * 0.18 * dir, -0.42 + wave * 0.05, 0.25 * dir, -0.08, -0.15);
+    } else if (t === "push_cart") {
+      const push = Math.sin(p * Math.PI);
+      _setArmPose(fppL, -0.2, -0.3 + env * 0.1, -0.34 - push * 0.2, 0.04, 0, 0.08);
+      _setArmPose(fppR, 0.2, -0.3 + env * 0.1, -0.34 - push * 0.2, 0.04, 0, -0.08);
+    } else if (t === "swap_toner") {
+      // Potrząśnięcie czarnym tonerem i wsunięcie do drukarki!
+      const shk = p < 0.5 ? Math.sin(p * Math.PI * 10) * 0.04 : 0;
+      const ins = p >= 0.5 ? (p - 0.5) * 0.34 : 0;
+      const py = -0.22 + env * 0.12 + shk * 0.5;
+      const pz = -0.42 - ins;
+      _setArmPose(fppL, -0.175, py, pz + 0.05, 0.08, 0.15, 0.12);
+      _setArmPose(fppR, 0.175, py, pz + 0.05, 0.08, -0.15, -0.12);
+      fppProps.toner.visible = true;
+      fppProps.toner.position.set(0, py + 0.01, pz - 0.06);
+      fppProps.toner.rotation.set(0, 0, shk * 3.5);
+    } else if (t === "swap_paper") {
+      // Włożenie ryzy papieru POLSPEED A4 obiema rękami do szuflady!
+      const push = p > 0.3 ? Math.sin(((p - 0.3) / 0.7) * Math.PI) * 0.18 : 0;
+      const py = -0.28 + env * 0.14;
+      const pz = -0.4 - push;
+      _setArmPose(fppL, -0.15, py, pz + 0.04, 0.15, 0.1, 0.1);
+      _setArmPose(fppR, 0.15, py, pz + 0.04, 0.15, -0.1, -0.1);
+      fppProps.paperReam.visible = true;
+      fppProps.paperReam.position.set(0, py + 0.015, pz - 0.1);
+      fppProps.paperReam.rotation.set(0.18, 0, 0);
+    } else if (t === "swap_label" || t === "scan_doc" || t === "shred") {
+      // Arkusz A4 / etykieta -> położenie na skanerze lub wsunięcie do niszczarki!
+      const dip = t === "shred" ? p * 0.18 : Math.sin(p * Math.PI) * 0.08;
+      const py = -0.2 + env * 0.12 - dip;
+      const pz = -0.4 - (t === "scan_doc" ? env * 0.12 : 0.02);
+      _setArmPose(fppR, 0.14, py, pz + 0.04, t === "shred" ? -0.4 : 0.12, -0.08, -0.1);
+      if (t === "scan_doc") _setArmPose(fppL, -0.2, -0.14 + Math.sin(p * Math.PI) * 0.18, -0.46, 0.32, 0.12, 0.12);
+      fppProps.sheet.visible = true;
+      fppProps.sheet.position.set(0.02, py + 0.01, pz - 0.11);
+      fppProps.sheet.rotation.set(t === "shred" ? 1.25 : 0.08, 0, 0);
+    } else if (t === "laptop_open" || t === "laptop_close") {
+      const lift = t === "laptop_open" ? Math.sin(p * Math.PI * 0.85) * 0.2 : (1 - p) * 0.18;
+      _setArmPose(fppR, 0.14, -0.28 + lift, -0.46, 0.28 - lift * 1.2, -0.05, -0.06);
+      if (p > 0.55) _setArmPose(fppL, -0.12, -0.3 + Math.sin(p * 26) * 0.02, -0.44, 0.05, 0.06, 0.08);
+    } else if (t === "press_btn" || t === "urinal_flush") {
+      const push = Math.sin(p * Math.PI);
+      _setArmPose(fppR, 0.16, -0.24 + env * 0.17, -0.3 - push * 0.22, 0.2, 0.04, -0.06);
+    } else if (t === "microwave_heat") {
+      // Otwórz drzwiczki (L), włóż zielone pudełko (R), naciśnij START!
+      const openL = p < 0.7 ? env : 0;
+      _setArmPose(fppL, -0.22 - openL * 0.12, -0.22 + openL * 0.1, -0.44 + openL * 0.1, 0.1, -0.25, 0.15);
+      _setArmPose(fppR, 0.14, -0.26 + env * 0.12, -0.36 - Math.sin(Math.min(1, p * 1.3) * Math.PI) * 0.16, 0.12, -0.08, -0.08);
+      if (p < 0.65) {
+        fppProps.mealBox.visible = true;
+        fppProps.mealBox.position.set(0.05, -0.24 + env * 0.12, -0.48 - p * 0.14);
+        fppProps.mealBox.rotation.set(0.08, 0.1, 0);
+      }
+    } else if (t === "water_pour") {
+      // Podlewanie rośliny konewką z przechyłem
+      const tilt = env * 0.68;
+      const sway = Math.sin(p * Math.PI * 3) * 0.05;
+      _setArmPose(fppR, 0.18 + sway, -0.2 + env * 0.14, -0.38, -0.15 - tilt * 0.5, 0.0, -0.1);
+      fppProps.wateringCan.visible = true;
+      fppProps.wateringCan.position.set(0.11 + sway, -0.18 + env * 0.14, -0.5);
+      fppProps.wateringCan.rotation.set(-tilt, 0, 0);
+    } else if (t === "drink") {
+      // Kubek zimnej wody -> podnosi do ust!
+      const sip = Math.sin(p * Math.PI);
+      _setArmPose(fppR, 0.16 - sip * 0.08, -0.28 + sip * 0.22, -0.34 + sip * 0.06, 0.25 + sip * 0.55, -0.12, -0.1);
+      fppProps.waterCup.visible = true;
+      fppProps.waterCup.position.set(0.13 - sip * 0.08, -0.245 + sip * 0.24, -0.415 + sip * 0.06);
+      fppProps.waterCup.rotation.set(sip * 0.58, 0, 0);
+    } else if (t === "drink_coffee") {
+      // Gorący kubek Espresso IT -> do ust z lekkim przechyłem!
+      const sip = Math.sin(p * Math.PI);
+      _setArmPose(fppR, 0.18 - sip * 0.1, -0.28 + sip * 0.22, -0.34 + sip * 0.06, 0.2 + sip * 0.55, -0.25, -0.08);
+      fppProps.coffeeMug.visible = true;
+      fppProps.coffeeMug.position.set(0.135 - sip * 0.1, -0.245 + sip * 0.24, -0.415 + sip * 0.06);
+      fppProps.coffeeMug.rotation.set(sip * 0.42, 0.08, 0);
+    } else if (t === "wash_hands" || t === "dry_hands") {
+      // Obie dłonie pocierają się nad umywalką / pod strumieniem suszarki!
+      const rub = Math.sin(p * Math.PI * (t === "dry_hands" ? 10 : 8)) * 0.045;
+      _setArmPose(fppL, -0.085 + rub * 0.4, -0.26 + env * 0.14 + rub * 0.3, -0.44 - rub * 0.6, 0.08, -0.35, 0.25);
+      _setArmPose(fppR, 0.085 - rub * 0.4, -0.26 + env * 0.14 - rub * 0.3, -0.44 + rub * 0.6, 0.08, 0.35, -0.25);
+    } else if (t === "toss_trash") {
+      // Rzut kulką papieru do kosza!
+      const flick = Math.sin(p * Math.PI);
+      _setArmPose(fppR, 0.18, -0.28 + flick * 0.18, -0.32 - flick * 0.18, 0.45 * flick, -0.05, -0.08);
+      if (p < 0.72) {
+        const fly = Math.max(0, p - 0.38) / 0.34;
+        fppProps.paperBall.visible = true;
+        fppProps.paperBall.position.set(0.14 - fly * 0.12, -0.24 + flick * 0.2 - fly * fly * 0.26, -0.42 - fly * 0.42);
+        fppProps.paperBall.rotation.set(p * 12, p * 9, 0);
+      }
+    } else if (t === "wipe_board") {
+      // Ścieranie tablicy szerokimi ruchami w lewo i prawo!
+      const sx = Math.sin(p * Math.PI * 5) * 0.18;
+      const sy = Math.cos(p * Math.PI * 3) * 0.05;
+      _setArmPose(fppR, 0.1 + sx, -0.14 + sy, -0.46, 0.25, 0, -sx * 0.8);
+      fppProps.eraser.visible = true;
+      fppProps.eraser.position.set(0.08 + sx, -0.11 + sy, -0.54);
+      fppProps.eraser.rotation.set(0.25, 0, -sx * 0.6);
+    } else if (t === "fire_check") {
+      // Uniesienie i sprawdzenie manometru podręcznej gaśnicy ABC
+      const tilt = Math.sin(p * Math.PI * 2) * 0.16;
+      const py = -0.26 + env * 0.16;
+      _setArmPose(fppL, -0.13, py, -0.42, 0.12, 0.15, 0.15);
+      _setArmPose(fppR, 0.13, py, -0.42, 0.12, -0.15, -0.15);
+      fppProps.miniExt.visible = true;
+      fppProps.miniExt.position.set(0, py - 0.02, -0.48);
+      fppProps.miniExt.rotation.set(0.1, 0, tilt);
+    } else if (t === "spin_flick") {
+      // Szybki ruch nadgarstkiem w bok (zakręcenie wieszakiem / fotelem)
+      const sw = Math.sin(p * Math.PI) * 0.26;
+      _setArmPose(fppR, 0.26 - sw, -0.24 + env * 0.12, -0.42, 0.05, 0.45 - p * 0.9, -0.15);
+    } else if (t === "check_watch") {
+      // Lewa ręka z zegarkiem wędruje przed oczy
+      const lift = Math.sin(p * Math.PI);
+      _setArmPose(fppL, -0.18 + lift * 0.12, -0.3 + lift * 0.19, -0.36, -0.25 + lift * 0.1, -0.65 * lift, -0.42 * lift);
+    } else if (t === "talk_wave") {
+      // Przyjazne machnięcie dłonią na powitanie kolegi / Kingi!
+      const wv = Math.sin(p * Math.PI * 5) * 0.28;
+      _setArmPose(fppR, 0.22, -0.22 + env * 0.22, -0.38, 0.65, -0.18, wv);
+    } else {
+      // look_art / domyślny spokojny gest (gładzenie brody / kiwnięcie)
+      _setArmPose(fppR, 0.16, -0.3 + env * 0.16, -0.34, 0.35, -0.22, 0.1);
+    }
+  }
+
   function init(containerEl, data) {
     dataRef = data;
     container = containerEl;
@@ -2631,6 +2989,7 @@ window.World3D = (function () {
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.1));
     container.appendChild(renderer.domElement);
+    buildFPPRig();
 
     scene.add(new THREE.AmbientLight(0xf1f5f9, 0.72));
     scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.35));
@@ -3670,11 +4029,17 @@ window.World3D = (function () {
       if (activeHero.interactAnim && activeHero.interactAnim.timer > 0) {
         const ip = 1 - activeHero.interactAnim.timer / Math.max(0.1, activeHero.interactAnim.maxTimer);
         const iSw = Math.sin(ip * Math.PI);
-        if (activeHero.interactAnim.type === "look_art") iPitch = 0.14 * iSw;
-        else if (activeHero.interactAnim.type === "drawer_pull" || activeHero.interactAnim.type === "box_lift" || activeHero.interactAnim.type === "water_pour") {
-          iDip = -0.14 * iSw; iPitch = -0.09 * iSw;
+        const _it = activeHero.interactAnim.type;
+        if (_it === "look_art") iPitch = 0.14 * iSw;
+        else if (_it === "check_watch") { iDip = -0.05 * iSw; iPitch = -0.12 * iSw; }
+        else if (_it === "door_locked") { iDip = -0.02 * iSw; iPitch = Math.sin(ip * Math.PI * 6) * 0.015; }
+        else if (_it === "drink" || _it === "drink_coffee") { iPitch = 0.06 * iSw; }
+        else if (_it === "drawer_open" || _it === "drawer_close" || _it === "drawer_pull" || _it === "box_lift" || _it === "box_put" || _it === "box_lid_open" || _it === "box_lid_close" || _it === "swap_paper" || _it === "swap_toner" || _it === "wash_hands") {
+          iDip = -0.1 * iSw; iPitch = -0.08 * iSw;
+        } else if (_it === "water_pour" || _it === "toss_trash") {
+          iDip = -0.07 * iSw; iPitch = -0.06 * iSw;
         } else {
-          iDip = -0.04 * iSw; iPitch = -0.04 * iSw;
+          iDip = -0.03 * iSw; iPitch = -0.03 * iSw;
         }
       }
       const rightX = Math.cos(camState.yaw);
@@ -3712,7 +4077,17 @@ window.World3D = (function () {
       camera.lookAt(camState.currentLook);
     }
 
+    updateFPPView(activeHero, timeSec, mirekSwagCam, taskCamActive);
+    renderer.autoClear = false;
+    renderer.clear();
     renderer.render(scene, camera);
+    if (fppRig && fppRig.visible && fppScene) {
+      fppRig.position.copy(camera.position);
+      fppRig.quaternion.copy(camera.quaternion);
+      renderer.clearDepth();
+      renderer.render(fppScene, camera);
+    }
+    renderer.autoClear = true;
   }
 
   function getNearestDoor(h, maxDist = 1.95) {

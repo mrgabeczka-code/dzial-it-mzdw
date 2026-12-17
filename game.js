@@ -1132,6 +1132,7 @@
     const act = getActiveEAction(h);
     if (!act || act.type === "fix") return false;
     if (act.type === "elev_call") {
+      h.interactAnim = { type: "press_btn", timer: 0.55, maxTimer: 0.55 };
       if (act.call.qPos === -1) callElevatorToFloor(act.call.idx, h.floor);
       return true;
     }
@@ -1144,9 +1145,11 @@
     }
     const res = W3D.toggleDoor(act.door.id);
     if (res.locked) {
+      h.interactAnim = { type: "door_locked", timer: 0.55, maxTimer: 0.55 };
       SFX.cardBeep(false);
       showAccessToast("🔒 Drzwi zamknięte (brak dostępu)!", true);
     } else if (res.ok) {
+      h.interactAnim = { type: res.isOpen ? "door_open" : "door_close", timer: 0.72, maxTimer: 0.72 };
       SFX.click();
     }
     return true;
@@ -1345,6 +1348,7 @@
     state.coffeeCooldown = 25;
     h.energy = Math.min(100, h.energy + 35);
     h.buffTimer = 20;
+    h.interactAnim = { type: "drink_coffee", timer: 1.35, maxTimer: 1.35 };
     SFX.success();
     addLog(`☕ ${h.name} wypił Espresso z ekspresu w Bazie IT (+35% Energii, Szybkość x1.4)!`, "good");
   }
@@ -1963,6 +1967,7 @@
     if (!h || h.busyTimer > 0) return;
     const near = getNearbyNPC(h);
     if (!near) return;
+    h.interactAnim = { type: "talk_wave", timer: 0.85, maxTimer: 0.85 };
 
     if (near.type === "kinga") {
       const kingaNpc = W3D.getNPCs().find((n) => n.name === "Kinga");
