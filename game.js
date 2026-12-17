@@ -167,9 +167,22 @@
   const trkArrow = document.getElementById("trk-arrow");
   const trkTitle = document.getElementById("trk-title");
   const trkSub = document.getElementById("trk-sub");
-  const trkHint = document.getElementById("trk-hint");
   let _activeDlgHero = null;
   let _activeDlgNpc = null;
+
+  function getHeroLockReason(heroId) {
+    if (!state.storyMode || !S) return null;
+    if (heroId === "daniel" && !state.completedQuests.has("q1_briefing")) {
+      return "Czeka w Bazie IT (501) — najpierw odbyj poranną odprawę";
+    }
+    if (heroId === "mirek" && !state.completedQuests.has("q2_mirek")) {
+      return "Na fajce w Palarni — najpierw skończ ploter i ściągnij go";
+    }
+    if (heroId === "jacek" && !state.completedQuests.has("q3_ups_choice")) {
+      return "W Serwerowni (520) — dołączy po ukończeniu Aktu III";
+    }
+    return null;
+  }
   let _modalFrameDirty = false;
   let _freezeCaptured = false;
   function _captureFreezeBackdrop() {
@@ -398,24 +411,25 @@
       const ang = -Math.PI / 2 + (idx * Math.PI * 2) / n;
       const x = cx + Math.cos(ang) * radius;
       const y = cy + Math.sin(ang) * radius;
-      const qCount = getQuestsForHero(h.id).length;
+      const lockReason = getHeroLockReason(h.id);
+      const qCount = lockReason ? 0 : getQuestsForHero(h.id).length;
       const en = Math.max(0, Math.min(100, Math.round(h.energy)));
-      const rCol = en < 28 ? "#ef4444" : h.color;
+      const rCol = lockReason ? "#64748b" : (en < 28 ? "#ef4444" : h.color);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `gta-wheel-node${state.selectedHeroId === h.id ? " active" : ""}${state.wheelFocusedHeroId === h.id ? " focused" : ""}`;
+      btn.className = `gta-wheel-node${state.selectedHeroId === h.id ? " active" : ""}${state.wheelFocusedHeroId === h.id ? " focused" : ""}${lockReason ? " locked" : ""}`;
       btn.dataset.hid = h.id;
       btn.style.left = `${(x / 440) * 100}%`;
       btn.style.top = `${(y / 440) * 100}%`;
       btn.style.setProperty("--node-col", h.color);
       btn.innerHTML = `
         <span class="gwn-key">${h.key}</span>
-        ${qCount > 0 ? `<span class="gwn-badge" title="Aktywne zadania">${qCount}</span>` : ""}
+        ${lockReason ? `<span class="gwn-badge" title="${escapeHtml(lockReason)}">🔒</span>` : (qCount > 0 ? `<span class="gwn-badge" title="Aktywne zadania">${qCount}</span>` : "")}
         <span class="gwn-ring" style="background:conic-gradient(${rCol} ${en}%, rgba(148,163,184,0.18) 0)">
           <span class="gwn-avatar">${getHeroSVG(h, 36)}</span>
         </span>
         <span class="gwn-name">${escapeHtml(h.name)}</span>
-        <span class="gwn-floor">${escapeHtml(getHeroFloorLabel(h, false))}</span>
+        <span class="gwn-floor">${escapeHtml(lockReason ? "🔒 Fabuła" : getHeroFloorLabel(h, false))}</span>
       `;
       btn.addEventListener("mouseenter", () => setWheelFocus(h.id));
       btn.addEventListener("click", (ev) => {
@@ -443,8 +457,9 @@
     if (!h) return;
     gtaWheelCenter.style.setProperty("--gwc-col", h.color);
     if (gwcName) gwcName.textContent = h.name;
-    if (gwcRole) gwcRole.textContent = h.title || h.role || "Dział IT";
-    if (gwcMeta) gwcMeta.textContent = `${getHeroFloorLabel(h, false)} • ${getHeroStatusText(h)}`;
+    const lockReason = getHeroLockReason(h.id);
+    if (gwcRole) gwcRole.textContent = lockReason ? "🔒 Postać niedostępna" : (h.title || h.role || "Dział IT");
+    if (gwcMeta) gwcMeta.textContent = lockReason || `${getHeroFloorLabel(h, false)} • ${getHeroStatusText(h)}`;
     if (gwcEnFill) {
       const en = Math.max(0, Math.min(100, Math.round(h.energy)));
       gwcEnFill.style.width = `${en}%`;
@@ -482,7 +497,7 @@
     const isTracked = !!(tracked && tracked.id === q.id);
     const canSend = !!q.allowSend;
     const sentHero = canSend ? state.heroes.find((h) => h.targetSideQuestId === q.id) : null;
-    const recCandidates = canSend ? (q.recommended || []).filter((id) => id !== q.forbidHeroId && id !== state.selectedHeroId) : [];
+    const recCandidates = canSend ? (q.recommended || []).filter((id) => id !== q.forbidHeroId && id !== state.selectedHeroId && !getHeroLockReason(id)) : [];
     const recHero = (!sentHero && recCandidates.length) ? state.heroes.find((h) => h.id === recCandidates[0]) : null;
     const altHero = selfLock ? state.heroes.find((x) => x.id !== q.forbidHeroId) : null;
     const altIdx = altHero ? D.HEROES.findIndex((d) => d.id === altHero.id) + 1 : 1;
@@ -546,7 +561,7 @@
     if (goBtn) {
       goBtn.addEventListener("click", () => {
         const hero = state.heroes.find((h) => h.id === goBtn.dataset.gotoh);
-        if (hero && hero.id !== q.forbidHeroId) {
+        if (hero && hero.id !== q.forbidHeroId && !getHeroLockReason(hero.id)) {
           state.heroes.forEach((other) => {
             if (other.id !== hero.id && other.targetSideQuestId === goBtn.dataset.sideq) other.targetSideQuestId = null;
           });
@@ -576,13 +591,14 @@
     bookTabsEl.appendChild(storyTab);
 
     state.heroes.forEach((h) => {
-      const cnt = getQuestsForHero(h.id).length;
+      const lockReason = getHeroLockReason(h.id);
+      const cnt = lockReason ? 0 : getQuestsForHero(h.id).length;
       const tb = document.createElement("button");
       tb.type = "button";
-      tb.className = `book-tab${state.bookTab === h.id ? " active" : ""}`;
+      tb.className = `book-tab${state.bookTab === h.id ? " active" : ""}${lockReason ? " locked" : ""}`;
       tb.style.setProperty("--tab-col", h.color);
       tb.dataset.btab = h.id;
-      tb.innerHTML = `<span class="btab-dot"></span><span>${escapeHtml(h.name)}</span>${cnt > 0 ? `<span class="btab-count">${cnt}</span>` : ""}`;
+      tb.innerHTML = `<span class="btab-dot"></span><span>${lockReason ? "🔒 " : ""}${escapeHtml(h.name)}</span>${cnt > 0 ? `<span class="btab-count">${cnt}</span>` : ""}`;
       tb.onclick = () => { state.bookTab = h.id; if (SFX.pageFlip) SFX.pageFlip(); else SFX.click(); renderBook(); };
       bookTabsEl.appendChild(tb);
     });
@@ -656,15 +672,17 @@
     const heroRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
     const locTxt = heroRoom ? (heroRoom.outdoor ? "Palarnia (Dwór)" : `${heroRoom.short} • P${heroRoom.floor}`) : getHeroFloorLabel(h, false);
     const isSel = state.selectedHeroId === h.id;
+    const lockReason = getHeroLockReason(h.id);
     bookPageLeft.innerHTML = `
       <div class="book-hero-header" style="--bh-col:${h.color}">
         <div class="book-hero-portrait">${getHeroSVG(h, 66)}</div>
         <div>
-          <div class="book-hero-name">${escapeHtml(h.name)}</div>
+          <div class="book-hero-name">${lockReason ? "🔒 " : ""}${escapeHtml(h.name)}</div>
           <div class="book-hero-role">${escapeHtml(h.title || h.role || "Dział IT")}</div>
-          <div class="book-hero-loc">📍 ${escapeHtml(locTxt)} • ${escapeHtml(getHeroStatusText(h))}</div>
+          <div class="book-hero-loc">📍 ${escapeHtml(locTxt)} • ${escapeHtml(lockReason ? "Zablokowana fabularnie" : getHeroStatusText(h))}</div>
         </div>
       </div>
+      ${lockReason ? `<div class="book-info-card" style="border-color:rgba(251,191,36,0.45);"><div class="bic-title">Kiedy dołączy?</div><div class="bic-body">${escapeHtml(lockReason)}</div></div>` : ""}
       <div class="book-info-card">
         <div class="book-meter-row"><span>Energia / Skupienie</span><strong>${en}%</strong></div>
         <div class="book-bar-bg"><div class="book-bar-fill" style="width:${en}%;background:${en < 28 ? "#ef4444" : h.color}"></div></div>
@@ -682,8 +700,8 @@
         <div class="bic-body"><b>⚡ ${escapeHtml(h.activeName)}</b><br>${escapeHtml(h.activeDesc)}</div>
       </div>
       <div class="book-action-row">
-        <button type="button" class="book-btn-primary" id="book-switch-hero" ${isSel ? "disabled" : ""}>${isSel ? "✓ Aktualna postać" : `Przełącz na [${h.key}] ${escapeHtml(h.name)}`}</button>
-        <button type="button" class="book-btn-skill" id="book-use-skill" ${h.cooldown > 0 ? "disabled" : ""}>${h.cooldown > 0 ? `Odnowienie ${Math.ceil(h.cooldown)}s` : "⚡ Użyj [PPM]"}</button>
+        <button type="button" class="book-btn-primary" id="book-switch-hero" ${isSel || lockReason ? "disabled" : ""}>${isSel ? "✓ Aktualna postać" : lockReason ? "🔒 Niedostępna" : `Przełącz na [${h.key}] ${escapeHtml(h.name)}`}</button>
+        <button type="button" class="book-btn-skill" id="book-use-skill" ${h.cooldown > 0 || lockReason ? "disabled" : ""}>${lockReason ? "🔒 Zablok." : h.cooldown > 0 ? `Odnowienie ${Math.ceil(h.cooldown)}s` : "⚡ Użyj [PPM]"}</button>
       </div>
     `;
     const swBtn = bookPageLeft.querySelector("#book-switch-hero");
@@ -748,6 +766,13 @@
   function switchActiveHero(heroId) {
     const hero = state.heroes.find((h) => h.id === heroId);
     if (!hero) return;
+    const lockReason = getHeroLockReason(heroId);
+    if (lockReason) {
+      SFX.error();
+      showStoryToast(`🔒 ${hero.name.toUpperCase()} NIEDOSTĘPNY`, lockReason);
+      addLog(`🔒 ${hero.name}: ${lockReason}.`, "info", "Fabuła");
+      return;
+    }
     SFX.click();
 
     if (hero.afk) {
@@ -1012,51 +1037,37 @@
     }
     const rInfo = roomMap[q.roomId];
     const floorLbl = tgt.floor === 0 ? "Parter" : `${tgt.floor}p`;
-    const roomLbl = rInfo ? (rInfo.outdoor ? "Palarnia · Parter" : `${rInfo.num} · ${floorLbl}`) : floorLbl;
+    const destLbl = rInfo
+      ? (rInfo.outdoor ? "Palarnia" : (rInfo.id === "f1_recepcja_kinga" ? "Recepcja · 1p" : `${rInfo.num} · ${floorLbl}`))
+      : floorLbl;
     const isHere = isActiveHeroAtQuestRoom(q);
     const selfLock = isSelfTalkQuest(q);
     const sentHero = q.allowSend ? state.heroes.find((x) => x.targetSideQuestId === q.id) : null;
-    const recIds = (q.recommended || []).filter((id) => id !== q.forbidHeroId);
-    const recHeroes = recIds.map((id) => state.heroes.find((x) => x.id === id)).filter(Boolean);
-    const recLabel = recHeroes.map((x) => `[${x.key}] ${x.name}`).join(" / ");
-    const wrongHero = recIds.length > 0 && !recIds.includes(h.id);
-    const altHero = selfLock ? state.heroes.find((x) => x.id !== q.forbidHeroId) : null;
+    const altHero = selfLock ? state.heroes.find((x) => x.id !== q.forbidHeroId && !getHeroLockReason(x.id)) : null;
 
-    trkTitle.textContent = q.headline;
+    trkTitle.textContent = destLbl;
     trackerHud.classList.remove("hidden");
     trackerHud.classList.toggle("here", isHere && !selfLock && !sentHero);
-    trackerHud.classList.toggle("warn", selfLock || (wrongHero && !sentHero));
+    trackerHud.classList.toggle("warn", selfLock);
     trackerHud.classList.toggle("below-swag", !!swagOverlay && !swagOverlay.classList.contains("hidden"));
 
-    let hint = "";
     if (selfLock) {
       trkArrow.textContent = "↔";
       trkArrow.style.transform = "rotate(0deg)";
-      trkSub.textContent = `${roomLbl} • wymagana inna postać`;
-      hint = altHero
-        ? `👉 Przełącz na [${altHero.key}] ${altHero.name} (Tab lub ${altHero.key}) — nie możesz gadać sam ze sobą`
-        : "👉 Przełącz postać (Tab / 1–5)";
+      trkSub.textContent = altHero ? `→ [${altHero.key}] ${altHero.name}` : "Zmień postać";
     } else if (sentHero) {
       trkArrow.textContent = "…";
       trkArrow.style.transform = "rotate(0deg)";
-      trkSub.textContent = `${roomLbl} • w trakcie realizacji`;
-      hint = `🚶 ${sentHero.name} idzie na miejsce — podgląd zadań pod [Q]`;
+      trkSub.textContent = `${sentHero.name} idzie…`;
     } else if (isHere) {
       trkArrow.textContent = "✓";
       trkArrow.style.transform = "rotate(0deg)";
-      trkSub.textContent = `${roomLbl} • Na miejscu`;
-      hint = q.actionLabel
-        ? `👉 Naciśnij [G]: ${q.actionLabel}`
-        : "👉 Podejdź do celu i naciśnij [G], aby rozpocząć";
+      trkSub.textContent = "[G] Na miejscu";
     } else if (h.floor !== tgt.floor) {
       const up = tgt.floor > h.floor;
-      const floorPick = tgt.floor === 0 ? "0 (Parter)" : `${tgt.floor}p`;
       trkArrow.textContent = up ? "↑" : "↓";
       trkArrow.style.transform = "rotate(0deg)";
-      trkSub.textContent = `${roomLbl} • Winda ${up ? "w górę" : "w dół"}`;
-      const outdoorTail = q.roomId === "f0_palarnia" ? " i wyjdź na dwór" : "";
-      const prefix = wrongHero && recLabel ? `👤 ${recLabel} • ` : "";
-      hint = `${prefix}🛗 Winda A/B → [E] → wybierz ${floorPick}${outdoorTail}`;
+      trkSub.textContent = `Winda ${up ? "↑" : "↓"}`;
     } else {
       const dx = tgt.x - h.x3d;
       const dz = tgt.z - h.z3d;
@@ -1069,19 +1080,8 @@
       const relAng = Math.atan2(dx * rightX + dz * rightZ, dx * fwdX + dz * fwdZ);
       trkArrow.textContent = "➤";
       trkArrow.style.transform = `rotate(${(relAng * 180 / Math.PI - 90).toFixed(1)}deg)`;
-      trkSub.textContent = `${roomLbl} • ${dist} m`;
-      const prefix = wrongHero && recLabel ? `👤 ${recLabel} • ` : "";
-      if (q.roomId === "f0_palarnia") {
-        hint = `${prefix}🚶 Wyjdź głównym wyjściem na zewnątrz → Palarnia`;
-      } else if (rInfo && rInfo.id === "f1_recepcja_kinga") {
-        hint = `${prefix}🚶 Podejdź za windę do lady Recepcji (Kinga)`;
-      } else if (rInfo) {
-        hint = `${prefix}🚶 Idź do: ${rInfo.short} (${rInfo.num}) • otwórz drzwi [E]`;
-      } else {
-        hint = `${prefix}🚶 Kieruj się za żółtą strzałką`;
-      }
+      trkSub.textContent = `${dist} m${q.roomId === "f0_palarnia" && h.z3d < 12 ? " • dwór" : ""}`;
     }
-    if (trkHint) trkHint.textContent = hint;
   }
 
   function syncStoryMarkers() {
@@ -1385,6 +1385,17 @@
     if (choiceRes && choiceRes.ending) {
       triggerStoryEnding(choiceRes.ending);
       return;
+    }
+
+    if (q.id === "q1_briefing") {
+      showStoryToast("ODBLOKOWANO POSTAĆ!", "Daniel [4] jest już dostępny w kole [Tab]");
+      addLog("Daniel [4] dołączył do aktywnej ekipy — możesz się na niego przełączać!", "good", "Zespół");
+    } else if (q.id === "q2_mirek") {
+      showStoryToast("ODBLOKOWANO POSTAĆ!", "Mirek [2] jest już dostępny w kole [Tab]");
+      addLog("Mirek [2] wrócił z Palarni i jest już dostępny do gry!", "good", "Zespół");
+    } else if (q.id === "q3_ups_choice") {
+      showStoryToast("ODBLOKOWANO POSTAĆ!", "Jacek [3] jest już dostępny w kole [Tab]");
+      addLog("Jacek [3] wyszedł z Serwerowni i jest już dostępny w pełnym składzie!", "good", "Zespół");
     }
 
     if (q.id === "q2_mirek") {
@@ -2291,7 +2302,7 @@
         const isTracked = !!(tracked && tracked.id === q.id);
         const canSend = !!q.allowSend;
         const sentHero = canSend ? state.heroes.find((h) => h.targetSideQuestId === q.id) : null;
-        const recCandidates = canSend ? (q.recommended || []).filter((id) => id !== q.forbidHeroId && id !== state.selectedHeroId) : [];
+        const recCandidates = canSend ? (q.recommended || []).filter((id) => id !== q.forbidHeroId && id !== state.selectedHeroId && !getHeroLockReason(id)) : [];
         const recHero = (!sentHero && recCandidates.length) ? state.heroes.find((h) => h.id === recCandidates[0]) : null;
         const altHero = selfLock ? state.heroes.find((x) => x.id !== q.forbidHeroId) : null;
         const altIdx = altHero ? D.HEROES.findIndex((d) => d.id === altHero.id) + 1 : 1;
@@ -2350,7 +2361,7 @@
         if (goBtn) {
           goBtn.addEventListener("click", () => {
             const hero = state.heroes.find((h) => h.id === goBtn.dataset.gotoh);
-            if (hero && hero.id !== q.forbidHeroId) {
+            if (hero && hero.id !== q.forbidHeroId && !getHeroLockReason(hero.id)) {
               state.heroes.forEach((other) => {
                 if (other.id !== hero.id && other.targetSideQuestId === goBtn.dataset.sideq) other.targetSideQuestId = null;
               });
@@ -2832,7 +2843,19 @@
     }
 
     if (moveFwd !== 0 || moveRight !== 0) {
-      if (h.isSmoking) {
+      if (getHeroLockReason(h.id)) {
+      h.isMoving = false;
+      h.aiPhase = "idle";
+      h.waypoints = [];
+      if (h.id === "mirek") {
+        h.isSmoking = true;
+        h.smokeTimer = Math.max(h.smokeTimer || 0, 10);
+        h.afk = false;
+      }
+      return;
+    }
+
+    if (h.isSmoking) {
         h.isSmoking = false;
         h.smokeTimer = 0;
         swagOverlay.classList.add("hidden");
@@ -3914,6 +3937,18 @@
     if (h.busyTimer > 0) {
       h.busyTimer = Math.max(0, h.busyTimer - dt);
       h.isMoving = false;
+      return;
+    }
+
+    if (getHeroLockReason(h.id)) {
+      h.isMoving = false;
+      h.aiPhase = "idle";
+      h.waypoints = [];
+      if (h.id === "mirek") {
+        h.isSmoking = true;
+        h.smokeTimer = Math.max(h.smokeTimer || 0, 10);
+        h.afk = false;
+      }
       return;
     }
 

@@ -1485,45 +1485,45 @@ body.camera-dragging #scene-container canvas {
 
 #tracker-hud {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  top: clamp(14px, 1.4vh, 24px);
+  left: clamp(14px, 1vw, 24px);
   z-index: 13;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: clamp(9px, 0.7vw, 15px);
   pointer-events: none;
-  background: rgba(15, 23, 42, 0.84);
-  border: 1px solid rgba(251, 191, 36, 0.55);
-  border-radius: 11px;
-  padding: 6px 11px 6px 9px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
-  max-width: min(370px, 68%);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(251, 191, 36, 0.58);
+  border-radius: clamp(11px, 0.85vw, 18px);
+  padding: clamp(7px, 0.55vw, 13px) clamp(12px, 0.9vw, 22px) clamp(7px, 0.55vw, 13px) clamp(9px, 0.7vw, 16px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  max-width: min(340px, 34vw);
 }
 
 #tracker-hud.here {
-  border-color: rgba(52, 211, 153, 0.72);
-  background: rgba(6, 46, 34, 0.88);
+  border-color: rgba(52, 211, 153, 0.78);
+  background: rgba(6, 46, 34, 0.9);
 }
 
 #tracker-hud.warn {
-  border-color: rgba(251, 146, 60, 0.78);
-  background: rgba(56, 26, 8, 0.88);
+  border-color: rgba(251, 146, 60, 0.82);
+  background: rgba(56, 26, 8, 0.9);
 }
 
 #tracker-hud.below-swag {
-  top: 58px;
+  top: clamp(58px, 6.2vh, 96px);
 }
 
 .trk-arrow {
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: clamp(28px, 2.0vw, 44px);
+  height: clamp(28px, 2.0vw, 44px);
   border-radius: 50%;
-  background: rgba(245, 158, 11, 0.2);
-  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.62);
   color: #fde047;
-  font-size: 13px;
+  font-size: clamp(14px, 1.05vw, 22px);
   font-weight: 900;
   flex-shrink: 0;
   line-height: 1;
@@ -1538,34 +1538,25 @@ body.camera-dragging #scene-container canvas {
 .trk-info { min-width: 0; }
 
 .trk-title {
-  font-size: 11.5px;
+  font-size: clamp(12.5px, 0.85vw, 19px);
   font-weight: 800;
   color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.15;
 }
 
 .trk-sub {
-  font-size: 10px;
+  font-size: clamp(11px, 0.72vw, 16px);
   font-weight: 700;
   color: #fde68a;
-  margin-top: 1px;
+  margin-top: 2px;
+  white-space: nowrap;
 }
 
 #tracker-hud.here .trk-sub { color: #a7f3d0; }
-
-.trk-hint {
-  font-size: 10px;
-  font-weight: 600;
-  color: #e2e8f0;
-  margin-top: 2px;
-  line-height: 1.25;
-  opacity: 0.94;
-}
-
-#tracker-hud.here .trk-hint { color: #d1fae5; }
-#tracker-hud.warn .trk-hint { color: #fed7aa; }
+#tracker-hud.warn .trk-sub { color: #fed7aa; }
 
 .quest-side-divider {
   font-size: 9.5px;
@@ -4267,6 +4258,87 @@ body.camera-dragging #scene-container canvas {
   color: #f8fafc;
   line-height: 1.3;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* ============================================================================
+   RESPONSYWNE SKALOWANIE HUD / WSKAZÓWEK DLA 21:9 ULTRAWIDE I DUŻYCH MONITORÓW
+   + STYL ZABLOKOWANYCH POSTACI FABULARNYCH
+   ============================================================================ */
+.gta-wheel-node.locked {
+  opacity: 0.56;
+  filter: grayscale(0.75);
+}
+.gta-wheel-node.locked .gwn-badge {
+  background: #334155 !important;
+  color: #fde68a !important;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.book-tab.locked {
+  opacity: 0.68;
+}
+#controls-hint {
+  font-size: clamp(11px, 0.66vw, 15px);
+  padding: clamp(6px, 0.45vw, 11px) clamp(12px, 0.8vw, 20px);
+  right: clamp(14px, 1vw, 24px);
+  bottom: clamp(12px, 1.1vh, 22px);
+}
+.active-hero-chip {
+  left: clamp(14px, 1vw, 24px);
+  bottom: clamp(12px, 1.1vh, 22px);
+  gap: clamp(10px, 0.7vw, 16px);
+  padding: clamp(7px, 0.5vw, 12px) clamp(12px, 0.8vw, 20px) clamp(7px, 0.5vw, 12px) clamp(7px, 0.5vw, 12px);
+}
+.ahc-ring {
+  width: clamp(50px, 3.0vw, 72px);
+  height: clamp(50px, 3.0vw, 72px);
+}
+.ahc-avatar {
+  width: clamp(44px, 2.6vw, 64px);
+  height: clamp(44px, 2.6vw, 64px);
+}
+.ahc-name { font-size: clamp(13px, 0.85vw, 19px); }
+.ahc-floor, .ahc-status, .ahc-hint-pill, .ahc-skill-btn {
+  font-size: clamp(10px, 0.65vw, 14px);
+}
+#interact-prompt {
+  bottom: clamp(52px, 5.4vh, 88px);
+  padding: clamp(10px, 0.7vw, 16px) clamp(16px, 1.1vw, 26px);
+  min-width: clamp(260px, 18vw, 420px);
+  border-radius: clamp(10px, 0.7vw, 16px);
+}
+#interact-title { font-size: clamp(13px, 0.82vw, 19px); }
+.interact-btn {
+  font-size: clamp(12px, 0.78vw, 18px);
+  padding: clamp(6px, 0.5vw, 12px) clamp(12px, 0.9vw, 22px);
+  border-radius: clamp(6px, 0.45vw, 10px);
+}
+#door-prompt, #talk-prompt, #coffee-prompt {
+  bottom: clamp(118px, 12.5vh, 178px);
+}
+#npc-focus-badge .nfb-name { font-size: clamp(12px, 0.78vw, 18px); }
+#npc-focus-badge .nfb-unit { font-size: clamp(10px, 0.64vw, 15px); }
+#floating-alerts {
+  top: clamp(14px, 1.4vh, 24px);
+  right: clamp(14px, 1vw, 24px);
+  width: min(380px, 26vw);
+}
+@media (min-width: 1700px) {
+  #top-hud { height: 66px; min-height: 66px; padding: 6px 18px; gap: 12px; }
+  .hud-logo { width: 42px; height: 42px; font-size: 24px; }
+  .hud-title { font-size: 15px; }
+  .hud-sub { font-size: 12px; }
+  .hud-card { padding: 6px 12px; }
+  .hud-label { font-size: 11px; }
+  .hud-value { font-size: 19px; }
+  .hud-meter { min-width: 146px; }
+  .hud-meter-top { font-size: 12.5px; }
+  .hud-bar-bg { height: 9px; }
+  .ctrl-btn { height: 38px; padding: 0 12px; font-size: 14px; }
+  .ctrl-btn.book-btn, .ctrl-btn.shop-btn { padding: 0 14px; }
+  #story-toast { padding: 11px 24px; }
+  .st-kicker { font-size: 11.5px; }
+  .st-title { font-size: 16.5px; }
+  #access-toast { font-size: 15px; padding: 10px 22px; }
 }
 
 /* ============================================================================
