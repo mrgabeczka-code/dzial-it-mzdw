@@ -90,6 +90,10 @@ window.WorldInteract = (function () {
       case "artwork": return `[E] Obejrzyj: ${obj.meta.short || obj.label}`;
       case "chair": return "[E] Zakręć fotelem obrotowym";
       case "xmas_tree": return "[E] Zmień tryb lampek choinki";
+      case "toilet": return obj.open ? "[E] Zamknij kabinę WC / spłucz" : "[E] Otwórz kabinę WC";
+      case "sink": return "[E] Umyj ręce (woda + mydło)";
+      case "hand_dryer": return "[E] Włącz suszarkę do rąk";
+      case "urinal": return "[E] Spłucz pisuar";
       default: return `[E] ${obj.label}`;
     }
   }
@@ -425,6 +429,28 @@ window.WorldInteract = (function () {
         heroAnimType = "spin_chair";
         logMsg = "🪑 Zakręcono ergonomiczny fotel biurowy!";
         break;
+      case "toilet":
+        obj.open = !obj.open;
+        obj.pulse = 1.2; obj.pulseDur = 1.2;
+        heroAnimType = "door_pull";
+        logMsg = obj.open ? "🚽 Otwarto kabinę WC." : "🚽 Zamknięto kabinę WC i spłukano wodę.";
+        break;
+      case "sink":
+        obj.pulse = 1.8; obj.pulseDur = 1.8;
+        heroAnimType = "water_pour";
+        logMsg = "🧼 Umyto ręce ciepłą wodą z mydłem!";
+        if (hero) hero.energy = Math.min(100, (hero.energy || 0) + 4);
+        break;
+      case "hand_dryer":
+        obj.pulse = 1.6; obj.pulseDur = 1.6;
+        heroAnimType = "press_btn";
+        logMsg = "💨 Suszarka do rąk: WZIUUMMM!";
+        break;
+      case "urinal":
+        obj.pulse = 1.1; obj.pulseDur = 1.1;
+        heroAnimType = "press_btn";
+        logMsg = "🚿 Spłukano pisuar.";
+        break;
       case "xmas_tree":
         obj.stateIdx = (obj.stateIdx + 1) % 3;
         obj.pulse = 1.4; obj.pulseDur = 1.4;
@@ -645,6 +671,21 @@ window.WorldInteract = (function () {
         }
         case "artwork":
           if (a.frameMat) a.frameMat.emissive.setHex(obj.pulse > 0 ? 0x3b2a08 : 0x000000);
+          break;
+        case "toilet":
+          if (a.doorPivot) a.doorPivot.rotation.y = damp(a.doorPivot.rotation.y, obj.open ? -0.95 : 0, 8, dt);
+          if (a.lidPivot) a.lidPivot.rotation.x = damp(a.lidPivot.rotation.x, obj.open ? -1.15 : 0, 8, dt);
+          if (a.lockMat) a.lockMat.color.setHex(obj.open ? 0x22c55e : 0xef4444);
+          break;
+        case "sink":
+          if (a.stream1) a.stream1.visible = obj.pulse > 0;
+          if (a.stream2) a.stream2.visible = obj.pulse > 0;
+          break;
+        case "hand_dryer":
+          if (a.led) a.led.material.color.setHex(obj.pulse > 0 ? 0x38bdf8 : 0x22c55e);
+          break;
+        case "urinal":
+          if (a.stream) a.stream.visible = obj.pulse > 0;
           break;
       }
     }

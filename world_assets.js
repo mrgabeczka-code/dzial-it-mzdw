@@ -782,7 +782,7 @@ window.WorldAssets = (function () {
     const { MAT } = initShared();
     while (bx + 0.07 <= x2) {
       const bw = 0.064;
-      addM(p, new THREE.BoxGeometry(bw, 0.3, 0.27), new THREE.MeshLambertMaterial({ color: cols[idx % cols.length]}), bx + bw / 2, yB + 0.15, zP);
+      addM(p, new THREE.BoxGeometry(bw, 0.3, 0.27), getColorMat(cols[idx % cols.length]), bx + bw / 2, yB + 0.15, zP);
       addM(p, new THREE.BoxGeometry(bw * 0.68, 0.11, 0.006), MAT.whiteMatte, bx + bw / 2, yB + 0.2, zP + 0.138);
       bx += bw + 0.009; idx++;
     }
@@ -820,7 +820,7 @@ window.WorldAssets = (function () {
   function buildCabinetRODO() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerBg = new THREE.MeshLambertMaterial({ color: 0x64748b});
+    const innerBg = getColorMat(0x64748b);
     addHollowBox(g, 1.0, 1.91, 0.45, 1.035, 0.026, MAT.ral7035, innerBg);
     addM(g, new THREE.BoxGeometry(1.02, 0.08, 0.44), MAT.ral7016, 0, 0.04, 0); // cokół
     addM(g, new THREE.BoxGeometry(0.02, 1.84, 0.39), MAT.ral7035, 0, 1.03, -0.01); // przegroda pionowa
@@ -847,7 +847,7 @@ window.WorldAssets = (function () {
   function buildGlassVitrine() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerBg = new THREE.MeshLambertMaterial({ color: 0x475569});
+    const innerBg = getColorMat(0x475569);
     addHollowBox(g, 1.0, 1.91, 0.45, 1.035, 0.026, MAT.whiteMatte, innerBg);
     addM(g, new THREE.BoxGeometry(1.0, 0.08, 0.45), MAT.ral7016, 0, 0.04, 0);
     // Prowadnice górna i dolna
@@ -878,7 +878,7 @@ window.WorldAssets = (function () {
   function buildLockerBHP() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshLambertMaterial({ color: 0x475569});
+    const innerMat = getColorMat(0x475569);
     // Cokół + pusta komora górna-prawa + 3 pozostałe segmenty z wyraźną ramką
     addM(g, new THREE.BoxGeometry(0.84, 0.08, 0.48), MAT.ral7016, 0, 0.04, 0);
     // Lewa kolumna i dolna prawa komora (pełny front za drzwiami)
@@ -889,8 +889,8 @@ window.WorldAssets = (function () {
     addHollowBox(cab, 0.42, 0.91, 0.48, 0, 0.022, MAT.ral7035, innerMat);
     addM(cab, new THREE.BoxGeometry(0.36, 0.02, 0.42), MAT.ral7035, 0, 0.2, -0.01); // półka górna
     addM(cab, new THREE.CylinderGeometry(0.01, 0.01, 0.36, 8), MAT.chrome, 0, 0.14, 0.02, 0, 0, Math.PI / 2); // drążek
-    addM(cab, new THREE.SphereGeometry(0.095, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshLambertMaterial({ color: 0xeab308}), -0.05, 0.21, 0.02); // kask w szafce!
-    addM(cab, new THREE.BoxGeometry(0.18, 0.12, 0.16), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }), 0.06, -0.34, 0); // pudełko na kable/smycz
+    addM(cab, new THREE.SphereGeometry(0.095, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), getColorMat(0xeab308), -0.05, 0.21, 0.02); // kask w szafce!
+    addM(cab, new THREE.BoxGeometry(0.18, 0.12, 0.16), getColorMat(0x1d4ed8), 0.06, -0.34, 0); // pudełko na kable/smycz
     g.add(cab);
 
     const doorPivot = new THREE.Group(); doorPivot.position.set(0.02, 0.995, 0.242);
@@ -913,7 +913,7 @@ window.WorldAssets = (function () {
   function buildLateralFile4() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshLambertMaterial({ color: 0x1e293b});
+    const innerMat = getColorMat(0x1e293b);
     addHollowBox(g, 1.0, 1.24, 0.48, 0.7, 0.028, MAT.ral7016, innerMat);
     addM(g, new THREE.BoxGeometry(1.02, 0.08, 0.46), MAT.darkMetal, 0, 0.04, 0);
     // Prowadnice kulkowe w środku dla 3. szuflady
@@ -922,7 +922,7 @@ window.WorldAssets = (function () {
     const drawPivot = new THREE.Group(); drawPivot.position.set(0, 0.8, 0.01);
     addDrawerBox(drawPivot, 0.91, 0.24, 0.41, MAT.ral7016, MAT.darkMetal, MAT.chrome, 0.236, 0.28);
     [0xfacc15, 0x38bdf8, 0x4ade80, 0xf87171, 0xa855f7].forEach((c, fi) => {
-      addM(drawPivot, new THREE.BoxGeometry(0.84, 0.2, 0.012), new THREE.MeshLambertMaterial({ color: c }), 0, 0.015, -0.1 + fi * 0.06);
+      addM(drawPivot, new THREE.BoxGeometry(0.84, 0.2, 0.012), getColorMat(c), 0, 0.015, -0.1 + fi * 0.06);
       addM(drawPivot, new THREE.BoxGeometry(0.14, 0.036, 0.014), MAT.whiteMatte, -0.25 + (fi % 3) * 0.22, 0.125, -0.1 + fi * 0.06);
     });
     g.add(drawPivot);
@@ -937,13 +937,13 @@ window.WorldAssets = (function () {
   function buildMapCabinetA0() {
     const { MAT, TEX } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshLambertMaterial({ color: 0x334155});
+    const innerMat = getColorMat(0x334155);
     addHollowBox(g, 1.36, 0.84, 0.95, 0.5, 0.028, MAT.ral7035, innerMat);
     addM(g, new THREE.BoxGeometry(1.38, 0.08, 0.92), MAT.ral7016, 0, 0.04, 0);
     [-0.64, 0.64].forEach((rx) => addM(g, new THREE.BoxGeometry(0.018, 0.018, 0.86), MAT.steel, rx, 0.72, 0));
     const drawPivot = new THREE.Group(); drawPivot.position.set(0, 0.72, 0);
     addDrawerBox(drawPivot, 1.25, 0.06, 0.86, MAT.ral7035, MAT.darkMetal, MAT.chrome, 0.468, 0.2);
-    addM(drawPivot, new THREE.PlaneGeometry(1.16, 0.76), new THREE.MeshLambertMaterial({ map: TEX.blueprintA0, side: THREE.DoubleSide }), 0, 0.005, 0.0, -Math.PI / 2, 0, 0);
+    addM(drawPivot, new THREE.PlaneGeometry(1.16, 0.76), (MAT._mBlue || (MAT._mBlue = new THREE.MeshLambertMaterial({ map: TEX.blueprintA0, side: THREE.DoubleSide }))), 0, 0.005, 0.0, -Math.PI / 2, 0, 0);
     addM(drawPivot, new THREE.BoxGeometry(0.11, 0.034, 0.008), MAT.whiteMatte, 0, 0, 0.484);
     g.add(drawPivot);
     for (let i = 0; i < 7; i++) {
@@ -962,7 +962,7 @@ window.WorldAssets = (function () {
     const inner = new THREE.Group();
     g.add(inner);
     const bodyMat = MAT[colorKey] || MAT.ral9016;
-    const recessMat = new THREE.MeshLambertMaterial({ color: 0x334155});
+    const recessMat = getColorMat(0x334155);
     [-0.155, 0.155].forEach((cx) => [-0.19, 0.19].forEach((cz) => addCaster(inner, cx, cz, 0.026)));
     // ★ Pusty korpus z prowadnicami
     addHollowBox(inner, 0.42, 0.525, 0.52, 0.317, 0.02, bodyMat, recessMat);
@@ -970,9 +970,9 @@ window.WorldAssets = (function () {
     // Górna szuflada z organizerem na długopisy i karteczkami!
     const topDrawer = new THREE.Group(); topDrawer.position.set(0, 0.485, 0.01);
     addDrawerBox(topDrawer, 0.365, 0.11, 0.43, bodyMat, MAT.darkMetal, MAT.chrome, 0.25, 0.14);
-    addM(topDrawer, new THREE.BoxGeometry(0.055, 0.012, 0.15), new THREE.MeshLambertMaterial({ color: 0x2563eb }), -0.07, -0.03, 0.08);
-    addM(topDrawer, new THREE.BoxGeometry(0.012, 0.012, 0.14), new THREE.MeshLambertMaterial({ color: 0xef4444 }), -0.02, -0.03, 0.09);
-    addM(topDrawer, new THREE.BoxGeometry(0.07, 0.022, 0.07), new THREE.MeshLambertMaterial({ color: 0xfde047 }), 0.08, -0.025, 0.11);
+    addM(topDrawer, new THREE.BoxGeometry(0.055, 0.012, 0.15), getColorMat(0x2563eb), -0.07, -0.03, 0.08);
+    addM(topDrawer, new THREE.BoxGeometry(0.012, 0.012, 0.14), getColorMat(0xef4444), -0.02, -0.03, 0.09);
+    addM(topDrawer, new THREE.BoxGeometry(0.07, 0.022, 0.07), getColorMat(0xfde047), 0.08, -0.025, 0.11);
     inner.add(topDrawer);
     [0.155, 0.318].forEach((dy) => {
       addM(inner, new THREE.BoxGeometry(0.395, 0.145, 0.022), bodyMat, 0, dy, 0.26);
@@ -988,8 +988,8 @@ window.WorldAssets = (function () {
   function buildCredenza() {
     const { MAT, TEX } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshLambertMaterial({ color: 0x475569});
-    const shelfMat = new THREE.MeshLambertMaterial({ color: 0xdbe2ea});
+    const innerMat = getColorMat(0x475569);
+    const shelfMat = getColorMat(0xdbe2ea);
     // ★ Prawdziwa 3-komorowa komoda (plecy, boki, dno, 2 przegrody pionowe, półki, zawiasy, zawartość i uchwyty na wszystkich szufladach!)
     addHollowBox(g, 1.48, 0.64, 0.42, 0.44, 0.024, MAT.ral9016, innerMat);
     // Dwie pionowe przegrody dzielące: LEWA | SZUFLADY | PRAWA
@@ -1005,14 +1005,14 @@ window.WorldAssets = (function () {
     // Lewa komora: półka + segregatory + ryza papieru POLSPEED A4!
     addM(g, new THREE.BoxGeometry(0.47, 0.02, 0.37), shelfMat, -0.495, 0.44, -0.008);
     addBinders(g, -0.71, -0.35, 0.45, -0.02);
-    addM(g, new THREE.BoxGeometry(0.24, 0.14, 0.3), new THREE.MeshLambertMaterial({ map: TEX.paperReam }), -0.49, 0.215, 0.0);
+    addM(g, new THREE.BoxGeometry(0.24, 0.14, 0.3), (MAT._mPaper || (MAT._mPaper = new THREE.MeshLambertMaterial({ map: TEX.paperReam }))), -0.49, 0.215, 0.0);
     // Prawa komora: półka + puszka kawy + kubki + zapasowy toner + teczki!
     addM(g, new THREE.BoxGeometry(0.47, 0.02, 0.37), shelfMat, 0.495, 0.44, -0.008);
     addM(g, new THREE.BoxGeometry(0.32, 0.12, 0.22), MAT.plasticDark, 0.49, 0.205, 0.0); // zapasowy toner
     addM(g, new THREE.BoxGeometry(0.22, 0.05, 0.224), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0.49, 0.205, 0.0);
-    addM(g, new THREE.CylinderGeometry(0.05, 0.05, 0.14, 12), new THREE.MeshLambertMaterial({ color: 0x78350f }), 0.39, 0.52, -0.01); // kawa
+    addM(g, new THREE.CylinderGeometry(0.05, 0.05, 0.14, 12), getColorMat(0x78350f), 0.39, 0.52, -0.01); // kawa
     addM(g, new THREE.CylinderGeometry(0.036, 0.03, 0.083, 7), MAT.whiteMatte, 0.55, 0.493, 0.04); // kubek
-    addM(g, new THREE.CylinderGeometry(0.036, 0.03, 0.083, 7), new THREE.MeshLambertMaterial({ color: 0x0284c7 }), 0.64, 0.493, -0.04); // kubek 2
+    addM(g, new THREE.CylinderGeometry(0.036, 0.03, 0.083, 7), getColorMat(0x0284c7), 0.64, 0.493, -0.04); // kubek 2
     // Skrzydła drzwiowe z prawdziwymi zawiasami i czarnymi uchwytami
     const doorL = new THREE.Group(); doorL.position.set(-0.72, 0.44, 0.216);
     addM(doorL, new THREE.BoxGeometry(0.46, 0.6, 0.022), MAT.whiteMatte, 0.23, 0, 0);
@@ -1031,8 +1031,8 @@ window.WorldAssets = (function () {
     });
     const drawer = new THREE.Group(); drawer.position.set(0, 0.64, 0.02);
     addDrawerBox(drawer, 0.445, 0.16, 0.36, MAT.whiteMatte, shelfMat, MAT.darkMetal, 0.196, 0.18);
-    addM(drawer, new THREE.BoxGeometry(0.06, 0.014, 0.16), new THREE.MeshLambertMaterial({ color: 0x2563eb }), -0.08, -0.05, 0.02);
-    addM(drawer, new THREE.BoxGeometry(0.08, 0.026, 0.08), new THREE.MeshLambertMaterial({ color: 0xfde047 }), 0.08, -0.045, 0.04);
+    addM(drawer, new THREE.BoxGeometry(0.06, 0.014, 0.16), getColorMat(0x2563eb), -0.08, -0.05, 0.02);
+    addM(drawer, new THREE.BoxGeometry(0.08, 0.026, 0.08), getColorMat(0xfde047), 0.08, -0.045, 0.04);
     g.add(drawer);
     return { group: g, anim: { doorL, doorR, drawer, baseZ: 0.02 }, w: 1.54, d: 0.48 };
   }
@@ -1048,7 +1048,7 @@ window.WorldAssets = (function () {
       addM(g, new THREE.BoxGeometry(W - 0.04, 0.025, D - 0.04), MAT.mdf, 0, sy + 0.032, 0);
     });
     const slideBox = addM(g, new THREE.BoxGeometry(0.48, 0.34, 0.44), new THREE.MeshLambertMaterial({ map: TEX.cartonLabel("MIKROTIK", "CRS / ZAPAS") }), -0.42, 1.06, 0);
-    addM(g, new THREE.BoxGeometry(0.32, 0.26, 0.42), new THREE.MeshLambertMaterial({ map: TEX.paperReam }), 0.22, 1.02, 0);
+    addM(g, new THREE.BoxGeometry(0.32, 0.26, 0.42), (MAT._mPaper || (MAT._mPaper = new THREE.MeshLambertMaterial({ map: TEX.paperReam }))), 0.22, 1.02, 0);
     addM(g, new THREE.BoxGeometry(0.36, 0.28, 0.44), new THREE.MeshLambertMaterial({ map: TEX.bankerBox("RODO 2025") }), -0.48, 1.65, 0);
     addM(g, new THREE.BoxGeometry(0.46, 0.34, 0.42), new THREE.MeshLambertMaterial({ map: TEX.cartonLabel("UPS APC", "BATERIE", true) }), 0.38, 0.44, 0);
     return { group: g, anim: { slideBox, baseZ: 0 }, w: 1.95, d: 0.62 };
@@ -1061,7 +1061,7 @@ window.WorldAssets = (function () {
     addHollowBox(g, 0.36, 0.28, 0.44, 0.14, 0.018, boxMat, MAT.cardboard, true);
     // Teczki w środku widoczne po zdjęciu pokrywy!
     [0x1d4ed8, 0xfacc15, 0x16a34a, 0xe2e8f0, 0xdc2626].forEach((c, i) => {
-      addM(g, new THREE.BoxGeometry(0.3, 0.21, 0.018), new THREE.MeshLambertMaterial({ color: c }), 0, 0.13, -0.14 + i * 0.068);
+      addM(g, new THREE.BoxGeometry(0.3, 0.21, 0.018), getColorMat(c), 0, 0.13, -0.14 + i * 0.068);
     });
     const lid = new THREE.Group(); lid.position.set(0, 0.28, -0.22);
     addM(lid, new THREE.BoxGeometry(0.38, 0.04, 0.46), MAT.whiteMatte, 0, 0.02, 0.22);
@@ -1076,7 +1076,7 @@ window.WorldAssets = (function () {
     [-0.285, 0.285].forEach((sx) => addM(g, new THREE.BoxGeometry(0.03, 0.26, 0.4), MAT.euroBlue, sx, 0.14, 0));
     [-0.185, 0.185].forEach((sz) => addM(g, new THREE.BoxGeometry(0.6, 0.26, 0.03), MAT.euroBlue, 0, 0.14, sz));
     const cables = new THREE.Group(); cables.position.set(0, 0.2, 0);
-    [0xfacc15, 0x38bdf8, 0xef4444].forEach((c, i) => addM(cables, new THREE.TorusGeometry(0.09, 0.016, 6, 14), new THREE.MeshLambertMaterial({ color: c }), -0.12 + i * 0.12, 0, 0, Math.PI / 2 - 0.2, i * 0.4, 0));
+    [0xfacc15, 0x38bdf8, 0xef4444].forEach((c, i) => addM(cables, new THREE.TorusGeometry(0.09, 0.016, 6, 14), getColorMat(c), -0.12 + i * 0.12, 0, 0, Math.PI / 2 - 0.2, i * 0.4, 0));
     g.add(cables);
     return { group: g, anim: { cables }, w: 0.62, d: 0.44 };
   }
@@ -1136,7 +1136,7 @@ window.WorldAssets = (function () {
     addHollowBox(g, 0.44, 0.24, 0.4, 0.12, 0.024, MAT.ral9016, MAT.plasticDark, true);
     addM(g, new THREE.BoxGeometry(0.38, 0.07, 0.03), MAT.darkMetal, 0, 0.06, 0.2);
     addM(g, new THREE.BoxGeometry(0.14, 0.014, 0.018), MAT.chrome, 0, 0.06, 0.22);
-    addM(g, new THREE.CylinderGeometry(0.022, 0.022, 0.3, 10), new THREE.MeshLambertMaterial({ color: 0x0ea5e9}), 0, 0.16, -0.02, 0, 0, Math.PI / 2); // bęben światłoczuły
+    addM(g, new THREE.CylinderGeometry(0.022, 0.022, 0.3, 10), getColorMat(0x0ea5e9), 0, 0.16, -0.02, 0, 0, Math.PI / 2); // bęben światłoczuły
     const lid = new THREE.Group(); lid.position.set(0, 0.24, -0.18);
     addM(lid, new THREE.BoxGeometry(0.44, 0.04, 0.38), MAT.ral9016, 0, 0.02, 0.19);
     addM(lid, new THREE.BoxGeometry(0.12, 0.02, 0.06), MAT.darkMetal, 0.14, 0.042, 0.34); // mini panel
@@ -1216,10 +1216,10 @@ window.WorldAssets = (function () {
       addM(g, new THREE.CylinderGeometry(0.22, 0.19, 0.36, 14), MAT.concretePot, 0, 0.18, 0);
       addM(g, new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14), MAT.soil, 0, 0.35, 0);
       foliage.position.set(0, 0.36, 0);
-      const lm = new THREE.MeshLambertMaterial({ map: TEX.monsteraLeaf, alphaTest: 0.4, side: THREE.DoubleSide});
+      const lm = (MAT._mMonstera || (MAT._mMonstera = new THREE.MeshLambertMaterial({ map: TEX.monsteraLeaf, alphaTest: 0.4, side: THREE.DoubleSide })));
       for (let i = 0; i < 7; i++) {
         const sg = new THREE.Group(); sg.rotation.y = (i / 7) * Math.PI * 2; sg.rotation.x = 0.36 + (i % 2) * 0.2;
-        addM(sg, new THREE.CylinderGeometry(0.01, 0.015, 0.56, 5), new THREE.MeshLambertMaterial({ color: 0x14532d }), 0, 0.28, 0);
+        addM(sg, new THREE.CylinderGeometry(0.01, 0.015, 0.56, 5), getColorMat(0x14532d), 0, 0.28, 0);
         addM(sg, new THREE.PlaneGeometry(0.4, 0.44), lm, 0, 0.6, 0.03, -0.78, 0, 0);
         foliage.add(sg);
       }
@@ -1227,12 +1227,12 @@ window.WorldAssets = (function () {
       addM(g, new THREE.BoxGeometry(0.68, 0.38, 0.28), MAT.ceramicWhite, 0, 0.19, 0);
       addM(g, new THREE.BoxGeometry(0.62, 0.04, 0.22), MAT.pebbles, 0, 0.37, 0);
       foliage.position.set(0, 0.37, 0);
-      const bm = new THREE.MeshLambertMaterial({ map: TEX.snakeLeaf, side: THREE.DoubleSide});
+      const bm = (MAT._mSnake || (MAT._mSnake = new THREE.MeshLambertMaterial({ map: TEX.snakeLeaf, side: THREE.DoubleSide })));
       for (let i = 0; i < 10; i++) addM(foliage, new THREE.PlaneGeometry(0.08, 0.52 + (i % 3) * 0.1), bm, -0.24 + (i % 5) * 0.12, 0.26, i < 5 ? -0.04 : 0.04, (i % 2 - 0.5) * 0.14, 0, (i % 3 - 1) * 0.08);
     } else if (species === "palm") {
       addM(g, new THREE.CylinderGeometry(0.22, 0.15, 0.58, 14), MAT.ral7016, 0, 0.29, 0);
       foliage.position.set(0, 0.58, 0);
-      const pm = new THREE.MeshLambertMaterial({ color: 0x15803d, side: THREE.DoubleSide});
+      const pm = getColorMat(0x15803d, THREE.DoubleSide);
       for (let f = 0; f < 7; f++) {
         const fg = new THREE.Group(); fg.rotation.y = (f / 7) * Math.PI * 2; fg.rotation.x = 0.34 + (f % 2) * 0.2;
         addM(fg, new THREE.CylinderGeometry(0.008, 0.013, 0.8, 5), pm, 0, 0.4, 0);
@@ -1245,7 +1245,7 @@ window.WorldAssets = (function () {
     } else if (species === "yucca") {
       addM(g, new THREE.CylinderGeometry(0.21, 0.15, 0.38, 14), MAT.terracotta, 0, 0.19, 0);
       foliage.position.set(0, 0.38, 0);
-      addM(foliage, new THREE.CylinderGeometry(0.032, 0.042, 0.72, 8), new THREE.MeshLambertMaterial({ color: 0x6b4423 }), 0, 0.36, 0);
+      addM(foliage, new THREE.CylinderGeometry(0.032, 0.042, 0.72, 8), getColorMat(0x6b4423), 0, 0.36, 0);
       const lm = getColorMat(0x166534, THREE.DoubleSide);
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
@@ -1255,7 +1255,7 @@ window.WorldAssets = (function () {
       // zamiokulkas / peace lily
       addM(g, new THREE.CylinderGeometry(0.18, 0.14, 0.3, 12), MAT.ceramicSage, 0, 0.15, 0);
       foliage.position.set(0, 0.3, 0);
-      const zm = new THREE.MeshLambertMaterial({ color: 0x064e3b});
+      const zm = getColorMat(0x064e3b);
       for (let st = 0; st < 6; st++) {
         const sg = new THREE.Group(); sg.rotation.set(0.3, (st / 6) * Math.PI * 2, 0);
         addM(sg, new THREE.CylinderGeometry(0.008, 0.011, 0.5, 5), zm, 0, 0.25, 0);
@@ -1281,7 +1281,7 @@ window.WorldAssets = (function () {
     addM(g, new THREE.BoxGeometry(0.34, 0.98, 0.36), MAT.ral9016, 0, 0.49, 0);
     addM(g, new THREE.BoxGeometry(0.28, 0.2, 0.16), MAT.plasticDark, 0, 0.74, 0.11);
     addM(g, new THREE.BoxGeometry(0.03, 0.04, 0.04), MAT.fireRed, -0.06, 0.78, 0.17);
-    addM(g, new THREE.BoxGeometry(0.03, 0.04, 0.04), new THREE.MeshLambertMaterial({ color: 0x0284c7 }), 0.06, 0.78, 0.17);
+    addM(g, new THREE.BoxGeometry(0.03, 0.04, 0.04), getColorMat(0x0284c7), 0.06, 0.78, 0.17);
     const bottle = addM(g, new THREE.CylinderGeometry(0.135, 0.135, 0.36, 16), MAT.glassWater, 0, 1.2, 0);
     const stream = addM(g, new THREE.CylinderGeometry(0.009, 0.009, 0.14, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0.06, 0.7, 0.17);
     stream.visible = false;
@@ -1293,7 +1293,7 @@ window.WorldAssets = (function () {
   function buildMicrowave() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const cavMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0});
+    const cavMat = getColorMat(0xe2e8f0);
     // Pusta komora kuchenki + panel sterowania po prawej!
     addHollowBox(g, 0.38, 0.3, 0.38, 0.15, 0.02, MAT.ral9016, cavMat);
     g.children.forEach((c) => { c.position.x -= 0.06; });
@@ -1303,7 +1303,7 @@ window.WorldAssets = (function () {
     addM(g, new THREE.CylinderGeometry(0.11, 0.11, 0.01, 16), MAT.glassClear, -0.06, 0.032, 0); // szklany talerz
     const light = addM(g, new THREE.BoxGeometry(0.32, 0.22, 0.28), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.22 }), -0.06, 0.15, 0);
     light.visible = false;
-    const meal = addM(g, new THREE.BoxGeometry(0.16, 0.07, 0.12), new THREE.MeshLambertMaterial({ color: 0x10b981 }), -0.06, 0.075, 0);
+    const meal = addM(g, new THREE.BoxGeometry(0.16, 0.07, 0.12), getColorMat(0x10b981), -0.06, 0.075, 0);
     const door = new THREE.Group(); door.position.set(-0.25, 0.15, 0.194);
     // Ramka drzwiczek + półprzezroczysta szyba + rączka
     addM(door, new THREE.BoxGeometry(0.38, 0.036, 0.018), MAT.plasticDark, 0.19, 0.126, 0);
@@ -1319,17 +1319,17 @@ window.WorldAssets = (function () {
   function buildMiniFridge() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc});
+    const innerMat = getColorMat(0xf8fafc);
     // ★ Pusta lodówka z półkami, mlekiem, wodą, jogurtem i światłem LED!
     addHollowBox(g, 0.56, 0.84, 0.54, 0.42, 0.032, MAT.silverAlu, innerMat);
     addM(g, new THREE.BoxGeometry(0.49, 0.014, 0.44), MAT.glassClear, 0, 0.32, 0);
     addM(g, new THREE.BoxGeometry(0.49, 0.014, 0.44), MAT.glassClear, 0, 0.56, 0);
     // Produkty w środku
-    addM(g, new THREE.BoxGeometry(0.09, 0.2, 0.09), new THREE.MeshLambertMaterial({ color: 0xf8fafc }), -0.14, 0.43, -0.04); // mleko
-    addM(g, new THREE.BoxGeometry(0.092, 0.06, 0.092), new THREE.MeshLambertMaterial({ color: 0x0284c7 }), -0.14, 0.46, -0.04);
+    addM(g, new THREE.BoxGeometry(0.09, 0.2, 0.09), getColorMat(0xf8fafc), -0.14, 0.43, -0.04); // mleko
+    addM(g, new THREE.BoxGeometry(0.092, 0.06, 0.092), getColorMat(0x0284c7), -0.14, 0.46, -0.04);
     addM(g, new THREE.CylinderGeometry(0.045, 0.045, 0.22, 10), MAT.glassWater, 0.1, 0.44, -0.02); // butelka wody
-    addM(g, new THREE.BoxGeometry(0.16, 0.08, 0.14), new THREE.MeshLambertMaterial({ color: 0x10b981 }), 0, 0.61, 0.02); // meal-prep
-    addM(g, new THREE.CylinderGeometry(0.04, 0.032, 0.073, 7), new THREE.MeshLambertMaterial({ color: 0xf472b6 }), -0.14, 0.61, 0.05); // jogurt
+    addM(g, new THREE.BoxGeometry(0.16, 0.08, 0.14), getColorMat(0x10b981), 0, 0.61, 0.02); // meal-prep
+    addM(g, new THREE.CylinderGeometry(0.04, 0.032, 0.073, 7), getColorMat(0xf472b6), -0.14, 0.61, 0.05); // jogurt
     const light = addM(g, new THREE.BoxGeometry(0.18, 0.02, 0.08), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }), 0, 0.79, 0.08);
     light.visible = false;
     const door = new THREE.Group(); door.position.set(0.27, 0.42, 0.274);
@@ -1353,7 +1353,7 @@ window.WorldAssets = (function () {
       const bin = new THREE.Group(); bin.position.set(b.x, 0, 0);
       addHollowBox(bin, 0.31, 0.64, 0.35, 0.32, 0.018, MAT.ral7035, MAT.plasticDark, true);
       const lid = new THREE.Group(); lid.position.set(0, 0.64, -0.17);
-      addM(lid, new THREE.BoxGeometry(0.33, 0.06, 0.37), new THREE.MeshLambertMaterial({ color: b.c }), 0, 0.03, 0.17);
+      addM(lid, new THREE.BoxGeometry(0.33, 0.06, 0.37), getColorMat(b.c), 0, 0.03, 0.17);
       addM(lid, new THREE.BoxGeometry(0.18, 0.018, 0.05), MAT.darkMetal, 0, 0.065, 0.28);
       bin.add(lid); lids.push(lid);
       addM(bin, new THREE.PlaneGeometry(0.25, 0.18), new THREE.MeshBasicMaterial({ map: TEX.binLabel(b.lbl, b.col) }), 0, 0.44, 0.18);
@@ -1652,7 +1652,7 @@ window.WorldAssets = (function () {
     addM(g, new THREE.ConeGeometry(0.1, 0.13, 12), MAT.darkMetal, -0.68, yTop + 0.35, 0.14, 0, 0, -0.45);
     addM(g, new THREE.SphereGeometry(0.04, 10, 10), MAT.lampGlow, -0.66, yTop + 0.3, 0.14);
     // Mosiężna tabliczka + tacka na dokumenty
-    addM(g, new THREE.BoxGeometry(0.24, 0.06, 0.045), new THREE.MeshLambertMaterial({ color: 0xd4af37}), -0.44, yTop + 0.03, 0.32, 0.35, 0, 0);
+    addM(g, new THREE.BoxGeometry(0.24, 0.06, 0.045), getColorMat(0xd4af37), -0.44, yTop + 0.03, 0.32, 0.35, 0, 0);
     addM(g, new THREE.BoxGeometry(0.23, 0.045, 0.3), MAT.plasticDark, 0.78, yTop + 0.022, 0.2);
     addM(g, new THREE.BoxGeometry(0.2, 0.022, 0.27), MAT.whiteMatte, 0.78, yTop + 0.046, 0.2);
     // Monitor, klawiatura 3D, myszka, VoIP (po stronie -X żeby nie dotykać Ultrabooka na +0.55!)
@@ -1714,12 +1714,120 @@ window.WorldAssets = (function () {
     addM(panel, new THREE.PlaneGeometry(0.2, 0.12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0, 0, 0.017);
     g.add(panel);
     // Animowana głowica drukująca + wyjeżdżający rysunek mostu DW 747 (A0)!
-    const carriage = addM(g, new THREE.BoxGeometry(0.22, 0.16, 0.22), new THREE.MeshLambertMaterial({ color: 0xf59e0b}), 0, 1.22, 0.06);
+    const carriage = addM(g, new THREE.BoxGeometry(0.22, 0.16, 0.22), getColorMat(0xf59e0b), 0, 1.22, 0.06);
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.0), new THREE.MeshLambertMaterial({ map: TEX.blueprintA0, side: THREE.DoubleSide}));
     paper.rotation.x = -Math.PI * 0.32;
     paper.position.set(-0.08, 0.78, 0.42);
     g.add(paper);
     return { group: g, paper, carriage, baseZ: 0.42, baseX: 0, w: 2.65, d: 1.05 };
+  }
+
+  function buildToiletStall(doorStartsOpen = false) {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    const w = 1.24, d = 1.48, h = 2.02;
+    // Przegrody kabiny WC na chromowanych nóżkach (realistyczna szczelina podłogowa 14cm)
+    [-w / 2, w / 2].forEach((px) => {
+      addM(g, new THREE.BoxGeometry(0.036, h - 0.14, d), MAT.ral7035, px, 0.14 + (h - 0.14) / 2, 0);
+      [-d * 0.36, d * 0.36].forEach((pz) => addM(g, new THREE.CylinderGeometry(0.018, 0.022, 0.14, 8), MAT.chrome, px, 0.07, pz));
+    });
+    // Górna belka frontowa i słupki przy drzwiach
+    addM(g, new THREE.BoxGeometry(w + 0.04, 0.045, 0.05), MAT.chrome, 0, h + 0.02, d / 2);
+    [-w / 2 + 0.14, w / 2 - 0.14].forEach((px) => {
+      addM(g, new THREE.BoxGeometry(0.24, h - 0.14, 0.038), MAT.ral7035, px, 0.14 + (h - 0.14) / 2, d / 2);
+    });
+    // Drzwi kabiny na zawiasach (otwierane do wewnątrz lub lekko na zewnątrz)
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-w / 2 + 0.26, 0.14, d / 2);
+    doorPivot.rotation.y = doorStartsOpen ? -0.85 : 0;
+    const dw = w - 0.52, dh = h - 0.18;
+    addM(doorPivot, new THREE.BoxGeometry(dw, dh, 0.036), MAT.ral9016, dw / 2, dh / 2, 0);
+    addM(doorPivot, new THREE.BoxGeometry(0.06, 0.06, 0.056), MAT.chrome, dw - 0.09, 0.88, 0);
+    const lockMat = new THREE.MeshBasicMaterial({ color: doorStartsOpen ? 0x22c55e : 0x22c55e });
+    addM(doorPivot, new THREE.CircleGeometry(0.022, 10), lockMat, dw - 0.09, 0.94, 0.03);
+    g.add(doorPivot);
+
+    // Miska WC (porcelana) + spłuczka podtynkowa + przycisk chromowany
+    const wc = new THREE.Group(); wc.position.set(0, 0, -0.28);
+    addM(wc, new THREE.BoxGeometry(0.46, 0.98, 0.2), MAT.ral9016, 0, 0.49, -0.34); // zabudowa geberit
+    addM(wc, new THREE.BoxGeometry(0.22, 0.14, 0.02), MAT.chrome, 0, 0.84, -0.235); // płyta przycisku
+    const flushBtn = addM(wc, new THREE.CylinderGeometry(0.026, 0.026, 0.015, 10), MAT.silverAlu, -0.04, 0.84, -0.225, Math.PI / 2, 0, 0);
+    addM(wc, new THREE.CylinderGeometry(0.018, 0.018, 0.015, 10), MAT.silverAlu, 0.045, 0.84, -0.225, Math.PI / 2, 0, 0);
+    // Podstawa i misa
+    addM(wc, new THREE.CylinderGeometry(0.14, 0.11, 0.34, 9), MAT.ceramicWhite, 0, 0.17, 0.02).scale.set(0.95, 1, 1.32);
+    addM(wc, new THREE.CylinderGeometry(0.18, 0.15, 0.14, 10), MAT.ceramicWhite, 0, 0.37, 0.06).scale.set(0.95, 1, 1.28);
+    const water = addM(wc, new THREE.CircleGeometry(0.13, 12), MAT.glassWater, 0, 0.415, 0.06, -Math.PI / 2, 0, 0);
+    water.scale.set(0.88, 1.15, 1);
+    // Klapa/deska WC (na zawiasie — unosi się przy [E]!)
+    const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.445, -0.14);
+    addM(lidPivot, new THREE.CylinderGeometry(0.185, 0.185, 0.026, 10), MAT.whiteMatte, 0, 0.013, 0.2).scale.set(0.96, 1, 1.26);
+    wc.add(lidPivot);
+    g.add(wc);
+
+    // Uchwyt i rolka papieru toaletowego + szczotka WC
+    addM(g, new THREE.BoxGeometry(0.03, 0.03, 0.11), MAT.chrome, w / 2 - 0.04, 0.66, -0.04);
+    addM(g, new THREE.CylinderGeometry(0.055, 0.055, 0.1, 12), MAT.whiteMatte, w / 2 - 0.095, 0.66, -0.04, 0, 0, Math.PI / 2);
+    addM(g, new THREE.CylinderGeometry(0.055, 0.048, 0.14, 10), MAT.chrome, -w / 2 + 0.16, 0.07, -0.5);
+    addM(g, new THREE.CylinderGeometry(0.008, 0.008, 0.32, 6), MAT.chrome, -w / 2 + 0.16, 0.28, -0.5);
+
+    return { group: g, anim: { doorPivot, lidPivot, flushBtn, water, lockMat }, w: w + 0.05, d: d + 0.04 };
+  }
+
+  function buildSinkVanity() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    // Szafka podumywalkowa + biały blat + 2 ceramiczne umywalki + baterie chromowane
+    addM(g, new THREE.BoxGeometry(1.62, 0.72, 0.5), MAT.ral7035, 0, 0.42, -0.02);
+    addM(g, new THREE.BoxGeometry(1.62, 0.08, 0.46), MAT.ral7016, 0, 0.04, -0.04); // cokół
+    addM(g, new THREE.BoxGeometry(1.68, 0.05, 0.56), MAT.ceramicWhite, 0, 0.805, 0);
+    // Dwa drzwiczkowe podziały i uchwyty
+    [-0.4, 0.4].forEach((sx) => {
+      addM(g, new THREE.BoxGeometry(0.76, 0.66, 0.02), MAT.ral9016, sx, 0.42, 0.24);
+      addM(g, new THREE.BoxGeometry(0.14, 0.018, 0.025), MAT.chrome, sx, 0.64, 0.265);
+    });
+    const streams = [];
+    [-0.42, 0.42].forEach((sx) => {
+      // Misa nablatowa
+      addM(g, new THREE.CylinderGeometry(0.22, 0.17, 0.11, 10), MAT.ceramicWhite, sx, 0.885, 0.04).scale.set(1.15, 1, 0.88);
+      addM(g, new THREE.CylinderGeometry(0.18, 0.14, 0.03, 12), MAT.silverAlu, sx, 0.928, 0.04).scale.set(1.12, 1, 0.84);
+      // Kran chromowany
+      addM(g, new THREE.CylinderGeometry(0.016, 0.018, 0.18, 8), MAT.chrome, sx, 0.92, -0.17);
+      addM(g, new THREE.CylinderGeometry(0.01, 0.01, 0.14, 8), MAT.chrome, sx, 1.0, -0.1, Math.PI / 2 - 0.22, 0, 0);
+      // Strumień wody (widoczny podczas [E]!)
+      const st = addM(g, new THREE.CylinderGeometry(0.008, 0.012, 0.1, 6), MAT.glassWater, sx, 0.94, -0.03);
+      st.visible = false;
+      streams.push(st);
+      // Dozownik mydła
+      addM(g, new THREE.CylinderGeometry(0.032, 0.032, 0.11, 8), getColorMat(0x0ea5e9), sx + 0.22, 0.885, -0.16);
+      addM(g, new THREE.CylinderGeometry(0.01, 0.01, 0.04, 6), MAT.chrome, sx + 0.22, 0.96, -0.16);
+    });
+    // Duże lustro łazienkowe w aluminiowej ramce (wisi tuż nad blatem na ścianie -Z)
+    const mirrorMat = MAT._mirrorMat || (MAT._mirrorMat = new THREE.MeshPhongMaterial({ color: 0xcbd5e1, shininess: 140, specular: 0xffffff }));
+    addM(g, new THREE.BoxGeometry(1.64, 0.96, 0.03), MAT.darkMetal, 0, 1.62, -0.265);
+    addM(g, new THREE.PlaneGeometry(1.56, 0.88), mirrorMat, 0, 1.62, -0.248);
+    return { group: g, anim: { stream1: streams[0], stream2: streams[1] }, w: 1.68, d: 0.56 };
+  }
+
+  function buildHandDryer() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    addM(g, new THREE.BoxGeometry(0.32, 0.42, 0.18), MAT.ral9016, 0, 0, 0.09);
+    addM(g, new THREE.BoxGeometry(0.24, 0.05, 0.1), MAT.plasticDark, 0, -0.19, 0.11);
+    const led = addM(g, new THREE.BoxGeometry(0.2, 0.018, 0.01), new THREE.MeshBasicMaterial({ color: 0x22c55e }), 0, 0.13, 0.182);
+    return { group: g, anim: { led }, w: 0.34, d: 0.22 };
+  }
+
+  function buildUrinal() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    addM(g, new THREE.BoxGeometry(0.03, 0.95, 0.38), MAT.ral7035, -0.34, 0.98, 0.19);
+    addM(g, new THREE.CylinderGeometry(0.16, 0.12, 0.48, 12), MAT.ceramicWhite, 0, 0.84, 0.14).scale.set(0.95, 1, 0.85);
+    addM(g, new THREE.BoxGeometry(0.3, 0.22, 0.1), MAT.ceramicWhite, 0, 1.06, 0.05);
+    addM(g, new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8), MAT.chrome, 0, 1.24, 0.04);
+    const flushBtn = addM(g, new THREE.BoxGeometry(0.08, 0.06, 0.025), MAT.chrome, 0, 1.32, 0.04);
+    const stream = addM(g, new THREE.CylinderGeometry(0.015, 0.03, 0.34, 6), MAT.glassWater, 0, 0.88, 0.17);
+    stream.visible = false;
+    return { group: g, anim: { flushBtn, stream }, w: 0.7, d: 0.4 };
   }
 
   return {
@@ -1763,6 +1871,10 @@ window.WorldAssets = (function () {
     buildOfficeDeskV2,
     buildExecutiveDeskV2,
     buildConferenceTableV2,
-    buildCanonPlotterA0
+    buildCanonPlotterA0,
+    buildToiletStall,
+    buildSinkVanity,
+    buildHandDryer,
+    buildUrinal
   };
 })();

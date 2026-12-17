@@ -13,7 +13,7 @@ window.World3D = (function () {
   const SLAB_T = 0.14;
   const WALL_H = FLOOR_H - SLAB_T; // 3.46m (ściany nośne łączą się ze stropem bez szpar)
   const WALL_T = 0.22;
-  const PLAYER_RADIUS = 0.36;
+  const PLAYER_RADIUS = 0.38;
   const NUM_FLOORS = 7;
   const ACCESSIBLE_FLOORS = [0, 1, 2, 5];
 
@@ -96,7 +96,8 @@ window.World3D = (function () {
         before++;
         const mat = obj.material;
         const geo = obj.geometry;
-        if (mat.transparent || (mat.alphaTest && mat.alphaTest > 0)) return;
+        const isGlassPane = (mat === MAT.glass || mat === MAT.glassDark);
+        if ((mat.transparent && !isGlassPane) || (mat.alphaTest && mat.alphaTest > 0)) return;
         const pos = geo.getAttribute && geo.getAttribute("position");
         const nrm = geo.getAttribute && geo.getAttribute("normal");
         if (!pos || !nrm) return;
@@ -154,7 +155,10 @@ window.World3D = (function () {
       mGeo.setAttribute("normal", new THREE.BufferAttribute(nrmArr, 3));
       if (uvArr) mGeo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
       mGeo.computeBoundingSphere();
-      group.add(new THREE.Mesh(mGeo, b.mat));
+      const mMesh = new THREE.Mesh(mGeo, b.mat);
+      mMesh.matrixAutoUpdate = false;
+      mMesh.updateMatrix();
+      group.add(mMesh);
       mergedCount++;
     });
 
@@ -329,14 +333,13 @@ window.World3D = (function () {
       f5_baza: "Maciek • Mirek • Jacek • Daniel • Maciek 2",
       f5_serwerownia: "Proxmox VE • MikroTik • UPS APC"
     };
-    _doorIds.forEach((id) => {
+    Object.keys(roomDoors).forEach((id) => {
       const d = roomDoors[id];
-      if (Math.abs(h.floor - d.floor) > 1) return;
       if (!d.signMesh || !d.baseLabel) return;
       let sub = "";
       if (d.locked) sub = "Brak dostępu (Obca firma)";
       else if (staticSub[id]) sub = staticSub[id];
-      else if (id.includes("_wc")) sub = "Toalety & Aneks kuchenny";
+      else if (id.includes("_wc")) sub = "WC • Kabiny • Umywalki";
       else if (id.startsWith("stair_d_")) sub = "Klatka schodowa • P0 / P1 / P2 / P5";
       else {
         const ppl = npcList.filter((n) => n.roomId === id).map((n) => cleanShort(n.name));
@@ -471,6 +474,11 @@ window.World3D = (function () {
     MAT.whiteMat = new THREE.MeshLambertMaterial({ color: 0xe5e7eb, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     MAT.woodDesk = new THREE.MeshLambertMaterial({ color: 0x854d0e });
     MAT.steel = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    MAT.doorWood = new THREE.MeshLambertMaterial({ color: 0x7c4a1d });
+    MAT.doorLocked = new THREE.MeshLambertMaterial({ color: 0x450a0a });
+    MAT.elevDoor = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    MAT.elevDoorLocked = new THREE.MeshLambertMaterial({ color: 0x450a0a });
+    MAT.lampMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   }
 
   function addBox(x, yBot, z, w, h, d, mat) {
@@ -578,7 +586,7 @@ window.World3D = (function () {
     const leafW = openW - 0.14;
     const pivot = new THREE.Group();
     pivot.position.set(doorX - leafW / 2, y, zPos);
-    const leafMat = locked ? new THREE.MeshLambertMaterial({ color: 0x450a0a }) : (isGlass ? MAT.glass : new THREE.MeshLambertMaterial({ color: 0x7c4a1d }));
+    const leafMat = locked ? MAT.doorLocked : (isGlass ? MAT.glass : MAT.doorWood);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorH - 0.05, 0.06), leafMat);
     leaf.position.set(leafW / 2, (doorH - 0.05) / 2, 0);
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.12), MAT.steel);
@@ -655,7 +663,7 @@ window.World3D = (function () {
     const leafW = openW - 0.14;
     const pivot = new THREE.Group();
     pivot.position.set(xPos, y, doorZ - leafW / 2);
-    const leafMat = locked ? new THREE.MeshLambertMaterial({ color: 0x450a0a }) : (isGlass ? MAT.glass : new THREE.MeshLambertMaterial({ color: 0x7c4a1d }));
+    const leafMat = locked ? MAT.doorLocked : (isGlass ? MAT.glass : MAT.doorWood);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.06, doorH - 0.05, leafW), leafMat);
     leaf.position.set(0, (doorH - 0.05) / 2, leafW / 2);
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.14), MAT.steel);
@@ -841,7 +849,16 @@ window.World3D = (function () {
     const y = floor * FLOOR_H + (opts.yOff || 0);
     built.group.position.set(x, y, z);
     built.group.rotation.y = ry || 0;
-    protect(built.group);
+    if (kind === "artwork" || kind === "xmas_tree") {
+      protect(built.group);
+    } else if (built.anim && typeof built.anim === "object") {
+      Object.keys(built.anim).forEach((ak) => {
+        const av = built.anim[ak];
+        if (av && av.isObject3D) protect(av);
+        else if (Array.isArray(av)) av.forEach((it) => { if (it && it.isObject3D) protect(it); });
+      });
+    }
+    if (kind === "shredder") protect(built.group); // cała niszczarka wibruje przy pracy
     addInt(floor, built.group);
     if (!opts.noCol && built.w && built.d) {
       const cw = Math.abs(Math.cos(ry || 0)) * built.w + Math.abs(Math.sin(ry || 0)) * built.d;
@@ -926,8 +943,8 @@ window.World3D = (function () {
     placeInt("p1_120_bx", "banker_box", 1, -9.2, -1.4, 0, "Pudło AKTA 2024", WA.buildBankerBox("AKTA 2024"));
     placeInt("p1_120_cr", "euro_crate", 1, -9.3, 1.2, 0, "Euro-box P1", WA.buildEuroCrate());
     placeInt("p1_120_ct", "cart", 1, -14.2, 1.6, 0, "Wózek archiwum P1", WA.buildPlatformCart());
-    placeInt("p1_cor_art1", "artwork", 1, -9.5, -3.66, 0, arts[3].title, WA.buildFramedArt(arts[3], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Obwodnice", title: arts[3].title, info: arts[3].info } });
-    placeInt("p1_cor_art2", "artwork", 1, 12.2, -3.66, 0, arts[4].title, WA.buildFramedArt(arts[4], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Rowery", title: arts[4].title, info: arts[4].info } });
+    placeInt("p1_cor_art1", "artwork", 1, -11.5, -3.93, Math.PI, arts[3].title, WA.buildFramedArt(arts[3], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Obwodnice", title: arts[3].title, info: arts[3].info } });
+    placeInt("p1_cor_art2", "artwork", 1, 10.5, -3.93, Math.PI, arts[4].title, WA.buildFramedArt(arts[4], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "Rowery", title: arts[4].title, info: arts[4].info } });
     placeInt("p1_cor_fire", "fire_ext", 1, 2.65, -3.92, Math.PI, "Gaśnice P1 (ścienne)", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
     placeInt("p1_cor_clk", "clock", 1, -1.48, 0.0, Math.PI / 2, "Zegar P1 (Hol Wind)", WA.buildWallClock(), { yOff: 2.35, noCol: true });
 
@@ -964,8 +981,8 @@ window.World3D = (function () {
     placeInt("p2_220_pal", "pallet", 2, -9.6, -1.4, 0, "Europaleta P2", WA.buildPalletStack());
     placeInt("p2_220_cr", "euro_crate", 2, -9.3, 1.5, 0, "Euro-box P2", WA.buildEuroCrate());
     placeInt("p2_220_ct", "cart", 2, -14.2, 1.6, 0, "Wózek magazynowy P2", WA.buildPlatformCart());
-    placeInt("p2_cor_art1", "artwork", 2, -9.5, -3.66, 0, arts[2].title, WA.buildFramedArt(arts[2], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 634", title: arts[2].title, info: arts[2].info } });
-    placeInt("p2_cor_art2", "artwork", 2, 12.2, -3.66, 0, arts[1].title, WA.buildFramedArt(arts[1], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
+    placeInt("p2_cor_art1", "artwork", 2, -11.5, -3.93, Math.PI, arts[2].title, WA.buildFramedArt(arts[2], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 634", title: arts[2].title, info: arts[2].info } });
+    placeInt("p2_cor_art2", "artwork", 2, 10.5, -3.93, Math.PI, arts[1].title, WA.buildFramedArt(arts[1], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
     placeInt("p2_cor_clk", "clock", 2, -1.48, 0.0, Math.PI / 2, "Zegar P2 (Hol Wind)", WA.buildWallClock(), { yOff: 2.35, noCol: true });
     placeInt("p2_cor_fire", "fire_ext", 2, 2.65, -3.92, Math.PI, "Gaśnice P2 (ścienne)", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
 
@@ -1016,7 +1033,7 @@ window.World3D = (function () {
     placeInt("p5_506_plm", "plant", 5, 24.9, 6.7, 0, "Palma Areka (506)", WA.buildPlant("palm"));
 
     // Galeria ścienna MZDW na korytarzu P5 (zero blokowania korytarza!)
-    [[arts[0], -12.0, -3.66, 0, "DW 747"], [arts[1], -5.8, -3.66, 0, "DW 627"], [arts[2], 10.2, -3.66, 0, "DW 634"], [arts[3], 14.2, -3.66, 0, "Obwodnice"], [arts[4], -17.98, 2.5, Math.PI / 2, "Rowery"], [arts[5], 17.98, 2.5, -Math.PI / 2, "Sieć DW"]].forEach(([art, ax, az, ary, sh], idx) => {
+    [[arts[0], -12.5, -3.93, Math.PI, "DW 747"], [arts[1], -6.5, -3.93, Math.PI, "DW 627"], [arts[2], 7.5, -3.93, Math.PI, "DW 634"], [arts[3], 12.5, -3.93, Math.PI, "Obwodnice"], [arts[4], -18.06, 2.5, Math.PI / 2, "Rowery"], [arts[5], 18.06, 2.5, -Math.PI / 2, "Sieć DW"]].forEach(([art, ax, az, ary, sh], idx) => {
       placeInt(`p5_gal_${idx}`, "artwork", 5, ax, az, ary, art.title, WA.buildFramedArt(art, 1.9, 1.18), { yOff: 1.85, noCol: true, meta: { short: sh, title: art.title, info: art.info } });
     });
     placeInt("p5_cor_fire", "fire_ext", 5, 2.65, -3.92, Math.PI, "Gaśnice P5 (ścienne)", WA.buildFireExtinguishers(), { yOff: 1.0, noCol: true });
@@ -1187,6 +1204,25 @@ window.World3D = (function () {
     placeInt("a5_emid_bins", "bins", 5, 21.8, -5.25, 0, "Segregacja (515)", WA.buildRecyclingBins());
     placeInt("a5_emid_zam", "plant", 5, 19.0, 4.9, 0, "Zamiokulkas (515)", WA.buildPlant("zami"));
     placeInt("a5_emid_wb", "whiteboard", 5, 22.2, 5.15, Math.PI, "Tablica mostów/ISO", WA.buildWhiteboard());
+
+    // ★ PEŁNE WYPOSAŻENIE TOALET (WC Lewy i Prawy na P1, P2 i P5) — kabiny, umywalki z lustrem, pisuar, suszarka, kosz!
+    [1, 2, 5].forEach((fl) => {
+      // Lewa toaleta (x: -8.2..-4.8, z: -3.8..3.8, drzwi na x=-6.5, z=3.8)
+      placeInt(`wc_l_${fl}_s1`, "toilet", fl, -7.24, -2.93, 0, "Kabina WC #1", WA.buildToiletStall(true));
+      placeInt(`wc_l_${fl}_s2`, "toilet", fl, -5.76, -2.93, 0, "Kabina WC #2", WA.buildToiletStall(false));
+      placeInt(`wc_l_${fl}_sink`, "sink", fl, -7.81, -0.25, Math.PI / 2, "Umywalki i lustro (WC)", WA.buildSinkVanity());
+      placeInt(`wc_l_${fl}_dry`, "hand_dryer", fl, -8.08, 1.15, Math.PI / 2, "Suszarka do rąk", WA.buildHandDryer(), { yOff: 1.32, noCol: true });
+      placeInt(`wc_l_${fl}_uri`, "urinal", fl, -4.92, -0.55, -Math.PI / 2, "Pisuar ceramiczny", WA.buildUrinal(), { noCol: true });
+      placeInt(`wc_l_${fl}_bin`, "bins", fl, -5.22, 0.95, -Math.PI / 2, "Kosz łazienkowy", WA.buildRecyclingBins());
+
+      // Prawa toaleta (x: 4.8..8.2, z: -3.8..3.8, drzwi na x=6.5, z=3.8 — odbicie lustrzane!)
+      placeInt(`wc_r_${fl}_s1`, "toilet", fl, 5.76, -2.93, 0, "Kabina WC #1", WA.buildToiletStall(false));
+      placeInt(`wc_r_${fl}_s2`, "toilet", fl, 7.24, -2.93, 0, "Kabina WC #2", WA.buildToiletStall(true));
+      placeInt(`wc_r_${fl}_sink`, "sink", fl, 7.81, -0.25, -Math.PI / 2, "Umywalki i lustro (WC)", WA.buildSinkVanity());
+      placeInt(`wc_r_${fl}_dry`, "hand_dryer", fl, 8.08, 1.15, -Math.PI / 2, "Suszarka do rąk", WA.buildHandDryer(), { yOff: 1.32, noCol: true });
+      placeInt(`wc_r_${fl}_uri`, "urinal", fl, 4.92, -0.55, Math.PI / 2, "Pisuar ceramiczny", WA.buildUrinal(), { noCol: true });
+      placeInt(`wc_r_${fl}_bin`, "bins", fl, 5.22, 0.95, Math.PI / 2, "Kosz łazienkowy", WA.buildRecyclingBins());
+    });
   }
 
   function addDeskAndPC(roomId, floor, x, z, registerScreen = false, facingPosZ = false, opts = {}) {
@@ -2029,8 +2065,7 @@ window.World3D = (function () {
     registerWalkBox(L, 16.2, 18.2, -5.8, 5.8, null, `P${L} • Korytarz (Wschód)`);
 
     [[-12, 4.8], [0, 4.8], [12, 4.8], [-12, -4.8], [0, -4.8], [12, -4.8], [-17.2, 0], [17.2, 0]].forEach(([lx, lz]) => {
-      const lamp = addBox(lx, y + WALL_H - 0.04, lz, 1.5, 0.04, 0.45, new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-      protect(lamp);
+      const lamp = addBox(lx, y + WALL_H - 0.04, lz, 1.5, 0.04, 0.45, MAT.lampMat);
       corridorLamps.push(lamp);
     });
 
@@ -2059,13 +2094,13 @@ window.World3D = (function () {
     addSlab(L, -8.2, -4.8, -3.8, 3.8, MAT.floorWC);
     registerWalkBox(L, -8.2, -4.8, -3.8, 3.8, null, `P${L} • WC & Aneks (Lewy)`);
     addSolidWallZ(L, -4.8, -3.8, 3.8, MAT.wallCore);
-    addDoorWallX(`f${L}_wcl`, L, 3.8, -8.2, -4.8, -6.5, MAT.wallCore, false, 1.25, 2.2, "WC / KUCH.", true);
+    addDoorWallX(`f${L}_wcl`, L, 3.8, -8.2, -4.8, -6.5, MAT.wallCore, false, 1.25, 2.2, "WC / Toaleta", true);
 
     addSlab(L, 4.8, 8.2, -3.8, 3.8, MAT.floorWC);
     registerWalkBox(L, 4.8, 8.2, -3.8, 3.8, null, `P${L} • WC & Aneks (Prawy)`);
     addSolidWallZ(L, 4.8, -3.8, 3.8, MAT.wallCore);
     addSolidWallZ(L, 8.2, -3.8, 3.8, MAT.wallCore);
-    addDoorWallX(`f${L}_wcr`, L, 3.8, 4.8, 8.2, 6.5, MAT.wallCore, false, 1.25, 2.2, "WC / KUCH.", true);
+    addDoorWallX(`f${L}_wcr`, L, 3.8, 4.8, 8.2, 6.5, MAT.wallCore, false, 1.25, 2.2, "WC / Toaleta", true);
 
     // Prawa część wyspy: na P1 dwie salki konf. (121, 122), na P2 i P5 jedna salka (A) + biuro z 2 biurkami (B)
     addSlab(L, 8.2, 12.2, -3.8, 3.8, MAT.floorOffice);
@@ -2203,7 +2238,7 @@ window.World3D = (function () {
     elevators.forEach((ev) => {
       const ez = ev.zCenter;
       addBox(-1.6, y + 2.35, ez, WALL_T, WALL_H - 2.35, 1.7, MAT.wallCore);
-      const dMat = new THREE.MeshLambertMaterial({ color: isLockedFloor ? 0x450a0a : 0x64748b });
+      const dMat = isLockedFloor ? MAT.elevDoorLocked : MAT.elevDoor;
       const dL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.35, 0.85), dMat);
       dL.position.set(-1.6, y + 1.175, ez - 0.425);
       const dR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.35, 0.85), dMat);
@@ -2590,11 +2625,11 @@ window.World3D = (function () {
 
     const w = container.clientWidth || 900;
     const h = container.clientHeight || 600;
-    camera = new THREE.PerspectiveCamera(70, w / h, 0.2, 220);
+    camera = new THREE.PerspectiveCamera(70, w / h, 0.06, 165);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.1));
     container.appendChild(renderer.domElement);
 
     scene.add(new THREE.AmbientLight(0xf1f5f9, 0.72));
@@ -2893,7 +2928,7 @@ window.World3D = (function () {
     });
 
     const lampCol = srvAlert && Math.sin(timeSec * 6) > 0.2 ? 0xfca5a5 : 0xf8fafc;
-    corridorLamps.forEach((l) => l.material.color.setHex(lampCol));
+    if (MAT.lampMat) MAT.lampMat.color.setHex(lampCol);
 
     collectibles.forEach((c) => {
       c.mesh.visible = !c.collected;
@@ -3068,7 +3103,7 @@ window.World3D = (function () {
       npc.group.position.x = npc.curX;
       npc.group.position.z = npc.curZ;
       npc.group.rotation.y = npc.seatRotY;
-      updateBlink(npc, timeSec);
+      if (playerDist < 9.0) updateBlink(npc, timeSec);
 
       // ★ Jednorazowa pauza 1s przy pierwszym spojrzeniu po wejściu do pokoju; potem NPC dalej pracuje na naszych oczach!
       if (npc.glanceTimer > 0) npc.glanceTimer = Math.max(0, npc.glanceTimer - dt);
