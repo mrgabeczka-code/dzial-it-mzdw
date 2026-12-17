@@ -122,18 +122,56 @@ window.World3D = (function () {
 
   function makeNameSprite(name, color) {
     const c = document.createElement("canvas");
-    c.width = 256; c.height = 64;
+    c.width = 320; c.height = 64;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "rgba(2, 6, 23, 0.86)";
-    ctx.fillRect(16, 10, 224, 44);
-    ctx.strokeStyle = color; ctx.lineWidth = 4;
-    ctx.strokeRect(16, 10, 224, 44);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 26px Segoe UI, sans-serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(name, 128, 32);
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
-    spr.scale.set(2.0, 0.5, 1);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.font = "600 22px Segoe UI, system-ui, sans-serif";
+    const textW = Math.min(240, ctx.measureText(name).width);
+    const pillW = Math.max(104, textW + 52);
+    const pillH = 38;
+    const x = (c.width - pillW) / 2;
+    const y = (c.height - pillH) / 2;
+    const r = pillH / 2;
+    // Nowoczesna, półprzezroczysta pigułka (bez grubej ramki!) jak w grach AAA
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + pillW - r, y);
+    ctx.quadraticCurveTo(x + pillW, y, x + pillW, y + r);
+    ctx.lineTo(x + pillW, y + pillH - r);
+    ctx.quadraticCurveTo(x + pillW, y + pillH, x + pillW - r, y + pillH);
+    ctx.lineTo(x + r, y + pillH);
+    ctx.quadraticCurveTo(x, y + pillH, x, y + r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.62)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // Drobna kolorowa kropka roli/działu
+    ctx.beginPath();
+    ctx.arc(x + 20, y + pillH / 2, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = color || "#38bdf8";
+    ctx.fill();
+    // Czytelny podpis z delikatnym cieniem
+    ctx.fillStyle = "#f8fafc";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 3;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(name, x + 34, y + pillH / 2 + 0.5, 236);
+    const mat = new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(c),
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      opacity: 0.9
+    });
+    const spr = new THREE.Sprite(mat);
+    spr.scale.set(1.06, 0.21, 1);
+    spr.userData.baseScale = [1.06, 0.21];
+    spr.userData.badgeColor = color || "#38bdf8";
     return spr;
   }
 
@@ -818,7 +856,8 @@ window.World3D = (function () {
   }
 
   function applySitPose(rig, yBase, dt = 0.016) {
-    rig.group.position.y = damp(rig.group.position.y, yBase - 0.38, 10, dt);
+    // yBase - 0.34: uda leżą równo na poduszce fotela, a łokcie są 1cm NAD blatem biurka (0.80m)!
+    rig.group.position.y = damp(rig.group.position.y, yBase - 0.34, 10, dt);
     rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, -Math.PI / 2, 10, dt);
     rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, -Math.PI / 2, 10, dt);
     rig.leftKnee.rotation.x = damp(rig.leftKnee.rotation.x, Math.PI / 2, 10, dt);
@@ -857,24 +896,31 @@ window.World3D = (function () {
     npc.group.rotation.y = opts.rotY !== undefined ? opts.rotY : 0;
     const isSeated = opts.seated !== false;
     if (isSeated) {
-      npc.group.position.y = y - 0.38;
+      npc.group.position.y = y - 0.34;
       npc.leftLeg.rotation.x = -Math.PI / 2;
       npc.rightLeg.rotation.x = -Math.PI / 2;
       npc.leftKnee.rotation.x = Math.PI / 2;
       npc.rightKnee.rotation.x = Math.PI / 2;
     }
-    const lbl = makeNameSprite(name, opts.badgeColor || "#94a3b8");
-    lbl.position.set(0, 2.22 * (npc.heightScale || 1), 0);
+    const badgeCol = opts.badgeColor || "#94a3b8";
+    const lbl = makeNameSprite(name, badgeCol);
+    lbl.position.set(0, 1.98 * (npc.heightScale || 1), 0);
     npc.group.add(lbl);
     scene.add(npc.group);
+    const deskModes = ["typing", "mouse", "think_chin", "typing", "mouse", "think_head"];
+    const startIdx = npcList.length % deskModes.length;
     const entry = {
       ...npc, name, unit: opts.unit || "Centrala MZDW", roomId,
+      badgeColor: badgeCol, nameSprite: lbl,
       isPrimaryWorker: !!opts.isPrimaryWorker,
       isSeatedNPC: isSeated,
       female: !!opts.female,
       isMeeting: !!opts.isMeeting,
       meetingTopic: opts.meetingTopic || "",
       lastSpokenLine: "",
+      deskMode: deskModes[startIdx],
+      deskCycleIdx: startIdx,
+      deskModeTimer: 1.5 + (npcList.length % 5) * 0.9,
       seatRotY: opts.rotY !== undefined ? opts.rotY : 0,
       seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z,
       bubbleSprite: null, bubbleTimer: 0, talkAnimTimer: 0,
@@ -1815,7 +1861,7 @@ window.World3D = (function () {
     data.HEROES.forEach((h) => {
       const rig = createCharacterMesh(h);
       const labelSprite = makeNameSprite(h.name, h.color);
-      labelSprite.position.set(0, 2.28 * rig.heightScale, 0);
+      labelSprite.position.set(0, 2.04 * rig.heightScale, 0);
       rig.group.add(labelSprite);
       scene.add(rig.group);
       heroMeshes[h.id] = { ...rig, labelSprite, bubbleSprite: null, bubbleTimer: 0 };
@@ -2289,7 +2335,14 @@ window.World3D = (function () {
       }
     });
 
-    // NPC-e: floor culling (60 FPS!), oddychanie, mruganie, pisanie, dyskusje i REALISTYCZNY krok przy ustępowaniu miejsca!
+    // NPC-e: floor culling (60 FPS!), zanikanie etykiet z dystansem, cykl pracy przy biurku (klawiatura -> mysz -> myślenie) i reakcja na gracza!
+    const camFwdX = -Math.sin(camState.yaw) * Math.cos(camState.pitch);
+    const camFwdY = Math.sin(camState.pitch);
+    const camFwdZ = -Math.cos(camState.yaw) * Math.cos(camState.pitch);
+    const camPx = camera.position.x, camPy = camera.position.y, camPz = camera.position.z;
+    const deskModesCycle = ["typing", "mouse", "think_chin", "typing", "mouse", "think_head"];
+    let focusTarget = null, focusScore = 0;
+
     npcList.forEach((npc, ni) => {
       if (npc.bubbleTimer > 0) {
         npc.bubbleTimer -= dt;
@@ -2306,6 +2359,38 @@ window.World3D = (function () {
       npc.group.visible = visibleFloor;
       if (!visibleFloor) return;
 
+      // Subtelna etykieta AA/AAA — widoczna tylko z bliska i wyraźniejsza po najechaniu celownikiem
+      let playerDist = 99, lookDot = -1, npcFrontDot = -1;
+      if (activeHero) {
+        const vx = npc.curX - camPx;
+        const vy = (npc.y + 1.18) - camPy;
+        const vz = npc.curZ - camPz;
+        playerDist = Math.hypot(npc.curX - activeHero.x3d, npc.curZ - activeHero.z3d);
+        const len3 = Math.hypot(vx, vy, vz) || 1;
+        lookDot = (vx * camFwdX + vy * camFwdY + vz * camFwdZ) / len3;
+        const nFx = Math.sin(npc.seatRotY), nFz = Math.cos(npc.seatRotY);
+        const toPx = activeHero.x3d - npc.curX, toPz = activeHero.z3d - npc.curZ;
+        const toPLen = Math.hypot(toPx, toPz) || 1;
+        npcFrontDot = (toPx * nFx + toPz * nFz) / toPLen;
+      }
+      if (npc.nameSprite) {
+        const maxD = 7.2;
+        const isAimed = activeHero && npcFloor === activeFloor && playerDist < 5.5 && lookDot > 0.945;
+        if (isAimed && lookDot > focusScore) {
+          focusScore = lookDot;
+          focusTarget = { name: npc.name, unit: npc.unit, color: npc.badgeColor || "#38bdf8" };
+        }
+        const rawOp = playerDist >= maxD ? 0 : (playerDist < 3.6 ? 0.94 : ((maxD - playerDist) / (maxD - 3.6)) * 0.78);
+        const targetOp = isAimed ? 1.0 : rawOp;
+        npc.nameSprite.visible = targetOp > 0.04;
+        if (npc.nameSprite.visible) {
+          npc.nameSprite.material.opacity = damp(npc.nameSprite.material.opacity, targetOp, 10, dt);
+          const sMul = isAimed ? 1.08 : 1.0;
+          const bs = npc.nameSprite.userData.baseScale || [1.06, 0.21];
+          npc.nameSprite.scale.set(bs[0] * sMul, bs[1] * sMul, 1);
+        }
+      }
+
       const heroTakingSeat = npc.isPrimaryWorker && state.heroes.some((h) => h.aiPhase === "working" && h.roomId === npc.roomId);
       const tx = heroTakingSeat ? npc.standX : npc.seatX;
       const tz = heroTakingSeat ? npc.standZ : npc.seatZ;
@@ -2319,6 +2404,9 @@ window.World3D = (function () {
       npc.group.rotation.y = npc.seatRotY;
       updateBlink(npc, timeSec);
 
+      // Reakcja: gracz podszedł blisko lub patrzy wprost od przodu -> NPC przestaje pisać i spogląda na gracza!
+      const playerNoticed = !heroTakingSeat && activeHero && activeFloor === npcFloor && (playerDist < 3.2 || (playerDist < 5.8 && lookDot > 0.9 && npcFrontDot > 0.1));
+
       if (dist > 0.08) {
         // NPC faktycznie idzie krokami, ustępując bohaterowi miejsca!
         applyStandPose(npc, npc.y, dt);
@@ -2330,6 +2418,8 @@ window.World3D = (function () {
         npc.rightKnee.rotation.x = Math.max(0, Math.sin(p)) * 0.55;
         npc.leftArm.rotation.x = -Math.sin(p) * 0.35;
         npc.rightArm.rotation.x = Math.sin(p) * 0.35;
+        npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.04, 10, dt);
+        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.04, 10, dt);
         npc.leftElbow.rotation.x = -0.35;
         npc.rightElbow.rotation.x = -0.35;
         npc.torsoGroup.rotation.x = 0.06;
@@ -2340,45 +2430,49 @@ window.World3D = (function () {
         else applyStandPose(npc, npc.y, dt);
         const wv = Math.sin(timeSec * (npc.talkingToPlayerTimer > 0 ? 12 : 7.5));
         npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 3.0) * 0.014, 8, dt);
-        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, npc.isMeeting ? 0.1 : 0.04, 8, dt);
+        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, npc.isMeeting ? 0.1 : 0.02, 8, dt);
         if (npc.talkingToPlayerTimer > 0) {
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -1.25 + wv * 0.14, 12, dt);
-          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.35 + wv * 0.25, 12, dt);
-          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.85, 12, dt);
-          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.25, 10, dt);
-          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.35, 10, dt);
+          // Zaczepka [F] — spokojny gest dłonią (armR/leftArm bez wbijania w blat)
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -1.1 + wv * 0.12, 12, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.25 + wv * 0.2, 12, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95, 12, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.32, 10, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.06, 10, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.12, 10, dt);
           if (activeHero) {
             const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
             const wrap = Math.atan2(Math.sin(toH), Math.cos(toH));
             npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.85, Math.min(0.85, wrap)), 10, dt);
           }
         } else {
-          // Spokojniejsza gestykulacja dyskusji nad stołem konferencyjnym
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.78 + wv * 0.16, 10, dt);
-          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.14 + wv * 0.14, 10, dt);
-          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.88 + Math.cos(timeSec * 6) * 0.14, 10, dt);
-          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.55 - wv * 0.08, 10, dt);
-          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.82, 10, dt);
+          // Spokojna dyskusja nad stołem konferencyjnym (dłonie ponad blatem!)
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.78 + wv * 0.14, 10, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.14 + wv * 0.1, 10, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.06 + Math.cos(timeSec * 6) * 0.12, 10, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.66 - wv * 0.06, 10, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.14, 10, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.18, 10, dt);
           if (npc.meetingLookX !== null) {
             const toT = Math.atan2(npc.meetingLookX - npc.curX, npc.meetingLookZ - npc.curZ) - npc.seatRotY;
             const wrap = Math.atan2(Math.sin(toT), Math.cos(toT));
             npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.6, Math.min(0.6, wrap)) + Math.sin(timeSec * 2.4) * 0.12, 8, dt);
           }
         }
-        npc.headGroup.rotation.x = Math.sin(timeSec * 7.0) * 0.08;
+        npc.headGroup.rotation.x = Math.sin(timeSec * 7.0) * 0.07;
       } else if (!heroTakingSeat && npc.isSeatedNPC) {
         applySitPose(npc, npc.y, dt);
         const breath = Math.sin(timeSec * 1.9 + ni * 1.1);
         npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + breath * 0.012, 8, dt);
-        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.08, 8, dt);
         npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, 0, 8, dt);
         if (npc.isMeeting) {
-          // Uczestnik spotkania spokojnie opiera ręce na stole i rozgląda się między rozmówcami
-          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.46 + breath * 0.02, 8, dt);
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.46 - breath * 0.02, 8, dt);
-          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.05, 8, dt);
-          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.92, 8, dt);
-          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.92, 8, dt);
+          // Uczestnik spotkania: dłonie oparte wygodnie NAD blatem (y≈0.85m)
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.12, 8, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.66 + breath * 0.02, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.66 - breath * 0.02, 8, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.14, 8, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.14, 8, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.16, 8, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.16, 8, dt);
           let targetHeadY = Math.sin(timeSec * 0.85 + ni * 1.9) * 0.3;
           if (npc.meetingLookX !== null) {
             const toS = Math.atan2(npc.meetingLookX - npc.curX, npc.meetingLookZ - npc.curZ) - npc.seatRotY;
@@ -2387,21 +2481,79 @@ window.World3D = (function () {
           }
           npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, targetHeadY, 5, dt);
           npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.05 + Math.sin(timeSec * 1.6 + ni) * 0.05, 5, dt);
+        } else if (playerNoticed) {
+          // ★ Przestaje pisać, prostuje się i patrzy na gracza!
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.02, 8, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.34, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.34, 8, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.08, 8, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.08, 8, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.18, 8, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.18, 8, dt);
+          const toHero = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
+          const wrap = Math.atan2(Math.sin(toHero), Math.cos(toHero));
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.82, Math.min(0.82, wrap)), 8, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.02 + breath * 0.02, 8, dt);
         } else {
-          const typeWave = Math.sin(timeSec * 11 + ni * 2.3);
-          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.58 + typeWave * 0.05, 10, dt);
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.58 - typeWave * 0.05, 10, dt);
-          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.06, 10, dt);
-          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.95 + Math.cos(timeSec * 14 + ni) * 0.14, 12, dt);
-          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95 - Math.cos(timeSec * 14 + ni) * 0.14, 12, dt);
-          let targetHeadY = Math.sin(timeSec * 0.7 + ni * 1.7) * 0.24;
-          if (activeHero && activeHero.floor === npcFloor && Math.hypot(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) < 3.8) {
-            const toHero = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.seatRotY;
-            const wrap = Math.atan2(Math.sin(toHero), Math.cos(toHero));
-            targetHeadY = Math.max(-0.75, Math.min(0.75, wrap));
+          // ★ Bogaty cykl pracy przy biurku (FK-zweryfikowane pozycje NAD klawiaturą y=0.854 i myszką!)
+          npc.deskModeTimer -= dt;
+          if (npc.deskModeTimer <= 0) {
+            npc.deskCycleIdx = (npc.deskCycleIdx + 1) % deskModesCycle.length;
+            npc.deskMode = deskModesCycle[npc.deskCycleIdx];
+            npc.deskModeTimer = npc.deskMode === "typing" ? (3.6 + (ni % 3) * 1.1)
+              : npc.deskMode === "mouse" ? (2.4 + (ni % 2) * 0.9)
+              : (2.2 + (ni % 3) * 0.6);
           }
-          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, targetHeadY, 6, dt);
-          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.08 + breath * 0.03, 6, dt);
+          // Uwaga: w createCharacterV2 leftArm stoi po stronie -X (mysz!), rightArm po stronie +X (lewa ręka pracownika!)
+          if (npc.deskMode === "typing") {
+            const kL = Math.sin(timeSec * 14 + ni * 1.7);
+            const kR = Math.cos(timeSec * 16 + ni * 2.1);
+            npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.16, 8, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.72 + kL * 0.03, 12, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.18 + kL * 0.02, 12, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.16 + kL * 0.1, 14, dt);
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.72 + kR * 0.03, 12, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.18 + kR * 0.02, 12, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.16 + kR * 0.1, 14, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 1.1 + ni) * 0.14, 6, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.1 + breath * 0.02, 6, dt);
+          } else if (npc.deskMode === "mouse") {
+            const mx = Math.sin(timeSec * 2.7 + ni);
+            const mz = Math.cos(timeSec * 1.9 + ni);
+            npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.15, 8, dt);
+            // Prawa ręka pracownika (leftArm w -X) przesuwa myszkę po podkładce (-0.34, 0.86, 0.47)!
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.76 + mz * 0.035, 10, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, -0.28 + mx * 0.055, 10, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.08 + mz * 0.06, 10, dt);
+            // Druga ręka (rightArm w +X) spoczywa spokojnie z boku klawiatury
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.60, 8, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.12, 8, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.24, 8, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, -0.06 + mx * 0.06, 6, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.06 + breath * 0.02, 6, dt);
+          } else if (npc.deskMode === "think_chin") {
+            // Ręka pod brodą, odchylenie i zastanowienie
+            npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.03, 6, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -1.08, 8, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.34, 8, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.88, 8, dt);
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.58, 6, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.12, 6, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.24, 6, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 0.8 + ni) * 0.14, 5, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.04 + Math.sin(timeSec * 1.3 + ni) * 0.05, 5, dt);
+          } else {
+            // Złapanie się obiema rękami za głowę / skronie — chwila zadumy nad Excelem!
+            npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.05, 6, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -1.92, 7, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.32, 7, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.78, 7, dt);
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -1.92, 7, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.32, 7, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.78, 7, dt);
+            npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 0.9 + ni) * 0.12, 5, dt);
+            npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.08 + breath * 0.04, 5, dt);
+          }
         }
       } else {
         applyStandPose(npc, npc.y, dt);
@@ -2410,6 +2562,7 @@ window.World3D = (function () {
         npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0, 8, dt);
         npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.15, 8, dt);
         npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.15, 8, dt);
+        npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.06, 8, dt);
         npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.06, 10, dt);
         npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.25, 8, dt);
         npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
@@ -2435,6 +2588,21 @@ window.World3D = (function () {
       if (hm.bubbleTimer > 0) {
         hm.bubbleTimer -= dt;
         if (hm.bubbleTimer <= 0 && hm.bubbleSprite) { hm.group.remove(hm.bubbleSprite); hm.bubbleSprite = null; }
+      }
+      if (hm.labelSprite && h.id !== state.selectedHeroId) {
+        const hDist = activeHero ? Math.hypot(h.x3d - activeHero.x3d, h.z3d - activeHero.z3d) : 0;
+        const sameFl = !activeHero || h.floor === activeHero.floor;
+        const hOp = !sameFl || hDist > 13.5 ? 0 : (hDist < 9.0 ? 0.95 : ((13.5 - hDist) / 4.5) * 0.85);
+        hm.labelSprite.visible = hOp > 0.04;
+        if (hm.labelSprite.visible) hm.labelSprite.material.opacity = damp(hm.labelSprite.material.opacity, hOp, 10, dt);
+        if (sameFl && activeHero && hDist < 5.5) {
+          const vx = h.x3d - camPx, vy = (h.y3d + 1.3) - camPy, vz = h.z3d - camPz;
+          const ld = (vx * camFwdX + vy * camFwdY + vz * camFwdZ) / (Math.hypot(vx, vy, vz) || 1);
+          if (ld > 0.945 && ld > focusScore) {
+            focusScore = ld;
+            focusTarget = { name: h.name, unit: h.role || "Dział IT — MZDW", color: h.color || "#38bdf8" };
+          }
+        }
       }
 
       // Specjalna realistyczna animacja palenia i tańca Swag Life Mirka!
@@ -2577,19 +2745,46 @@ window.World3D = (function () {
           hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.15, 8, dt);
           hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 1.5) * 0.2, 8, dt);
         } else {
-          // Realistyczne siedzenie i szybkie pisanie na klawiaturze
+          // Realistyczne siedzenie i cykl pracy NAD klawiaturą/myszką/chwilą namysłu (zero rąk w blacie!)
           applySitPose(hm, h.y3d, dt);
-          const typeL = Math.sin(timeSec * 19 + hi);
-          const typeR = Math.cos(timeSec * 21 + hi);
+          const phase = Math.floor((timeSec + hi * 1.9) / 3.4) % 3;
           hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 2.2) * 0.012, 8, dt);
-          hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.12, 8, dt);
-          hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
-          hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.64 + typeL * 0.04, 14, dt);
-          hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.64 + typeR * 0.04, 14, dt);
-          hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -0.96 + typeL * 0.18, 16, dt);
-          hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.96 + typeR * 0.18, 16, dt);
-          hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.12 + Math.sin(timeSec * 3.1) * 0.04, 8, dt);
-          hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 1.7 + hi) * 0.16, 8, dt);
+          if (phase === 0) {
+            const typeL = Math.sin(timeSec * 16 + hi);
+            const typeR = Math.cos(timeSec * 18 + hi);
+            hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.16, 8, dt);
+            hm.torsoGroup.rotation.z = damp(hm.torsoGroup.rotation.z, 0, 8, dt);
+            hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.72 + typeL * 0.03, 14, dt);
+            hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.18, 12, dt);
+            hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.72 + typeR * 0.03, 14, dt);
+            hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.18, 12, dt);
+            hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -1.16 + typeL * 0.11, 16, dt);
+            hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -1.16 + typeR * 0.11, 16, dt);
+            hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.1 + Math.sin(timeSec * 2.6) * 0.03, 8, dt);
+            hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 1.5 + hi) * 0.14, 8, dt);
+          } else if (phase === 1) {
+            const mv = Math.sin(timeSec * 3.0 + hi);
+            hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.15, 8, dt);
+            hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -0.76 + Math.cos(timeSec * 2.2) * 0.03, 10, dt);
+            hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, -0.28 + mv * 0.05, 10, dt);
+            hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -1.08, 10, dt);
+            hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.60, 8, dt);
+            hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.12, 8, dt);
+            hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -1.24, 8, dt);
+            hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.07, 8, dt);
+            hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, -0.06 + mv * 0.06, 8, dt);
+          } else {
+            // Chwila namysłu: dłoń przy brodzie!
+            hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, 0.03, 6, dt);
+            hm.leftArm.rotation.x = damp(hm.leftArm.rotation.x, -1.08, 8, dt);
+            hm.leftArm.rotation.z = damp(hm.leftArm.rotation.z, 0.34, 8, dt);
+            hm.leftElbow.rotation.x = damp(hm.leftElbow.rotation.x, -1.88, 8, dt);
+            hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -0.58, 6, dt);
+            hm.rightArm.rotation.z = damp(hm.rightArm.rotation.z, -0.12, 6, dt);
+            hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -1.24, 6, dt);
+            hm.headGroup.rotation.x = damp(hm.headGroup.rotation.x, 0.04, 6, dt);
+            hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 0.9 + hi) * 0.14, 6, dt);
+          }
         }
       } else {
         applyStandPose(hm, h.y3d, dt);
@@ -2647,6 +2842,22 @@ window.World3D = (function () {
         }
       }
     });
+
+    // Aktualizacja dyskretnego HUD-owego tooltipa postaci pod celownikiem (styl AAA)
+    const fbEl = document.getElementById("npc-focus-badge");
+    if (fbEl) {
+      if (focusTarget && !mirekSwagCam && !taskCamActive && !camState.switching) {
+        fbEl.classList.remove("hidden");
+        const nEl = document.getElementById("nfb-name");
+        const uEl = document.getElementById("nfb-unit");
+        const dEl = document.getElementById("nfb-dot");
+        if (nEl && nEl.textContent !== focusTarget.name) nEl.textContent = focusTarget.name;
+        if (uEl && uEl.textContent !== focusTarget.unit) uEl.textContent = focusTarget.unit;
+        if (dEl) { dEl.style.background = focusTarget.color; dEl.style.color = focusTarget.color; }
+      } else {
+        fbEl.classList.add("hidden");
+      }
+    }
 
     if (activeHero) {
       // Dynamiczny lekki FOV boost podczas sprintu (kawa / Bieg z Tonerem)

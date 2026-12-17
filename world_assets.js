@@ -1545,8 +1545,8 @@ window.WorldAssets = (function () {
     }
 
     if (!opts.noPeripherals) {
-      // Klawiatura 3D z teksturą klawiszy (nachylona do pracownika w -Z)
-      const kb = new THREE.Group(); kb.position.set(0.04, yTop, -0.14);
+      // Klawiatura 3D z teksturą klawiszy (bliżej krawędzi biurka z=-0.24, żeby dłonie postaci spoczywały NA klawiszach!)
+      const kb = new THREE.Group(); kb.position.set(0.04, yTop, -0.24);
       addM(kb, new THREE.BoxGeometry(0.45, 0.022, 0.165), MAT.plasticDark, 0, 0.012, 0, -0.08, 0, 0);
       const face = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.15), new THREE.MeshBasicMaterial({ map: TEX.keyboard }));
       face.rotation.x = -Math.PI / 2 - 0.08; face.rotation.z = Math.PI;
@@ -1554,8 +1554,8 @@ window.WorldAssets = (function () {
       parent.add(kb);
 
       // Podkładka + ergonomiczna myszka (prawa ręka pracownika patrzącego w +Z = -X!)
-      addM(parent, new THREE.BoxGeometry(0.22, 0.004, 0.24), MAT.rubber, -0.34, yTop + 0.002, -0.14);
-      const ms = new THREE.Group(); ms.position.set(-0.34, yTop + 0.004, -0.14);
+      addM(parent, new THREE.BoxGeometry(0.22, 0.004, 0.24), MAT.rubber, -0.34, yTop + 0.002, -0.24);
+      const ms = new THREE.Group(); ms.position.set(-0.34, yTop + 0.004, -0.24);
       const mBody = addM(ms, new THREE.SphereGeometry(0.04, 16, 12), MAT.plasticDark, 0, 0.016, 0);
       mBody.scale.set(0.9, 0.54, 1.48);
       addM(ms, new THREE.BoxGeometry(0.003, 0.004, 0.05), MAT.rubber, 0, 0.036, 0.024);
@@ -1622,7 +1622,7 @@ window.WorldAssets = (function () {
     const yTop = 0.8;
     // Blat orzechowy + skórzana podkładka + boczne panele
     addM(g, new THREE.BoxGeometry(2.05, 0.052, 0.9), MAT.walnut, 0, yTop - 0.026, 0);
-    addM(g, new THREE.BoxGeometry(0.82, 0.008, 0.44), MAT.leatherBlack, 0, yTop + 0.004, -0.1);
+    addM(g, new THREE.BoxGeometry(0.82, 0.008, 0.44), MAT.leatherBlack, 0, yTop + 0.004, -0.16);
     addM(g, new THREE.BoxGeometry(0.06, 0.75, 0.82), MAT.walnut, -0.96, 0.375, 0);
     addM(g, new THREE.BoxGeometry(0.06, 0.75, 0.82), MAT.walnut, 0.96, 0.375, 0);
     addM(g, new THREE.BoxGeometry(1.88, 0.62, 0.036), MAT.walnut, 0, 0.4, 0.36);
