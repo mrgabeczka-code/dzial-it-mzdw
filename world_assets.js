@@ -1898,6 +1898,316 @@ window.WorldAssets = (function () {
     return { group: g, anim: { flushBtn, stream }, w: 0.7, d: 0.4 };
   }
 
+  function _makeRackFaceTex(variant, title) {
+    return makeCanvasTex(512, 1024, (ctx, w, h) => {
+      // Ciemne wnętrze szafy 42U
+      ctx.fillStyle = "#0b111b";
+      ctx.fillRect(0, 0, w, h);
+
+      // Pionowe szyny rackowe z otworami kwadratowymi
+      ctx.fillStyle = "#263244";
+      ctx.fillRect(10, 16, 26, h - 32);
+      ctx.fillRect(w - 36, 16, 26, h - 32);
+      ctx.fillStyle = "#0f172a";
+      for (let ry = 26; ry < h - 30; ry += 20) {
+        ctx.fillRect(19, ry, 8, 8);
+        ctx.fillRect(w - 27, ry, 8, 8);
+      }
+
+      const drawBar = (y, uh, bg = "#151f30", stroke = "#334155") => {
+        ctx.fillStyle = bg;
+        ctx.fillRect(40, y, w - 80, uh - 4);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(41, y + 1, w - 82, uh - 6);
+      };
+
+      const drawLabel = (text, x, y, col = "#94a3b8", sz = 14) => {
+        ctx.fillStyle = col;
+        ctx.font = `bold ${sz}px monospace`;
+        ctx.fillText(text, x, y);
+      };
+
+      // Panel nagłówkowy szafy
+      drawBar(18, 42, "#0f172a", "#38bdf8");
+      drawLabel(title, 56, 44, "#e0f2fe", 18);
+
+      // Patchpanel 24-portowy
+      drawBar(68, 52, "#111827", "#475569");
+      drawLabel("PATCH PANEL 24P CAT.6A", 54, 86, "#94a3b8", 11);
+      for (let i = 0; i < 24; i++) {
+        const px = 54 + i * 16.6;
+        ctx.fillStyle = "#020617";
+        ctx.fillRect(px, 92, 12, 14);
+        ctx.strokeStyle = i % 6 === 0 ? "#38bdf8" : "#475569";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px, 92, 12, 14);
+      }
+
+      // Switch MikroTik (CRS326 / CCR2004)
+      drawBar(128, 56, "#cbd5e1", "#64748b");
+      drawLabel(variant === "storage" ? "MikroTik CCR2004-16G" : "MikroTik CRS326-24G", 54, 148, "#0f172a", 12);
+      for (let i = 0; i < 16; i++) {
+        const px = 54 + i * 18;
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(px, 155, 13, 15);
+        ctx.fillStyle = i % 3 === 0 ? "#22c55e" : "#f59e0b";
+        ctx.fillRect(px + 2, 152, 4, 3);
+      }
+      // Klatki SFP+
+      for (let s = 0; s < 4; s++) {
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(356 + s * 25, 154, 19, 17);
+        ctx.strokeStyle = "#0284c7";
+        ctx.strokeRect(356 + s * 25, 154, 19, 17);
+      }
+
+      // Kolorowe patchcordy łączące patchpanel ze switchem
+      const cordCols = ["#2563eb", "#eab308", "#10b981", "#38bdf8", "#f97316"];
+      for (let c = 0; c < 14; c++) {
+        const sx = 60 + c * 22;
+        ctx.strokeStyle = cordCols[c % cordCols.length];
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx, 106);
+        ctx.bezierCurveTo(sx - 6, 126, sx + 10, 134, sx + 2, 156);
+        ctx.stroke();
+      }
+
+      // Organizer kablowy 1U
+      drawBar(192, 34, "#0f172a", "#1e293b");
+      for (let b = 0; b < 6; b++) {
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(58 + b * 66, 200, 50, 14);
+      }
+
+      // Serwery 2U / macierze dyskowe
+      const units = variant === "storage"
+        ? [
+            { y: 238, h: 112, tag: "DELL POWERVAULT ME5 • SAN", drives: 12, accent: "#38bdf8" },
+            { y: 360, h: 112, tag: "PROXMOX BACKUP SERVER • PBS", drives: 12, accent: "#10b981" },
+            { y: 482, h: 98, tag: "NAS ARCHIWUM • RAID-Z2", drives: 8, accent: "#fbbf24" },
+            { y: 590, h: 86, tag: "SYNOLOGY • MIGAWKI / LOGI", drives: 8, accent: "#60a5fa" }
+          ]
+        : [
+            { y: 238, h: 98, tag: "DELL R750 • PVE-NODE-01", drives: 8, accent: "#38bdf8" },
+            { y: 348, h: 98, tag: "DELL R750 • PVE-NODE-02", drives: 8, accent: "#10b981" },
+            { y: 458, h: 98, tag: "DELL R750 • PVE-NODE-03", drives: 8, accent: "#10b981" },
+            { y: 568, h: 98, tag: "DELL R650 • AD / ZABBIX / WAZUH", drives: 8, accent: "#a855f7" }
+          ];
+
+      units.forEach((u) => {
+        drawBar(u.y, u.h, "#18212f", "#475569");
+        // Górny pasek etykiety
+        ctx.fillStyle = "#0b111b";
+        ctx.fillRect(46, u.y + 5, w - 92, 20);
+        drawLabel(u.tag, 56, u.y + 19, u.accent, 12);
+
+        // Zatrzaski rackowe / uszy
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(42, u.y + 4, 8, u.h - 12);
+        ctx.fillRect(w - 50, u.y + 4, 8, u.h - 12);
+
+        // Kieszenie dysków 2.5" NVMe/SAS z perforacją i LED-ami
+        const bayW = (w - 122) / u.drives;
+        for (let d = 0; d < u.drives; d++) {
+          const bx = 56 + d * bayW;
+          const by = u.y + 30;
+          const bh = u.h - 42;
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(bx, by, bayW - 5, bh);
+          ctx.strokeStyle = "#334155";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, by, bayW - 5, bh);
+          // Perforacja kieszeni
+          ctx.fillStyle = "#1e293b";
+          for (let py = by + 12; py < by + bh - 8; py += 7) {
+            ctx.fillRect(bx + 4, py, bayW - 13, 3);
+          }
+          // Niebieski / zielony zatrzask dysku
+          ctx.fillStyle = d % 4 === 0 ? u.accent : "#0284c7";
+          ctx.fillRect(bx + 3, by + 3, Math.max(8, bayW - 11), 5);
+          ctx.fillStyle = d % 3 === 1 ? "#22c55e" : "#38bdf8";
+          ctx.fillRect(bx + 4, by + bh - 6, 4, 3);
+        }
+      });
+
+      // Przepływ powietrza / zaślepki 1U-2U
+      for (let by = 688; by < 788; by += 34) {
+        drawBar(by, 30, "#101723", "#263244");
+        ctx.fillStyle = "#1e293b";
+        for (let hx = 56; hx < w - 62; hx += 12) {
+          ctx.fillRect(hx, by + 7, 7, 12);
+        }
+      }
+
+      // Dolny zasilacz APC Smart-UPS 3000 z wyświetlaczem LCD
+      drawBar(804, 184, "#0d131d", "#334155");
+      drawLabel("APC  Smart-UPS 3000", 58, 838, "#f8fafc", 18);
+      // Perforacja baterii
+      ctx.fillStyle = "#1a2434";
+      for (let gx = 58; gx < 304; gx += 11) {
+        for (let gy = 856; gy < 968; gy += 11) {
+          ctx.fillRect(gx, gy, 7, 7);
+        }
+      }
+      // Wyświetlacz LCD UPS
+      ctx.fillStyle = "#082f49";
+      ctx.fillRect(322, 856, 130, 68);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(322, 856, 130, 68);
+      drawLabel("ONLINE 230V", 332, 880, "#7dd3fc", 13);
+      drawLabel("BAT: 100%", 332, 900, "#4ade80", 13);
+      drawLabel("LOAD: 42%", 332, 918, "#fde047", 11);
+      // Przyciski menu UPS
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(334, 938, 22, 16);
+      ctx.fillRect(374, 938, 22, 16);
+      ctx.fillRect(414, 938, 22, 16);
+    });
+  }
+
+  function buildServerRack42U(variant = "compute", label = "RACK-01 • PROXMOX VE") {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    const W = 0.94, H = 2.24, D = 1.04;
+    const bodyMat = getColorMat(0x111827);
+    const sideMat = getColorMat(0x1e293b);
+    const frameMat = getColorMat(0x0b1019);
+
+    // 4 nóżki poziomujące + cokół wentylacyjny
+    [[-0.38, -0.42], [0.38, -0.42], [-0.38, 0.42], [0.38, 0.42]].forEach(([fx, fz]) => {
+      addM(g, new THREE.CylinderGeometry(0.032, 0.038, 0.06, 8), MAT.rubber, fx, 0.03, fz);
+    });
+    addM(g, new THREE.BoxGeometry(W - 0.06, 0.06, D - 0.06), frameMat, 0, 0.09, 0);
+
+    // Główny korpus szafy (głębszy niż front, boki z przetłoczeniem)
+    addM(g, new THREE.BoxGeometry(W, H - 0.14, D - 0.06), bodyMat, 0, 0.12 + (H - 0.14) / 2, -0.03);
+    addM(g, new THREE.BoxGeometry(0.02, H - 0.34, D - 0.24), sideMat, -W / 2 - 0.008, H / 2 + 0.04, -0.03);
+    addM(g, new THREE.BoxGeometry(0.02, H - 0.34, D - 0.24), sideMat, W / 2 + 0.008, H / 2 + 0.04, -0.03);
+    // Przepust kablowy i dach
+    addM(g, new THREE.BoxGeometry(W + 0.04, 0.06, D + 0.02), frameMat, 0, H, 0);
+    addM(g, new THREE.BoxGeometry(0.32, 0.05, 0.18), MAT.darkMetal, 0, H + 0.03, -0.18);
+
+    // Realistyczny front 42U (Dell PowerEdge / MikroTik / PowerVault / APC LCD)
+    const faceTex = _makeRackFaceTex(variant, label);
+    const faceMat = new THREE.MeshLambertMaterial({ map: faceTex });
+    addM(g, new THREE.PlaneGeometry(W - 0.06, H - 0.22), faceMat, 0, 0.12 + (H - 0.22) / 2, D / 2 - 0.056);
+
+    // Wiązki kabli UTP schodzące z sufitu do dachu szafy
+    const cableBlue = getColorMat(0x2563eb);
+    const cableYel = getColorMat(0xeab308);
+    addM(g, new THREE.CylinderGeometry(0.024, 0.024, 0.34, 8), cableBlue, -0.08, H + 0.18, -0.18);
+    addM(g, new THREE.CylinderGeometry(0.02, 0.02, 0.34, 8), cableYel, 0.04, H + 0.18, -0.18);
+
+    // Tabliczka nad szafą
+    const signTex = makeCanvasTex(384, 72, (ctx, w, h) => {
+      ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = variant === "storage" ? "#10b981" : "#38bdf8";
+      ctx.lineWidth = 4; ctx.strokeRect(2, 2, w - 4, h - 4);
+      ctx.fillStyle = "#f8fafc";
+      const fSize = Math.min(24, Math.max(15, Math.floor((w - 28) / Math.max(1, label.length * 0.64))));
+      ctx.font = `bold ${fSize}px monospace`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(label, w / 2, h / 2 + 1);
+    });
+    addM(g, new THREE.PlaneGeometry(0.88, 0.16), new THREE.MeshBasicMaterial({ map: signTex }), 0, H + 0.16, D / 2 - 0.02);
+
+    // Drzwi przednie przeszklono-perforowane (animowane w serverAnim!)
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-W / 2 + 0.02, 0.12, D / 2 + 0.005);
+    const dW = W - 0.04, dH = H - 0.18;
+    addM(doorPivot, new THREE.BoxGeometry(0.055, dH, 0.032), frameMat, 0.0275, dH / 2, 0);
+    addM(doorPivot, new THREE.BoxGeometry(0.055, dH, 0.032), frameMat, dW - 0.0275, dH / 2, 0);
+    addM(doorPivot, new THREE.BoxGeometry(dW, 0.06, 0.032), frameMat, dW / 2, dH - 0.03, 0);
+    addM(doorPivot, new THREE.BoxGeometry(dW, 0.06, 0.032), frameMat, dW / 2, 0.03, 0);
+    // Przyciemniona szyba akrylowa z lekką przezroczystością — widać cały sprzęt 42U!
+    const doorGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(dW - 0.11, dH - 0.12),
+      new THREE.MeshLambertMaterial({ color: 0x0f172a, transparent: true, opacity: 0.24, depthWrite: false })
+    );
+    doorGlass.position.set(dW / 2, dH / 2, 0.01);
+    doorPivot.add(doorGlass);
+    // Chromowana klamka z zamkiem na kluczyk
+    addM(doorPivot, new THREE.BoxGeometry(0.028, 0.16, 0.035), MAT.chrome, dW - 0.032, dH * 0.52, 0.026);
+    addM(doorPivot, new THREE.BoxGeometry(0.018, 0.09, 0.018), MAT.darkMetal, dW - 0.032, dH * 0.52, 0.046);
+    g.add(doorPivot);
+
+    // Wysuwany serwer 2U Dell PowerEdge (zamiast płaskiego niebieskiego klocka!)
+    let blade = null;
+    if (variant === "compute") {
+      blade = new THREE.Group();
+      addM(blade, new THREE.BoxGeometry(0.8, 0.15, 0.72), getColorMat(0x1f2937), 0, 0, 0);
+      // Front wysuwanego serwera 2U: srebrna ramka, uchwyty, kieszenie dysków
+      addM(blade, new THREE.BoxGeometry(0.84, 0.145, 0.03), MAT.steel, 0, 0, 0.36);
+      addM(blade, new THREE.BoxGeometry(0.022, 0.11, 0.055), MAT.darkMetal, -0.39, 0, 0.39);
+      addM(blade, new THREE.BoxGeometry(0.022, 0.11, 0.055), MAT.darkMetal, 0.39, 0, 0.39);
+      for (let bi = 0; bi < 6; bi++) {
+        addM(blade, new THREE.BoxGeometry(0.105, 0.095, 0.02), getColorMat(0x0f172a), -0.29 + bi * 0.116, 0, 0.376);
+        addM(blade, new THREE.BoxGeometry(0.02, 0.014, 0.022), new THREE.MeshBasicMaterial({ color: bi % 2 === 0 ? 0x22c55e : 0x38bdf8 }), -0.32 + bi * 0.116, -0.025, 0.382);
+      }
+      blade.position.set(0, 1.38, 0.05);
+      g.add(blade);
+    }
+
+    // Wentylator chłodzący w obudowie dachowej
+    const fanHousing = new THREE.Group();
+    fanHousing.position.set(0, H - 0.12, -0.04);
+    addM(fanHousing, new THREE.CylinderGeometry(0.14, 0.14, 0.025, 16), MAT.darkMetal, 0, 0, 0).rotation.x = Math.PI / 2;
+    const fan = new THREE.Group();
+    fan.position.set(0, 0, 0.016);
+    for (let fi = 0; fi < 4; fi++) {
+      const fin = addM(fan, new THREE.BoxGeometry(0.22, 0.036, 0.012), MAT.steel, 0, 0, 0);
+      fin.rotation.z = (fi * Math.PI) / 4;
+    }
+    fanHousing.add(fan);
+    g.add(fanHousing);
+
+    // Drobne, realistyczne migające LED-y aktywności (zamiast wielkich pasów!)
+    const leds = [];
+    const ledDefs = [
+      [-0.24, 1.84, 0x22c55e], [-0.14, 1.84, 0x38bdf8], [0.18, 1.84, 0xfbbf24],
+      [-0.28, 1.56, 0x22c55e], [-0.08, 1.56, 0x22c55e], [0.12, 1.56, 0x38bdf8],
+      [-0.22, 1.24, 0x38bdf8], [0.06, 1.24, 0x22c55e],
+      [-0.18, 0.92, 0x22c55e], [0.22, 0.34, 0x4ade80]
+    ];
+    ledDefs.forEach(([lx, ly, col]) => {
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.018, 0.018), new THREE.MeshBasicMaterial({ color: col }));
+      led.position.set(lx, ly, D / 2 - 0.048);
+      led.userData.baseColor = col;
+      g.add(led);
+      leds.push(led);
+    });
+
+    return { group: g, doorPivot, blade, fan, leds, w: W, d: D };
+  }
+
+  function buildServerCRACUnit() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    // Klimatyzator precyzyjny serwerowni (szafa chłodząca)
+    addM(g, new THREE.BoxGeometry(0.76, 2.02, 0.56), MAT.ral7035, 0, 1.01, 0);
+    addM(g, new THREE.BoxGeometry(0.78, 0.08, 0.58), MAT.darkMetal, 0, 0.04, 0);
+    // Górna kratka nawiewu zimnego powietrza
+    for (let i = 0; i < 6; i++) {
+      addM(g, new THREE.BoxGeometry(0.62, 0.025, 0.04), MAT.darkMetal, 0, 1.72 + i * 0.042, 0.275);
+    }
+    // Dolna kratka zasysania
+    for (let i = 0; i < 5; i++) {
+      addM(g, new THREE.BoxGeometry(0.62, 0.02, 0.03), MAT.steel, 0, 0.24 + i * 0.045, 0.272);
+    }
+    // Wyświetlacz LCD temperatury 19.5°C
+    const lcd = makeCanvasTex(256, 96, (ctx, w, h) => {
+      ctx.fillStyle = "#082f49"; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4; ctx.strokeRect(2, 2, w - 4, h - 4);
+      ctx.fillStyle = "#4ade80"; ctx.font = "bold 36px monospace"; ctx.fillText("19.5°C", 18, 46);
+      ctx.fillStyle = "#bae6fd"; ctx.font = "bold 18px monospace"; ctx.fillText("RH: 46%  OK", 18, 76);
+    });
+    addM(g, new THREE.PlaneGeometry(0.32, 0.12), new THREE.MeshBasicMaterial({ map: lcd }), 0.12, 1.32, 0.286);
+    return { group: g, w: 0.78, d: 0.58 };
+  }
+
   return {
     initShared,
     makeCanvasTex,
@@ -1943,6 +2253,8 @@ window.WorldAssets = (function () {
     buildToiletStall,
     buildSinkVanity,
     buildHandDryer,
-    buildUrinal
+    buildUrinal,
+    buildServerRack42U,
+    buildServerCRACUnit
   };
 })();

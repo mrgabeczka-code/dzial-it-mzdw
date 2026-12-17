@@ -2170,44 +2170,53 @@ window.World3D = (function () {
   }
 
   function buildServerRoomProps(floor, y, rx, rz) {
-    // Szafy rack Dell PowerEdge + animowane drzwi i serwer blade + migające LED-y Zabbix/Wazuh
-    addBox(rx - 1.5, y, rz - 1.8, 1.2, 2.65, 1.15, new THREE.MeshLambertMaterial({ color: 0x0f172a }));
-    addFurnCollider(floor, rx - 1.5, rz - 1.8, 1.25, 1.2);
-    const doorPivot = new THREE.Group();
-    doorPivot.position.set(rx - 2.1, y, rz - 1.2);
-    const rDoor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.55, 0.08), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-    rDoor.position.set(0.6, 1.275, 0);
-    doorPivot.add(rDoor);
-    protect(doorPivot);
-    addInt(floor, doorPivot);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.26, 0.8), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
-    blade.position.set(rx - 1.5, y + 1.4, rz - 1.65);
-    protect(blade);
-    addInt(floor, blade);
-    // Wirujący wentylator chłodzący w otwartej szafie rack
-    const fan = new THREE.Group();
-    fan.position.set(rx - 1.5, y + 2.05, rz - 1.45);
-    const bladeMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
-    for (let fi = 0; fi < 4; fi++) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.03), bladeMat);
-      fin.rotation.z = (fi * Math.PI) / 4;
-      fan.add(fin);
-    }
-    protect(fan);
-    addInt(floor, fan);
-    serverAnim = { doorPivot, blade, baseZ: rz - 1.65, fan };
+    // Nowe realistyczne szafy rack 42U (Dell PowerEdge / MikroTik / PowerVault / APC LCD) + klimatyzator precyzyjny + korytko kablowe!
+    const WA = window.WorldAssets;
+    if (WA && WA.buildServerRack42U) {
+      const rack1 = WA.buildServerRack42U("compute", "RACK-01 • PROXMOX VE");
+      rack1.group.position.set(rx - 1.5, y, rz - 1.9);
+      protect(rack1.doorPivot);
+      protect(rack1.blade);
+      protect(rack1.fan);
+      rack1.leds.forEach((l) => { protect(l); serverLeds.push(l); });
+      addInt(floor, rack1.group);
+      addFurnCollider(floor, rx - 1.5, rz - 1.9, 1.02, 1.12);
 
-    addBox(rx + 1.2, y, rz - 1.8, 1.2, 2.65, 1.15, new THREE.MeshLambertMaterial({ color: 0x0f172a }));
-    addFurnCollider(floor, rx + 1.2, rz - 1.8, 1.25, 1.2);
-    const ledCols = [0x10b981, 0x38bdf8, 0xfbbf24, 0x10b981];
-    ledCols.forEach((col, li) => {
-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.09, 0.06), new THREE.MeshBasicMaterial({ color: col }));
-      led.position.set(rx + 1.2, y + 2.15 - li * 0.28, rz - 1.2);
-      led.userData.baseColor = col;
-      protect(led);
-      addInt(floor, led);
-      serverLeds.push(led);
-    });
+      const rack2 = WA.buildServerRack42U("storage", "RACK-02 • STORAGE & MIKROTIK");
+      rack2.group.position.set(rx + 1.2, y, rz - 1.9);
+      protect(rack2.doorPivot);
+      protect(rack2.fan);
+      rack2.leds.forEach((l) => { protect(l); serverLeds.push(l); });
+      addInt(floor, rack2.group);
+      addFurnCollider(floor, rx + 1.2, rz - 1.9, 1.02, 1.12);
+
+      serverAnim = {
+        doorPivot: rack1.doorPivot,
+        blade: rack1.blade,
+        baseZ: rack1.blade.position.z,
+        fan: rack1.fan
+      };
+
+      // Klimatyzator precyzyjny serwerowni (19.5°C) przy lewej tylnej ścianie
+      if (WA.buildServerCRACUnit) {
+        const crac = WA.buildServerCRACUnit();
+        crac.group.position.set(rx - 3.25, y, rz - 2.05);
+        addInt(floor, crac.group);
+        addFurnCollider(floor, rx - 3.25, rz - 2.05, 0.85, 0.65);
+      }
+
+      // Drabinka / korytko kablowe sufitowe łączące obie szafy + wiązki UTP (niebieskie i żółte)
+      const trayMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.06, 0.36), trayMat);
+      tray.position.set(rx - 0.15, y + 2.55, rz - 2.08);
+      addInt(floor, tray);
+      const bndBlue = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.05, 0.08), new THREE.MeshLambertMaterial({ color: 0x2563eb }));
+      bndBlue.position.set(rx - 0.15, y + 2.6, rz - 2.02);
+      addInt(floor, bndBlue);
+      const bndYel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.045, 0.065), new THREE.MeshLambertMaterial({ color: 0xeab308 }));
+      bndYel.position.set(rx - 0.15, y + 2.6, rz - 2.16);
+      addInt(floor, bndYel);
+    }
 
     taskStations["f5_serwerownia"] = { type: "server", heroX: rx - 1.5, heroZ: rz - 0.55, rotY: Math.PI, camDx: 1.55, camDy: 1.75, camDz: 1.45, lookDx: 0, lookDy: 1.25, lookDz: -1.1 };
   }
