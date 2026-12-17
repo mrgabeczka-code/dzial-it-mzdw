@@ -54,119 +54,6 @@ window.World3D = (function () {
   let wallRecords = [];
   let roomMetaByFloor = [];
   let dataRef = null;
-  let floorGroups = [];
-  let facadeGroups = [];
-  let _buildGroup = null;
-  let _buildFloor = -1;
-  let _protectedObjs = new Set();
-  const _v1 = new THREE.Vector3();
-  const _v2 = new THREE.Vector3();
-  const _v3 = new THREE.Vector3();
-  const _v4 = new THREE.Vector3();
-  let _doorIds = [], _beaconIds = [], _arrowIds = [], _screenIds = [], _fxIds = [];
-  let _xmasObjRef = null;
-  let _wallsByFloor = [];
-  let _doorsByFloor = [];
-  let _frameCount = 0;
-  let _eventsBound = false;
-  let _domRefs = {};
-
-  function sAdd(...objs) {
-    const tgt = _buildGroup || scene;
-    for (let i = 0; i < objs.length; i++) if (objs[i]) tgt.add(objs[i]);
-    return objs[0];
-  }
-  function sAddFl(fl, ...objs) {
-    const tgt = (fl >= 0 && fl < NUM_FLOORS && floorGroups[fl]) ? floorGroups[fl] : scene;
-    for (let i = 0; i < objs.length; i++) if (objs[i]) tgt.add(objs[i]);
-    return objs[0];
-  }
-  function protect(...objs) {
-    for (let i = 0; i < objs.length; i++) if (objs[i]) _protectedObjs.add(objs[i]);
-  }
-
-  function mergeStaticGroup(group, protectedSet) {
-    if (!group) return { before: 0, after: 0 };
-    group.updateMatrixWorld(true);
-    const buckets = new Map();
-    const toRemove = [];
-    let before = 0;
-
-    function visit(obj) {
-      if (protectedSet.has(obj)) return;
-      if (obj.isMesh && !obj.isSprite && !obj.isInstancedMesh && obj.geometry && obj.material && !Array.isArray(obj.material)) {
-        before++;
-        const mat = obj.material;
-        const geo = obj.geometry;
-        if (mat.transparent || (mat.alphaTest && mat.alphaTest > 0)) return;
-        const pos = geo.getAttribute && geo.getAttribute("position");
-        const nrm = geo.getAttribute && geo.getAttribute("normal");
-        if (!pos || !nrm) return;
-        const hasUv = !!(geo.getAttribute && geo.getAttribute("uv"));
-        const key = mat.uuid + (hasUv ? "|uv" : "|nu");
-        let b = buckets.get(key);
-        if (!b) { b = { mat, hasUv, items: [] }; buckets.set(key, b); }
-        b.items.push(obj);
-      } else if (obj.children && obj.children.length) {
-        const ch = obj.children.slice();
-        for (let i = 0; i < ch.length; i++) visit(ch[i]);
-      }
-    }
-    visit(group);
-
-    let mergedCount = 0;
-    buckets.forEach((b) => {
-      if (b.items.length < 2) return;
-      const tempGeos = [];
-      let totalVerts = 0;
-      for (let i = 0; i < b.items.length; i++) {
-        const mesh = b.items[i];
-        const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-        g.applyMatrix4(mesh.matrixWorld);
-        const p = g.getAttribute("position");
-        const n = g.getAttribute("normal");
-        if (!p || !n) { g.dispose(); continue; }
-        totalVerts += p.count;
-        tempGeos.push({ g, mesh });
-      }
-      if (tempGeos.length < 2) {
-        tempGeos.forEach((x) => x.g.dispose());
-        return;
-      }
-      const posArr = new Float32Array(totalVerts * 3);
-      const nrmArr = new Float32Array(totalVerts * 3);
-      const uvArr = b.hasUv ? new Float32Array(totalVerts * 2) : null;
-      let vOff = 0;
-      for (let i = 0; i < tempGeos.length; i++) {
-        const { g, mesh } = tempGeos[i];
-        const p = g.getAttribute("position");
-        const n = g.getAttribute("normal");
-        posArr.set(p.array, vOff * 3);
-        nrmArr.set(n.array, vOff * 3);
-        if (uvArr) {
-          const u = g.getAttribute("uv");
-          if (u) uvArr.set(u.array, vOff * 2);
-        }
-        vOff += p.count;
-        g.dispose();
-        toRemove.push(mesh);
-      }
-      const mGeo = new THREE.BufferGeometry();
-      mGeo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
-      mGeo.setAttribute("normal", new THREE.BufferAttribute(nrmArr, 3));
-      if (uvArr) mGeo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
-      mGeo.computeBoundingSphere();
-      const mergedMesh = new THREE.Mesh(mGeo, b.mat);
-      group.add(mergedMesh);
-      mergedCount++;
-    });
-
-    for (let i = 0; i < toRemove.length; i++) {
-      const m = toRemove[i];
-      if (m.parent) m.parent.remove(m);
-    }
-    return { before, after: before - toRemove.length + mergedCount };
-  }
 
   const camState = {
     yaw: 0, // 0 patrzy w -Z (wgłąb budynku), -PI/2 w +X (prawo), +PI/2 w -X (lewo)
@@ -332,9 +219,8 @@ window.World3D = (function () {
       f5_baza: "Maciek • Mirek • Jacek • Daniel • Maciek 2",
       f5_serwerownia: "Proxmox VE • MikroTik • UPS APC"
     };
-    _doorIds.forEach((id) => {
+    Object.keys(roomDoors).forEach((id) => {
       const d = roomDoors[id];
-      if (Math.abs(h.floor - d.floor) > 1) return;
       if (!d.signMesh || !d.baseLabel) return;
       let sub = "";
       if (d.locked) sub = "Brak dostępu (Obca firma)";
@@ -479,7 +365,7 @@ window.World3D = (function () {
   function addBox(x, yBot, z, w, h, d, mat) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, yBot + h / 2, z);
-    sAdd(m);
+    scene.add(m);
     return m;
   }
 
@@ -490,7 +376,7 @@ window.World3D = (function () {
     const yTop = floor * FLOOR_H + yOffset;
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, SLAB_T, d), mat);
     m.position.set((x1 + x2) / 2, yTop - SLAB_T / 2, (z1 + z2) / 2);
-    sAddFl(floor, m);
+    scene.add(m);
   }
 
   function addSolidWallX(floor, zPos, x1, x2, mat = MAT.wallInt, fullH = false) {
@@ -587,8 +473,7 @@ window.World3D = (function () {
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.12), MAT.steel);
     handle.position.set(leafW - 0.15, 1.0, 0);
     pivot.add(leaf, handle);
-    protect(pivot);
-    sAddFl(floor, pivot);
+    scene.add(pivot);
 
     // labelFacesPosZ=true -> korytarz/zewnątrz jest po +Z, wnętrze po -Z -> +PI/2 obraca skrzydło (+X) w stronę -Z (do wewnątrz!)
     const inwardSign = labelFacesPosZ ? 1 : -1;
@@ -606,15 +491,14 @@ window.World3D = (function () {
         const sy = y + 1.42;
         const frame = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.026), MAT.darkTrim);
         frame.position.set(sx, sy, zPos + outDir * (WALL_T / 2 + 0.013));
-        sAddFl(floor, frame);
+        scene.add(frame);
         signMesh = new THREE.Mesh(
           new THREE.PlaneGeometry(pw - 0.036, ph - 0.036),
           new THREE.MeshBasicMaterial({ map: makeDoorSignTexture(label, "", "#0f172a", locked ? "#fca5a5" : "#f8fafc", locked ? "#ef4444" : signColor, false) })
         );
         signMesh.position.set(sx, sy, zPos + outDir * (WALL_T / 2 + 0.028));
         signMesh.rotation.y = labelFacesPosZ ? 0 : Math.PI;
-        protect(signMesh);
-        sAddFl(floor, signMesh);
+        scene.add(signMesh);
       } else {
         signWide = true;
         signMesh = new THREE.Mesh(
@@ -623,8 +507,7 @@ window.World3D = (function () {
         );
         signMesh.position.set(doorX, y + doorH + 0.36, zPos + outDir * (WALL_T / 2 + 0.02));
         signMesh.rotation.y = labelFacesPosZ ? 0 : Math.PI;
-        protect(signMesh);
-        sAddFl(floor, signMesh);
+        scene.add(signMesh);
       }
     }
     roomDoors[doorId].signMesh = signMesh;
@@ -664,8 +547,7 @@ window.World3D = (function () {
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.14), MAT.steel);
     handle.position.set(0, 1.0, leafW - 0.15);
     pivot.add(leaf, handle);
-    protect(pivot);
-    sAddFl(floor, pivot);
+    scene.add(pivot);
 
     // labelFacesPosX=true -> korytarz jest po +X, wnętrze po -X -> -PI/2 obraca skrzydło (+Z) w stronę -X (do wewnątrz!)
     const inwardSign = labelFacesPosX ? -1 : 1;
@@ -683,15 +565,14 @@ window.World3D = (function () {
         const sy = y + 1.42;
         const frame = new THREE.Mesh(new THREE.BoxGeometry(0.026, ph, pw), MAT.darkTrim);
         frame.position.set(xPos + outDir * (WALL_T / 2 + 0.013), sy, sz);
-        sAddFl(floor, frame);
+        scene.add(frame);
         signMesh = new THREE.Mesh(
           new THREE.PlaneGeometry(pw - 0.036, ph - 0.036),
           new THREE.MeshBasicMaterial({ map: makeDoorSignTexture(label, "", "#0f172a", locked ? "#fca5a5" : "#f8fafc", locked ? "#ef4444" : signColor, false) })
         );
         signMesh.position.set(xPos + outDir * (WALL_T / 2 + 0.028), sy, sz);
         signMesh.rotation.y = labelFacesPosX ? Math.PI / 2 : -Math.PI / 2;
-        protect(signMesh);
-        sAddFl(floor, signMesh);
+        scene.add(signMesh);
       } else {
         signWide = true;
         signMesh = new THREE.Mesh(
@@ -700,8 +581,7 @@ window.World3D = (function () {
         );
         signMesh.position.set(xPos + outDir * (WALL_T / 2 + 0.02), y + doorH + 0.36, doorZ);
         signMesh.rotation.y = labelFacesPosX ? Math.PI / 2 : -Math.PI / 2;
-        protect(signMesh);
-        sAddFl(floor, signMesh);
+        scene.add(signMesh);
       }
     }
     roomDoors[doorId].signMesh = signMesh;
@@ -787,7 +667,7 @@ window.World3D = (function () {
         leg.position.y = 0.21;
         g.add(leg);
       }
-      sAddFl(floor, g);
+      scene.add(g);
       addFurnCollider(floor, wx, wz, 0.36, 0.36);
     }
   }
@@ -828,8 +708,7 @@ window.World3D = (function () {
     grp.add(star);
     xmasStar = star;
 
-    protect(grp);
-    sAddFl(floor, grp);
+    scene.add(grp);
     addFurnCollider(floor, x, z, 1.15, 1.15);
     if (window.WorldInteract) {
       window.WorldInteract.register({
@@ -844,8 +723,7 @@ window.World3D = (function () {
     const y = floor * FLOOR_H + (opts.yOff || 0);
     built.group.position.set(x, y, z);
     built.group.rotation.y = ry || 0;
-    protect(built.group);
-    sAddFl(floor, built.group);
+    scene.add(built.group);
     if (!opts.noCol && built.w && built.d) {
       const cw = Math.abs(Math.cos(ry || 0)) * built.w + Math.abs(Math.sin(ry || 0)) * built.d;
       const cd = Math.abs(Math.sin(ry || 0)) * built.w + Math.abs(Math.cos(ry || 0)) * built.d;
@@ -1197,13 +1075,12 @@ window.World3D = (function () {
     const rotY = opts.rotY !== undefined ? opts.rotY : (facingPosZ ? Math.PI : 0);
     const WA = window.WorldAssets;
     const built = WA && WA.buildOfficeDeskV2
-      ? (opts.executive ? WA.buildExecutiveDeskV2() : WA.buildOfficeDeskV2({ ...opts, uniqueScreen: registerScreen }))
+      ? (opts.executive ? WA.buildExecutiveDeskV2() : WA.buildOfficeDeskV2(opts))
       : null;
     if (built) {
       built.group.position.set(x, y, z);
       built.group.rotation.y = rotY;
-      sAddFl(floor, built.group);
-      if (registerScreen && built.screenMesh) protect(built.screenMesh);
+      scene.add(built.group);
       const cw = Math.abs(Math.cos(rotY)) * built.w + Math.abs(Math.sin(rotY)) * built.d;
       const cd = Math.abs(Math.sin(rotY)) * built.w + Math.abs(Math.cos(rotY)) * built.d;
       addFurnCollider(floor, x, z, cw, cd);
@@ -1239,7 +1116,7 @@ window.World3D = (function () {
     if (WA && WA.buildConferenceTableV2) {
       const built = WA.buildConferenceTableV2(w, d);
       built.group.position.set(cx, y, cz);
-      sAddFl(floor, built.group);
+      scene.add(built.group);
     } else {
       addBox(cx, y + 0.74, cz, w, 0.08, d, MAT.deskBody);
     }
@@ -1272,7 +1149,7 @@ window.World3D = (function () {
       const ap = new THREE.Mesh(c.armPost, c.frame); ap.position.set(ax, 0.52, -0.05); g.add(ap);
       const arm = new THREE.Mesh(c.arm, c.frame); arm.position.set(ax, 0.61, 0.02); g.add(arm);
     });
-    sAddFl(floor, g);
+    scene.add(g);
   }
 
   function getMeetingSeatList(tx, tz, tw, td, count, mode = "auto") {
@@ -1391,8 +1268,7 @@ window.World3D = (function () {
     const lbl = makeNameSprite(name, badgeCol);
     lbl.position.set(0, 1.98 * (npc.heightScale || 1), 0);
     npc.group.add(lbl);
-    protect(npc.group);
-    sAddFl(Math.round(y / FLOOR_H), npc.group);
+    scene.add(npc.group);
     const deskModes = ["typing", "mouse", "think_chin", "think_head", "read_doc", "stretch"];
     const startIdx = Math.floor(Math.random() * deskModes.length);
     const seed = Math.random() * 100;
@@ -1432,12 +1308,12 @@ window.World3D = (function () {
     // JEDEN ciągły chodnik wejściowy od +10.75 do -10.75 (zero Z-fightingu!)
     const runner = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.012, 21.5), MAT.floorCarpet);
     runner.position.set(-0.2, 0.019, 0);
-    sAddFl(0, runner);
+    scene.add(runner);
 
     // Biały okrąg + 2 solidne czerwone ławki łukowe na lewo od chodnika
     const circle = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.012, 36), MAT.whiteMat);
     circle.position.set(-2.4, 0.006, 8.75);
-    sAddFl(0, circle);
+    scene.add(circle);
     addCurvedBenchSolid(0, -2.4, 8.75, 1.06, Math.PI * 0.12, Math.PI * 0.62, MAT.redLeather);
     addCurvedBenchSolid(0, -2.4, 8.75, 1.06, Math.PI * 1.12, Math.PI * 0.62, MAT.redLeather);
 
@@ -1465,8 +1341,7 @@ window.World3D = (function () {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
       bulb.position.set(0, -2.15, 0);
       pivot.add(cord, bulb);
-      protect(pivot);
-      sAddFl(0, pivot);
+      scene.add(pivot);
       hangingLamps.push({ pivot, phase: li * 1.4 });
     });
 
@@ -1522,8 +1397,6 @@ window.World3D = (function () {
     const lockedFloor = !ACCESSIBLE_FLOORS.includes(L);
     const extMat = isCrown ? MAT.crownExt : MAT.wingExt;
     const y = L * FLOOR_H;
-    _buildFloor = L;
-    _buildGroup = facadeGroups[L];
 
     if (L === 1) {
       // Podbitka pod nawisem Piętra 1 (1.5cm POD spodem płyty 3.46m -> ZERO Z-fightingu w pokojach!)
@@ -1560,7 +1433,6 @@ window.World3D = (function () {
     addBox(0, y + WALL_H, 10.8, 8.6, SLAB_T, WALL_T + 0.04, MAT.darkTrim);
     addBox(0, y + WALL_H, -10.8, 8.6, SLAB_T, WALL_T + 0.04, MAT.darkTrim);
 
-    _buildGroup = floorGroups[L];
     if (lockedFloor) {
       // Zamknięte piętra 3, 4, 6 — płyty rozdzielone wokół wnęki z=±10.8 (NIC nie wystaje do z=±12!) i bez nachodzenia na schody!
       addSlab(L, -26.0, -4.3, -12.0, -5.8, MAT.floorOffice);
@@ -1644,8 +1516,8 @@ window.World3D = (function () {
         new THREE.PlaneGeometry(3.2, 0.5),
         new THREE.MeshBasicMaterial({ map: makeSignTexture("104 • RECEPCJA KINGA", "#0f172a", "#f9a8d4", "#ec4899", 28) })
       );
-      sAddFl(1, sign104);
       sign104.position.set(0, y + 3.05, -5.8);
+      scene.add(sign104);
 
       // Stół w literę L (wg szkicu): frontowe ramię od prawej ściany (x=4.18) w lewo (x=0.35),
       // lewe ramię zawija do okien (-Z: -10.45..-7.00). Kinga siedzi ZA ladą przodem do wyjścia (+Z)!
@@ -1669,7 +1541,7 @@ window.World3D = (function () {
       if (window.WorldAssets && window.WorldAssets.buildErgonomicChairV2) {
         const kChair = window.WorldAssets.buildErgonomicChairV2(false);
         kChair.position.set(2.45, y, -8.15);
-        sAddFl(1, kChair);
+        scene.add(kChair);
       } else {
         addBox(2.45, y, -8.18, 0.5, 0.44, 0.5, MAT.darkTrim);
       }
@@ -1959,8 +1831,7 @@ window.World3D = (function () {
         const plt = WA.buildCanonPlotterA0();
         plt.group.position.set(cx, y, 10.6);
         plt.group.rotation.y = Math.PI;
-        protect(plt.group);
-        sAddFl(floor, plt.group);
+        scene.add(plt.group);
         plotterAnim = { paper: plt.paper, baseZ: plt.baseZ, carriage: plt.carriage, baseX: plt.baseX, local: true };
         addFurnCollider(floor, cx, 10.6, plt.w, plt.d);
       } else {
@@ -1997,8 +1868,7 @@ window.World3D = (function () {
     const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
     beacon.position.set(mx, y + 2.45, mz);
     beacon.visible = false;
-    protect(beacon);
-    sAddFl(Math.round(y / FLOOR_H), beacon);
+    scene.add(beacon);
     ticketBeacons[roomId] = beacon;
 
     const arr = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.68, 4), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
@@ -2006,8 +1876,7 @@ window.World3D = (function () {
     arr.position.set(mx, y + 3.05, mz);
     arr.userData.baseY = y + 3.05;
     arr.visible = false;
-    protect(arr);
-    sAddFl(Math.round(y / FLOOR_H), arr);
+    scene.add(arr);
     goldArrows[roomId] = arr;
 
     const fxGroup = new THREE.Group();
@@ -2015,8 +1884,7 @@ window.World3D = (function () {
     fxGroup.visible = false;
     const gear = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 6, 8), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
     fxGroup.add(gear);
-    protect(fxGroup);
-    sAddFl(Math.round(y / FLOOR_H), fxGroup);
+    scene.add(fxGroup);
     repairFx[roomId] = { group: fxGroup, gear };
   }
 
@@ -2036,7 +1904,6 @@ window.World3D = (function () {
 
     [[-12, 4.8], [0, 4.8], [12, 4.8], [-12, -4.8], [0, -4.8], [12, -4.8], [-17.2, 0], [17.2, 0]].forEach(([lx, lz]) => {
       const lamp = addBox(lx, y + WALL_H - 0.04, lz, 1.5, 0.04, 0.45, new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-      protect(lamp);
       corridorLamps.push(lamp);
     });
 
@@ -2129,12 +1996,10 @@ window.World3D = (function () {
     const rDoor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.55, 0.08), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
     rDoor.position.set(0.6, 1.275, 0);
     doorPivot.add(rDoor);
-    protect(doorPivot);
-    sAddFl(floor, doorPivot);
+    scene.add(doorPivot);
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.26, 0.8), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
     blade.position.set(rx - 1.5, y + 1.4, rz - 1.65);
-    protect(blade);
-    sAddFl(floor, blade);
+    scene.add(blade);
     // Wirujący wentylator chłodzący w otwartej szafie rack
     const fan = new THREE.Group();
     fan.position.set(rx - 1.5, y + 2.05, rz - 1.45);
@@ -2144,8 +2009,7 @@ window.World3D = (function () {
       fin.rotation.z = (fi * Math.PI) / 4;
       fan.add(fin);
     }
-    protect(fan);
-    sAddFl(floor, fan);
+    scene.add(fan);
     serverAnim = { doorPivot, blade, baseZ: rz - 1.65, fan };
 
     addBox(rx + 1.2, y, rz - 1.8, 1.2, 2.65, 1.15, new THREE.MeshLambertMaterial({ color: 0x0f172a }));
@@ -2155,8 +2019,7 @@ window.World3D = (function () {
       const led = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.09, 0.06), new THREE.MeshBasicMaterial({ color: col }));
       led.position.set(rx + 1.2, y + 2.15 - li * 0.28, rz - 1.2);
       led.userData.baseColor = col;
-      protect(led);
-      sAddFl(floor, led);
+      scene.add(led);
       serverLeds.push(led);
     });
 
@@ -2186,7 +2049,7 @@ window.World3D = (function () {
           new THREE.MeshBasicMaterial({ map: makeSignTexture(`⛔ P${L} • OBCA FIRMA`, "#450a0a", "#fca5a5", "#ef4444", 28) })
         );
         lockSign.position.set(-0.4, y + 1.9, -3.66);
-        sAddFl(L, lockSign);
+        scene.add(lockSign);
       } else {
         addWallOpeningX(L, 3.8, -1.6, 0.8, -1.45, 0.65, MAT.wallCore, 3.0);
         addWallOpeningX(L, -3.8, -1.6, 0.8, -1.45, 0.65, MAT.wallCore, 3.0);
@@ -2214,8 +2077,7 @@ window.World3D = (function () {
       dL.position.set(-1.6, y + 1.175, ez - 0.425);
       const dR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.35, 0.85), dMat);
       dR.position.set(-1.6, y + 1.175, ez + 0.425);
-      protect(dL, dR);
-      sAddFl(L, dL, dR);
+      scene.add(dL, dR);
       ev.doorL[L] = { mesh: dL, baseZ: ez - 0.425, locked: isLockedFloor };
       ev.doorR[L] = { mesh: dR, baseZ: ez + 0.425, locked: isLockedFloor };
 
@@ -2225,7 +2087,7 @@ window.World3D = (function () {
       );
       sign.position.set(-1.47, y + 2.75, ez);
       sign.rotation.y = Math.PI / 2;
-      sAddFl(L, sign);
+      scene.add(sign);
       if (!isLockedFloor) {
         const upArr = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 3), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
         upArr.position.set(-1.47, y + 2.76, ez + 0.9);
@@ -2234,8 +2096,7 @@ window.World3D = (function () {
         dnArr.position.set(-1.47, y + 2.72, ez - 0.9);
         dnArr.rotation.z = Math.PI;
         dnArr.rotation.y = Math.PI / 2;
-        protect(upArr, dnArr);
-        sAddFl(L, upArr, dnArr);
+        scene.add(upArr, dnArr);
         if (!ev.arrows) ev.arrows = {};
         ev.arrows[L] = { up: upArr, down: dnArr };
       }
@@ -2262,7 +2123,7 @@ window.World3D = (function () {
       const sy = yStart + (yEnd - yStart) * t;
       const m = new THREE.Mesh(new THREE.BoxGeometry(widthX, 0.2, stepLen + 0.04), MAT.floorCorr);
       m.position.set(cx, sy - 0.1, sz);
-      sAdd(m);
+      scene.add(m);
     }
   }
 
@@ -2348,8 +2209,7 @@ window.World3D = (function () {
       const stMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.4 });
       const steam = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 7), stMat);
       steam.position.set(COFFEE_POS.x, y5 + 1.65, COFFEE_POS.z - 0.1);
-      protect(steam);
-      sAddFl(5, steam);
+      scene.add(steam);
       coffeeSteam.push({ mesh: steam, phase: si * 0.25 });
     }
     addFurnCollider(5, COFFEE_POS.x, COFFEE_POS.z, 1.2, 0.9);
@@ -2363,8 +2223,7 @@ window.World3D = (function () {
     spots.forEach((s) => {
       const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: s.color }));
       m.position.set(s.x, s.floor * FLOOR_H + 0.9, s.z);
-      protect(m);
-      sAddFl(s.floor, m);
+      scene.add(m);
       collectibles.push({ ...s, mesh: m, collected: false });
     });
   }
@@ -2506,24 +2365,22 @@ window.World3D = (function () {
   }
 
   function hasLineOfSight(floor, x1, z1, x2, z2) {
-    const flWalls = _wallsByFloor[floor];
-    if (flWalls) {
-      for (let i = 0; i < flWalls.length; i++) {
-        const w = flWalls[i];
-        if (segIntersect2D(x1, z1, x2, z2, w.x1, w.z1, w.x2, w.z2)) return false;
-      }
+    // Sprawdza czy ściana lub zamknięte nieprzeszklone drzwi nie zasłaniają celu!
+    for (let i = 0; i < wallRecords.length; i++) {
+      const w = wallRecords[i];
+      if (w.floor !== floor) continue;
+      if (segIntersect2D(x1, z1, x2, z2, w.x1, w.z1, w.x2, w.z2)) return false;
     }
-    const flDoors = _doorsByFloor[floor];
-    if (flDoors) {
-      for (let i = 0; i < flDoors.length; i++) {
-        const rd = flDoors[i];
-        if (rd.isOpen && Math.abs(rd.openAngle || 0) >= 0.35) continue;
+    const keys = Object.keys(roomDoors);
+    for (let i = 0; i < keys.length; i++) {
+      const rd = roomDoors[keys[i]];
+      if (rd.floor !== floor) continue;
+      if (rd.isOpen && Math.abs(rd.openAngle || 0) >= 0.35) continue;
       const hw = rd.openW / 2;
       if (!rd.rotated) {
         if (segIntersect2D(x1, z1, x2, z2, rd.x - hw, rd.z, rd.x + hw, rd.z)) return false;
-        } else {
-          if (segIntersect2D(x1, z1, x2, z2, rd.x, rd.z - hw, rd.x, rd.z + hw)) return false;
-        }
+      } else {
+        if (segIntersect2D(x1, z1, x2, z2, rd.x, rd.z - hw, rd.x, rd.z + hw)) return false;
       }
     }
     return true;
@@ -2596,11 +2453,11 @@ window.World3D = (function () {
 
     const w = container.clientWidth || 900;
     const h = container.clientHeight || 600;
-    camera = new THREE.PerspectiveCamera(70, w / h, 0.2, 220);
+    camera = new THREE.PerspectiveCamera(70, w / h, 0.15, 280);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
     scene.add(new THREE.AmbientLight(0xf1f5f9, 0.72));
@@ -2639,77 +2496,26 @@ window.World3D = (function () {
     furnColsByFloor = Array.from({ length: NUM_FLOORS }, () => []);
     roomMetaByFloor = Array.from({ length: NUM_FLOORS }, () => []);
 
-    _protectedObjs = new Set();
-    floorGroups = Array.from({ length: NUM_FLOORS }, (_, i) => {
-      const g = new THREE.Group(); g.name = `floor_${i}`; scene.add(g); return g;
-    });
-    facadeGroups = Array.from({ length: NUM_FLOORS }, (_, i) => {
-      const g = new THREE.Group(); g.name = `facade_${i}`; scene.add(g); return g;
-    });
-    _buildGroup = null; _buildFloor = -1;
-
     if (window.WorldInteract) window.WorldInteract.reset();
     if (window.WorldAssets) window.WorldAssets.initShared();
     initMaterials();
     buildExteriorYard();
-    _buildFloor = 0; _buildGroup = floorGroups[0];
     buildParterFloor();
     for (let fl = 1; fl < NUM_FLOORS; fl++) buildUpperFloor(fl);
-    _buildFloor = -1; _buildGroup = null;
     buildElevatorCabs();
     buildCollectiblesAndCoffee3D();
     populateRichBuildingObjects();
     buildHeroes3D(data);
     refreshDoorSigns();
 
-    // Cache tablic per piętro (zero skanowania wszystkich ścian/drzwi w pętli!)
-    _wallsByFloor = Array.from({ length: NUM_FLOORS }, () => []);
-    for (let wi = 0; wi < wallRecords.length; wi++) {
-      const wr = wallRecords[wi];
-      if (_wallsByFloor[wr.floor]) _wallsByFloor[wr.floor].push(wr);
-    }
-    _doorIds = Object.keys(roomDoors);
-    _doorsByFloor = Array.from({ length: NUM_FLOORS }, () => []);
-    for (let di = 0; di < _doorIds.length; di++) {
-      const rd = roomDoors[_doorIds[di]];
-      if (_doorsByFloor[rd.floor]) _doorsByFloor[rd.floor].push(rd);
-    }
-    _beaconIds = Object.keys(ticketBeacons);
-    _arrowIds = Object.keys(goldArrows);
-    _screenIds = Object.keys(roomScreens);
-    _fxIds = Object.keys(repairFx);
-    _xmasObjRef = window.WorldInteract ? window.WorldInteract.getAll().find((x) => x.id === "xmas_tree_104") : null;
-    _domRefs = {
-      ds: document.getElementById("dialogue-subtitle"),
-      fb: document.getElementById("npc-focus-badge"),
-      nfbName: document.getElementById("nfb-name"),
-      nfbUnit: document.getElementById("nfb-unit"),
-      nfbDot: document.getElementById("nfb-dot")
-    };
-
-    // Scalenie statycznej geometrii per materiał i per piętro (10x-30x mniej draw calli!)
-    let totB = 0, totA = 0;
-    for (let fl = 0; fl < NUM_FLOORS; fl++) {
-      const r1 = mergeStaticGroup(floorGroups[fl], _protectedObjs);
-      const r2 = mergeStaticGroup(facadeGroups[fl], _protectedObjs);
-      totB += r1.before + r2.before;
-      totA += r1.after + r2.after;
-    }
-    if (typeof console !== "undefined" && console.info) {
-      console.info(`[Opt] Statyczne meshe scalone: ${totB} -> ${totA} draw calli (wszystkie piętra razem)`);
-    }
-
-    if (!_eventsBound) {
-      _eventsBound = true;
-      window.addEventListener("resize", () => {
+    window.addEventListener("resize", () => {
       if (!container || !renderer || !camera) return;
       const cw = container.clientWidth, ch = container.clientHeight;
       if (!cw || !ch) return;
       camera.aspect = cw / ch;
       camera.updateProjectionMatrix();
       renderer.setSize(cw, ch);
-      });
-    }
+    });
 
     const canvas = renderer.domElement;
     const stopDrag = () => {
@@ -2798,49 +2604,38 @@ window.World3D = (function () {
 
   function update(dt, state, timeSec) {
     if (!renderer || !scene || !camera) return;
-    _frameCount++;
     lastActiveState = state;
     if (subtitleState.timer > 0) {
       subtitleState.timer -= dt;
-      if (subtitleState.timer <= 0 && _domRefs.ds) _domRefs.ds.classList.add("hidden");
-    }
-
-    const _ah = state.heroes.find((h) => h.id === state.selectedHeroId);
-    const _af = _ah ? _ah.floor : 5;
-    const _outdoors = !!_ah && _ah.floor === 0 && (_ah.z3d > 11.2 || _ah.z3d < -11.2);
-    const _inStair = !!_ah && _ah.x3d > 0.5 && _ah.x3d < 4.9 && Math.abs(_ah.z3d) < 4.1;
-    const _showAll = !!camState.switching;
-    for (let fl = 0; fl < NUM_FLOORS; fl++) {
-      if (floorGroups[fl]) {
-        floorGroups[fl].visible = _showAll || fl === _af || (_af === 0 && fl === 1) || (_af === 1 && fl === 0) || (_inStair && Math.abs(fl - _af) <= 1);
-      }
-      if (facadeGroups[fl]) {
-        facadeGroups[fl].visible = _showAll || _outdoors || _af === 0 || fl === _af || Math.abs(fl - _af) <= 1;
+      if (subtitleState.timer <= 0) {
+        const dsEl = document.getElementById("dialogue-subtitle");
+        if (dsEl) dsEl.classList.add("hidden");
       }
     }
 
-    xmasMode = _xmasObjRef ? _xmasObjRef.stateIdx : 0;
-    if (xmasStar && (floorGroups[1] && floorGroups[1].visible)) {
+    const xmasObj = window.WorldInteract ? window.WorldInteract.getAll().find((x) => x.id === "xmas_tree_104") : null;
+    xmasMode = xmasObj ? xmasObj.stateIdx : 0;
+    if (xmasStar) {
       xmasStar.rotation.y += dt * (xmasMode === 1 ? 4.2 : 1.4);
       xmasStar.scale.setScalar(1 + Math.sin(timeSec * (xmasMode === 1 ? 8 : 3.5)) * (xmasMode === 2 ? 0.16 : 0.08));
       xmasStar.material.color.setHex(xmasMode === 2 ? 0xfbbf24 : 0xfde047);
     }
-    if (floorGroups[1] && floorGroups[1].visible) xmasBaubles.forEach((b, bi) => {
+    xmasBaubles.forEach((b, bi) => {
       const spd = xmasMode === 1 ? 9.5 : 3.0;
       b.scale.setScalar(0.9 + Math.sin(timeSec * spd + bi * 1.3) * (xmasMode === 1 ? 0.24 : 0.14));
       if (xmasMode === 2) b.material.color.setHex(bi % 2 === 0 ? 0xfde047 : 0xfbbf24);
     });
-    if (window.WorldInteract) window.WorldInteract.update(dt, timeSec, state, _showAll ? -1 : _af);
-    if (floorGroups[0] && floorGroups[0].visible) hangingLamps.forEach((l) => {
+    if (window.WorldInteract) window.WorldInteract.update(dt, timeSec, state);
+    hangingLamps.forEach((l) => {
       l.pivot.rotation.z = Math.sin(timeSec * 0.85 + l.phase) * 0.025;
       l.pivot.rotation.x = Math.cos(timeSec * 0.65 + l.phase) * 0.018;
     });
-    if (_outdoors || _af === 0 || _showAll) exteriorTrees.forEach((t) => {
+    exteriorTrees.forEach((t) => {
       t.pivot.rotation.z = Math.sin(timeSec * 1.15 + t.phase) * 0.045;
       t.pivot.rotation.x = Math.cos(timeSec * 0.8 + t.phase) * 0.03;
     });
     const y5Steam = 5 * FLOOR_H + 1.55;
-    if (floorGroups[5] && floorGroups[5].visible) coffeeSteam.forEach((s) => {
+    coffeeSteam.forEach((s) => {
       const age = (timeSec * 0.45 + s.phase) % 1;
       s.mesh.position.set(
         COFFEE_POS.x + Math.sin(timeSec * 2.2 + s.phase * 12) * 0.08,
@@ -2852,13 +2647,13 @@ window.World3D = (function () {
     });
 
     const srvAlert = state.crisisActive || state.tickets.some((t) => t.category === "server");
-    if (floorGroups[5] && floorGroups[5].visible) serverLeds.forEach((led, i) => {
+    serverLeds.forEach((led, i) => {
       const blink = Math.sin(timeSec * (srvAlert ? 14 : 4.5) + i * 1.9) > -0.25;
       led.visible = blink;
       led.material.color.setHex(srvAlert ? (i % 2 === 0 ? 0xef4444 : 0xf97316) : (led.userData.baseColor || 0x10b981));
     });
 
-    _beaconIds.forEach((rid) => {
+    Object.keys(ticketBeacons).forEach((rid) => {
       const b = ticketBeacons[rid];
       const t = state.tickets.find((tk) => tk.roomId === rid);
       if (t) {
@@ -2870,7 +2665,7 @@ window.World3D = (function () {
       } else b.visible = false;
     });
 
-    _arrowIds.forEach((rid) => {
+    Object.keys(goldArrows).forEach((rid) => {
       const arr = goldArrows[rid];
       const show = state.kingaVisionTimer > 0 && state.kingaVisionRooms && state.kingaVisionRooms.includes(rid);
       arr.visible = show;
@@ -2881,9 +2676,8 @@ window.World3D = (function () {
     });
 
     // Drzwi obrotowe: gracz otwiera/zamyka ręcznie przyciskiem [E]; AI i wysłani bohaterowie otwierają automatycznie!
-    _doorIds.forEach((rid) => {
+    Object.keys(roomDoors).forEach((rid) => {
       const d = roomDoors[rid];
-      if (floorGroups[d.floor] && !floorGroups[d.floor].visible) return;
       if (d.locked) { d.pivot.rotation.y = 0; return; }
       let aiNear = null, best = 999;
       state.heroes.forEach((h) => {
@@ -2928,9 +2722,10 @@ window.World3D = (function () {
         ev.cabMesh.position.y = es.floor * FLOOR_H + bounce;
       }
       const activeFl = Math.round(es.floor);
-      for (let fl = 0; fl < NUM_FLOORS; fl++) {
+      Object.keys(ev.doorL).forEach((flKey) => {
+        const fl = Number(flKey);
         const dl = ev.doorL[fl], dr = ev.doorR[fl];
-        if (!dl || !dr) continue;
+        if (!dl || !dr) return;
         const nearHero = !dl.locked && fl === activeFl && state.heroes.some((h) => h.floor === fl && h.x3d > -4.6 && h.x3d < 0.8 && Math.abs(h.z3d - ev.zCenter) < 2.25);
         const openAmt = !es.doorsClosed && nearHero ? 0.8 : 0.0;
         dl.mesh.position.z = damp(dl.mesh.position.z, dl.baseZ - openAmt, 9, dt);
@@ -2939,7 +2734,7 @@ window.World3D = (function () {
           ev.arrows[fl].up.material.color.setHex(movingUp ? 0x10b981 : 0x1e293b);
           ev.arrows[fl].down.material.color.setHex(movingDn ? 0xf59e0b : 0x1e293b);
         }
-      }
+      });
     });
 
     // Animacje Serwerowni (drzwi szafy, serwer blade, wentylator) / Plotera (papier + głowica) / Monitorów
@@ -2960,12 +2755,12 @@ window.World3D = (function () {
     if (plotterAnim.carriage) {
       plotterAnim.carriage.position.x = plotterAnim.baseX + (pltBusy ? Math.sin(timeSec * 5.2) * 0.92 : 0);
     }
-    _screenIds.forEach((rid) => {
+    Object.keys(roomScreens).forEach((rid) => {
       const sc = roomScreens[rid];
       const working = state.heroes.some((h) => h.aiPhase === "working" && h.roomId === rid);
       sc.mesh.material.map = working ? sc.workTex : sc.normalTex;
     });
-    _fxIds.forEach((rid) => {
+    Object.keys(repairFx).forEach((rid) => {
       const fx = repairFx[rid];
       const working = state.heroes.some((h) => h.aiPhase === "working" && h.roomId === rid);
       fx.group.visible = working;
@@ -3048,12 +2843,7 @@ window.World3D = (function () {
       }
       if (npc.nameSprite) {
         const maxD = 7.2;
-        let losOk = npc._losCache !== undefined ? npc._losCache : true;
-        if (activeHero && npcFloor === activeFloor && playerDist < maxD && ((ni & 3) === (_frameCount & 3) || npc._losCache === undefined)) {
-          losOk = hasLineOfSight(activeFloor, activeHero.x3d, activeHero.z3d, npc.curX, npc.curZ);
-          npc._losCache = losOk;
-        }
-        const canSee = activeHero && npcFloor === activeFloor && playerDist < maxD && losOk;
+        const canSee = activeHero && npcFloor === activeFloor && playerDist < maxD && hasLineOfSight(activeFloor, activeHero.x3d, activeHero.z3d, npc.curX, npc.curZ);
         const isAimed = canSee && playerDist < 5.5 && lookDot > 0.945;
         if (isAimed && lookDot > focusScore) {
           focusScore = lookDot;
@@ -3154,8 +2944,6 @@ window.World3D = (function () {
         }
         npc.headGroup.rotation.x = Math.sin(timeSec * 7.0) * 0.07;
       } else if (!heroTakingSeat && npc.isSeatedNPC) {
-        if (playerDist > 22 && npc._poseInit) return;
-        npc._poseInit = true;
         applySitPose(npc, npc.y, dt);
         const sd = npc.animSeed || (ni * 3.17);
         const breath = Math.sin(timeSec * (1.55 + (sd % 0.7)) + sd);
@@ -3314,8 +3102,7 @@ window.World3D = (function () {
       hm.group.position.x = h.x3d;
       hm.group.position.z = h.z3d;
       hm.group.rotation.y = h.rotY || 0;
-      const heroVisFloor = camState.switching || (h.floor === _af) || (_af === 0 && h.floor === 1) || (_af === 1 && h.floor === 0) || (_inStair && Math.abs(h.floor - _af) <= 1);
-      hm.group.visible = heroVisFloor && (camState.switching || h.id !== state.selectedHeroId || (h.id === "mirek" && h.isSmoking) || (h.id === state.selectedHeroId && h.aiPhase === "working"));
+      hm.group.visible = camState.switching || h.id !== state.selectedHeroId || (h.id === "mirek" && h.isSmoking) || (h.id === state.selectedHeroId && h.aiPhase === "working");
       updateBlink(hm, timeSec);
       hm.carryBoxes.visible = h.busyTimer > 0;
       if (hm.phoneProp) hm.phoneProp.visible = !!h.afk;
@@ -3579,13 +3366,13 @@ window.World3D = (function () {
     });
 
     // Aktualizacja dyskretnego HUD-owego tooltipa postaci pod celownikiem (styl AAA)
-    const fbEl = _domRefs.fb;
+    const fbEl = document.getElementById("npc-focus-badge");
     if (fbEl) {
       if (focusTarget && !mirekSwagCam && !taskCamActive && !camState.switching) {
         fbEl.classList.remove("hidden");
-        const nEl = _domRefs.nfbName;
-        const uEl = _domRefs.nfbUnit;
-        const dEl = _domRefs.nfbDot;
+        const nEl = document.getElementById("nfb-name");
+        const uEl = document.getElementById("nfb-unit");
+        const dEl = document.getElementById("nfb-dot");
         if (nEl && nEl.textContent !== focusTarget.name) nEl.textContent = focusTarget.name;
         if (uEl && uEl.textContent !== focusTarget.unit) uEl.textContent = focusTarget.unit;
         if (dEl) { dEl.style.background = focusTarget.color; dEl.style.color = focusTarget.color; }
@@ -3606,8 +3393,8 @@ window.World3D = (function () {
       if (mirekSwagCam && !camState.switching) {
         camState.swagOrbitAngle += dt * 0.55;
         const dist = 3.6;
-        const target = _v1.set(activeHero.x3d, activeHero.y3d + 1.38, activeHero.z3d);
-        const camP = _v2.set(
+        const target = new THREE.Vector3(activeHero.x3d, activeHero.y3d + 1.38, activeHero.z3d);
+        const camP = new THREE.Vector3(
           activeHero.x3d + Math.sin(camState.swagOrbitAngle) * dist,
           activeHero.y3d + 1.72 + Math.sin(timeSec * 1.4) * 0.14,
           activeHero.z3d + Math.cos(camState.swagOrbitAngle) * dist
@@ -3624,13 +3411,13 @@ window.World3D = (function () {
         const st = taskStations[activeHero.roomId] || { camDx: 1.5, camDy: 1.72, camDz: -1.4, lookDx: 0, lookDy: 1.05, lookDz: 0.45 };
         const driftX = Math.sin(timeSec * 0.9) * 0.04;
         const driftY = Math.cos(timeSec * 1.3) * 0.025;
-        const desiredPos = _v1.set(activeHero.x3d + st.camDx + driftX, activeHero.y3d + st.camDy + driftY, activeHero.z3d + st.camDz);
-        const desiredLook = _v2.set(activeHero.x3d + st.lookDx, activeHero.y3d + st.lookDy, activeHero.z3d + st.lookDz);
+        const desiredPos = new THREE.Vector3(activeHero.x3d + st.camDx + driftX, activeHero.y3d + st.camDy + driftY, activeHero.z3d + st.camDz);
+        const desiredLook = new THREE.Vector3(activeHero.x3d + st.lookDx, activeHero.y3d + st.lookDy, activeHero.z3d + st.lookDz);
         camState.currentPos.lerp(desiredPos, 1 - Math.exp(-7 * dt));
         camState.currentLook.lerp(desiredLook, 1 - Math.exp(-9 * dt));
         const hmActive = heroMeshes[activeHero.id];
         if (hmActive) {
-          const headCenter = _v3.set(activeHero.x3d, activeHero.y3d + 1.5, activeHero.z3d);
+          const headCenter = new THREE.Vector3(activeHero.x3d, activeHero.y3d + 1.5, activeHero.z3d);
           if (camState.currentPos.distanceTo(headCenter) < 1.15) hmActive.group.visible = false;
         }
         camera.position.copy(camState.currentPos);
@@ -3661,21 +3448,21 @@ window.World3D = (function () {
       const bobSide = Math.cos(camState.bobPhase) * 0.016 * camState.bobAmp;
 
       const eyeH = activeHero.id === "maciek2" ? 1.88 : 1.62;
-      const eyePos = _v1.set(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY + iDip, activeHero.z3d + rightZ * bobSide);
-      const lookDir = _v2.set(
+      const eyePos = new THREE.Vector3(activeHero.x3d + rightX * bobSide, activeHero.y3d + eyeH + bobY + iDip, activeHero.z3d + rightZ * bobSide);
+      const lookDir = new THREE.Vector3(
         -Math.sin(camState.yaw) * Math.cos(camState.pitch + iPitch),
         Math.sin(camState.pitch + iPitch),
         -Math.cos(camState.yaw) * Math.cos(camState.pitch + iPitch)
       );
-      const eyeLook = _v3.copy(eyePos).add(lookDir);
+      const eyeLook = eyePos.clone().add(lookDir);
 
       if (camState.switching) {
         camState.switchTimer += dt;
         if (camState.switchPhase === "up") {
-          camState.currentPos.lerp(_v4.set(camState.currentPos.x, 34, 24), Math.min(1, dt * 8));
+          camState.currentPos.lerp(new THREE.Vector3(camState.currentPos.x, 34, 24), Math.min(1, dt * 8));
           if (camState.switchTimer > 0.2) { camState.switchPhase = "pan"; camState.switchTimer = 0; }
         } else if (camState.switchPhase === "pan") {
-          camState.currentPos.lerp(_v4.set(eyePos.x, 34, 24), Math.min(1, dt * 9));
+          camState.currentPos.lerp(new THREE.Vector3(eyePos.x, 34, 24), Math.min(1, dt * 9));
           camState.currentLook.lerp(eyePos, Math.min(1, dt * 9));
           if (camState.switchTimer > 0.22) { camState.switchPhase = "down"; camState.switchTimer = 0; }
         } else {
@@ -3703,9 +3490,8 @@ window.World3D = (function () {
     const oy = camera ? camera.position.y : (h.y3d + 1.62);
     const oz = camera ? camera.position.z : h.z3d;
     let best = null, bestScore = 999;
-    _doorIds.forEach((id) => {
+    Object.keys(roomDoors).forEach((id) => {
       const d = roomDoors[id];
-      if (Math.abs(h.floor - d.floor) > 1) return;
       if (Math.abs(h.y3d - d.y) >= 1.4) return;
       const dist = Math.hypot(d.x - h.x3d, d.z - h.z3d);
       if (dist >= maxDist) return;
