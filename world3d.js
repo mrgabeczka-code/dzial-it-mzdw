@@ -2044,17 +2044,18 @@ window.World3D = (function () {
   }
 
   function addRoomMarkers(roomId, mx, y, mz) {
-    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
-    beacon.position.set(mx, y + 2.45, mz);
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    beacon.position.set(mx, y + 1.88, mz);
+    beacon.userData.baseY = y + 1.88;
     beacon.visible = false;
     protect(beacon);
     addInt(Math.round(y / FLOOR_H), beacon);
     ticketBeacons[roomId] = beacon;
 
-    const arr = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.68, 4), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    const arr = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.3, 4), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
     arr.rotation.x = Math.PI;
-    arr.position.set(mx, y + 3.05, mz);
-    arr.userData.baseY = y + 3.05;
+    arr.position.set(mx, y + 2.24, mz);
+    arr.userData.baseY = y + 2.24;
     arr.visible = false;
     protect(arr);
     addInt(Math.round(y / FLOOR_H), arr);
@@ -3159,9 +3160,9 @@ window.World3D = (function () {
 
     const w = container.clientWidth || 900;
     const h = container.clientHeight || 600;
-    camera = new THREE.PerspectiveCamera(70, w / h, 0.06, 165);
+    camera = new THREE.PerspectiveCamera(70, w / h, 0.1, 165);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
     container.appendChild(renderer.domElement);
@@ -3377,7 +3378,7 @@ window.World3D = (function () {
         if (cutsceneCam) {
           interiorGroups[fl].visible = cutsceneCam.floors.includes(fl);
         } else {
-          interiorGroups[fl].visible = _showAll || fl === _af || (_af === 0 && fl === 1) || (_af === 1 && fl === 0);
+          interiorGroups[fl].visible = _showAll || fl === _af || (_outdoors && fl === 1);
         }
       }
     }
@@ -3463,19 +3464,21 @@ window.World3D = (function () {
       if (t) {
         const urgent = t.timeLeft / t.maxTime < 0.3;
         b.visible = true;
-        b.rotation.y += dt * (urgent ? 4.5 : 2.8);
-        b.scale.setScalar(1 + Math.sin(timeSec * (urgent ? 9 : 4)) * (urgent ? 0.18 : 0.1));
+        b.rotation.y += dt * (urgent ? 4.2 : 2.4);
+        b.position.y = (b.userData.baseY || b.position.y) + Math.sin(timeSec * (urgent ? 6 : 3.2)) * 0.07;
+        b.scale.setScalar(1 + Math.sin(timeSec * (urgent ? 8 : 3.6)) * (urgent ? 0.14 : 0.08));
         b.material.color.setHex(urgent ? 0xef4444 : 0xf59e0b);
       } else b.visible = false;
     });
 
     _arrowIds.forEach((rid) => {
       const arr = goldArrows[rid];
-      const show = state.kingaVisionTimer > 0 && state.kingaVisionRooms && state.kingaVisionRooms.includes(rid);
+      const beaconVisible = !!(ticketBeacons[rid] && ticketBeacons[rid].visible);
+      const show = !beaconVisible && state.kingaVisionTimer > 0 && state.kingaVisionRooms && state.kingaVisionRooms.includes(rid);
       arr.visible = show;
       if (show) {
-        arr.rotation.y += dt * 3.5;
-        arr.position.y = arr.userData.baseY + Math.sin(timeSec * 6) * 0.16;
+        arr.rotation.y += dt * 3.0;
+        arr.position.y = arr.userData.baseY + Math.sin(timeSec * 4.5) * 0.09;
       }
     });
 

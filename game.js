@@ -65,6 +65,7 @@
     storyMode: !!S,
     storyAct: 1,
     activeMainQuestId: S ? S.QUESTS[0].id : null,
+    trackedQuestId: S ? S.QUESTS[0].id : null,
     completedQuests: new Set(),
     clues: new Set(),
     flags: new Set(),
@@ -86,6 +87,7 @@
 
   // DOM refs
   const sceneContainer = document.getElementById("scene-container");
+  const freezeBackdrop = document.getElementById("freeze-backdrop");
   const crewPanel = document.getElementById("crew-panel");
   const ticketsListEl = document.getElementById("tickets-list");
   const ticketBadgeEl = document.getElementById("ticket-count-badge");
@@ -135,6 +137,31 @@
   const btnDrinkCoffee = document.getElementById("btn-drink-coffee");
   const doorPrompt = document.getElementById("door-prompt");
   const btnDoorAction = document.getElementById("btn-door-action");
+  const trackerHud = document.getElementById("tracker-hud");
+  const trkArrow = document.getElementById("trk-arrow");
+  const trkTitle = document.getElementById("trk-title");
+  const trkSub = document.getElementById("trk-sub");
+  let _modalFrameDirty = false;
+  let _freezeCaptured = false;
+  function _captureFreezeBackdrop() {
+    if (!freezeBackdrop || !sceneContainer) return;
+    const cv = sceneContainer.querySelector("canvas");
+    if (!cv || !cv.width || !cv.height) return;
+    try {
+      const url = cv.toDataURL("image/jpeg", 0.86);
+      if (url && url.length > 200) {
+        freezeBackdrop.src = url;
+        freezeBackdrop.classList.remove("hidden");
+        _freezeCaptured = true;
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function _clearFreezeBackdrop() {
+    if (!_freezeCaptured || !freezeBackdrop) return;
+    freezeBackdrop.classList.add("hidden");
+    freezeBackdrop.removeAttribute("src");
+    _freezeCaptured = false;
+  }
 
   const roomMap = {};
   D.FLOORS.forEach((f) => {
@@ -343,14 +370,28 @@
     if (state.selectedHeroId !== heroId) {
       state.selectedHeroId = heroId;
       state.activeChallenge = null;
-      if (!hero.isSmoking && hero.aiPhase !== "riding_elev" && hero.aiPhase !== "waiting_elev") {
-        hero.aiPhase = hero.workingTicketId ? "working" : "idle";
+      const hadSideQuest = hero.targetSideQuestId || null;
+      if (hadSideQuest) {
+        hero.targetSideQuestId = null;
+        hero.targetTicketId = null;
+        lastTicketSig = "";
+        addLog(`Przejąłeś kontrolę nad ${hero.name} — dokończ zadanie ręcznie [G] na miejscu albo wyślij innego kolegę.`, "info", "Przejęcie");
+      }
+      if (!hero.isSmoking && hero.aiPhase !== "riding_elev") {
+        cancelHeroElevatorRequests(hero.id);
+        hero.assignedElevIdx = null;
+        hero.waypoints = [];
         hero.targetRoomId = null;
+        hero.aiPhase = hero.workingTicketId ? "working" : "idle";
       }
       W3D.triggerGTASwitch(hero);
       if (hero.id === "mirek" && hero.isSmoking) {
         SFX.swagBeat();
       }
+      updateInteractionUI(hero);
+      renderTicketsUI();
+      updateTrackerHUD();
+      _modalFrameDirty = true;
     }
     updateSelectionUI();
   }
@@ -520,27 +561,118 @@
     return S.QUESTS.filter((q) => q.type === "side" && q.act <= state.storyAct && !state.completedQuests.has(q.id));
   }
 
+  function isSelfTalkQuest(q) {
+    return !!(q && q.forbidHeroId && state.selectedHeroId === q.forbidHeroId);
+  }
+
+  function getTrackedQuest() {
+    if (!state.storyMode || !S) return null;
+    if (state.trackedQuestId && !state.completedQuests.has(state.trackedQuestId)) {
+      const q = S.QUESTS.find((x) => x.id === state.trackedQuestId);
+      if (q && (q.id === state.activeMainQuestId || (q.type === "side" && q.act <= state.storyAct))) return q;
+    }
+    const main = getActiveMainQuest();
+    if (main) return main;
+    const sides = getAvailableSideQuests();
+    return sides.length ? sides[0] : null;
+  }
+
+  function setTrackedQuest(questId) {
+    if (!state.storyMode || !S) return;
+    if (state.trackedQuestId === questId) {
+      const main = getActiveMainQuest();
+      state.trackedQuestId = (main && main.id !== questId) ? main.id : null;
+    } else {
+      state.trackedQuestId = questId;
+    }
+    SFX.click();
+    syncStoryMarkers();
+    lastTicketSig = "";
+    renderTicketsUI();
+    updateTrackerHUD();
+  }
+
+  function getQuestTargetCoords(q) {
+    if (!q) return null;
+    const r = roomMap[q.roomId];
+    if (!r) return null;
+    if (q.roomId === "f0_palarnia") return { x: 12.5, z: 22.8, floor: 0 };
+    if (q.roomId === "f0_recepcja") return { x: 0.2, z: 8.5, floor: 0 };
+    if (q.roomId === "f1_recepcja_kinga") return { x: 0.0, z: -5.2, floor: 1 };
+    if (q.roomId === "f5_serwerownia") return { x: -12.2, z: 4.4, floor: 5 };
+    return { x: r.doorX !== undefined ? r.doorX : r.x, z: r.doorZ !== undefined ? r.doorZ : 5.2, floor: r.floor };
+  }
+
+  function updateTrackerHUD() {
+    if (!trackerHud) return;
+    if (!state.storyMode || !state.running || state.dialogueOpen || state.cutsceneOpen || MG.active) {
+      trackerHud.classList.add("hidden");
+      return;
+    }
+    const q = getTrackedQuest();
+    const h = state.heroes.find((x) => x.id === state.selectedHeroId);
+    const tgt = getQuestTargetCoords(q);
+    if (!q || !h || !tgt) {
+      trackerHud.classList.add("hidden");
+      return;
+    }
+    const rInfo = roomMap[q.roomId];
+    const floorLbl = tgt.floor === 0 ? "Parter" : `${tgt.floor}p`;
+    const roomLbl = rInfo ? (rInfo.outdoor ? "Palarnia" : `${rInfo.num} · ${floorLbl}`) : floorLbl;
+    const isHere = isActiveHeroAtQuestRoom(q);
+    const selfLock = isSelfTalkQuest(q);
+    trkTitle.textContent = q.headline;
+    trackerHud.classList.remove("hidden");
+    trackerHud.classList.toggle("here", isHere && !selfLock);
+    trackerHud.classList.toggle("below-swag", !!swagOverlay && !swagOverlay.classList.contains("hidden"));
+
+    if (selfLock) {
+      trkArrow.textContent = "↔";
+      trkArrow.style.transform = "rotate(0deg)";
+      trkSub.textContent = `${roomLbl} • przełącz na innego bohatera`;
+    } else if (isHere) {
+      trkArrow.textContent = "✓";
+      trkArrow.style.transform = "rotate(0deg)";
+      trkSub.textContent = `${roomLbl} • Na miejscu — naciśnij [G]`;
+    } else if (h.floor !== tgt.floor) {
+      const up = tgt.floor > h.floor;
+      trkArrow.textContent = up ? "↑" : "↓";
+      trkArrow.style.transform = "rotate(0deg)";
+      trkSub.textContent = `${roomLbl} • Winda ${up ? "w górę" : "w dół"}`;
+    } else {
+      const dx = tgt.x - h.x3d;
+      const dz = tgt.z - h.z3d;
+      const dist = Math.round(Math.hypot(dx, dz));
+      const yaw = W3D.getCameraYaw ? W3D.getCameraYaw() : 0;
+      const fwdX = -Math.sin(yaw);
+      const fwdZ = -Math.cos(yaw);
+      const rightX = -fwdZ;
+      const rightZ = fwdX;
+      const relAng = Math.atan2(dx * rightX + dz * rightZ, dx * fwdX + dz * fwdZ);
+      trkArrow.textContent = "➤";
+      trkArrow.style.transform = `rotate(${(relAng * 180 / Math.PI - 90).toFixed(1)}deg)`;
+      trkSub.textContent = `${roomLbl} • ${dist} m`;
+    }
+  }
+
   function syncStoryMarkers() {
     if (!state.storyMode) return;
-    const rooms = [];
-    const main = getActiveMainQuest();
-    if (main && main.roomId) rooms.push(main.roomId);
-    getAvailableSideQuests().forEach((sq) => { if (sq.roomId && !rooms.includes(sq.roomId)) rooms.push(sq.roomId); });
-    state.kingaVisionRooms = rooms;
-    state.kingaVisionTimer = 99999;
-    // Pokazuj znacznik 3D w pokoju aktualnego celu głównego (reaguje w world3d.js!)
-    state.tickets = main ? [{
-      id: `sq_${main.id}`,
-      templateId: main.id,
-      title: main.headline,
-      headline: main.headline,
-      roomId: main.roomId,
-      category: main.act >= 5 ? "server" : "bureaucracy",
+    const tracked = getTrackedQuest();
+    // W trybie fabularnym pokazujemy JEDEN elegancki znacznik 3D dokładnie na śledzonym zadaniu (bez podwójnego nakładania!)
+    state.kingaVisionRooms = [];
+    state.kingaVisionTimer = 0;
+    state.tickets = tracked ? [{
+      id: `sq_${tracked.id}`,
+      templateId: tracked.id,
+      title: tracked.headline,
+      headline: tracked.headline,
+      roomId: tracked.roomId,
+      category: tracked.act >= 5 ? "server" : "bureaucracy",
       maxTime: 999,
       timeLeft: 999,
       workTime: 6,
-      minigame: main.minigame || null,
-      best: main.recommended || ["maciek"],
+      minigame: tracked.minigame || null,
+      best: tracked.recommended || ["maciek"],
       isStoryPlaceholder: true
     }] : [];
   }
@@ -563,15 +695,15 @@
     _dlgTypeDone = false;
     dlgBody.textContent = "";
     _dlgTypeTimer = setInterval(() => {
-      i += 2;
+      i += 4;
       if (i >= _dlgTypeFull.length) {
         dlgBody.textContent = _dlgTypeFull;
         _stopDlgTypewriter();
         return;
       }
       dlgBody.textContent = _dlgTypeFull.slice(0, i);
-      if (i % 6 === 0 && SFX.voiceBlip) SFX.voiceBlip(pitchMul);
-    }, 18);
+      if (i % 12 === 0 && SFX.voiceBlip) SFX.voiceBlip(pitchMul);
+    }, 34);
   }
 
   function _completeDlgTypewriter() {
@@ -601,9 +733,12 @@
 
     state.paused = true;
     state.dialogueOpen = true;
+    _captureFreezeBackdrop();
+    _modalFrameDirty = false;
     interactPrompt.classList.add("hidden");
     talkPrompt.classList.add("hidden");
     doorPrompt.classList.add("hidden");
+    if (trackerHud) trackerHud.classList.add("hidden");
     if (storyToast) storyToast.classList.add("hidden");
     const nfb = document.getElementById("npc-focus-badge");
     if (nfb) nfb.classList.add("hidden");
@@ -646,8 +781,11 @@
       dialogueModal.classList.add("hidden");
       state.dialogueOpen = false;
       state.paused = false;
+      _clearFreezeBackdrop();
       _dlgChoiceKeys = [];
+      _modalFrameDirty = true;
       if (onFinish) onFinish(choice || {});
+      updateTrackerHUD();
     }
 
     function showReplyThenFinish(choice, fxPills) {
@@ -804,6 +942,7 @@
     if (q.type === "main") {
       const nextId = (q.next && q.next[0]) || null;
       state.activeMainQuestId = nextId;
+      if (!state.trackedQuestId || state.trackedQuestId === q.id) state.trackedQuestId = nextId;
       if (nextId) {
         const nextQ = S.QUESTS.find((x) => x.id === nextId);
         if (nextQ && nextQ.act > state.storyAct) {
@@ -820,6 +959,8 @@
           }
         }
       }
+    } else if (state.trackedQuestId === q.id) {
+      state.trackedQuestId = state.activeMainQuestId;
     }
 
     lastTicketSig = "";
@@ -827,6 +968,7 @@
     syncStoryMarkers();
     renderTicketsUI();
     updateCrewCardsUI();
+    updateTrackerHUD();
     updateHUD();
   }
 
@@ -955,6 +1097,15 @@
     if (!state.storyMode || !S || state.cutsceneOpen) return;
     const q = S.QUESTS.find((x) => x.id === questId);
     if (!q || state.completedQuests.has(q.id)) return;
+
+    if (isSelfTalkQuest(q)) {
+      SFX.error();
+      const alt = state.heroes.find((x) => x.id !== q.forbidHeroId);
+      const altTxt = alt ? `np. [${D.HEROES.findIndex((d) => d.id === alt.id) + 1}] ${alt.name}` : "innego bohatera";
+      showStoryToast("NIE ROZMAWIAJ SAM ZE SOBĄ", `Przełącz się na ${altTxt}`);
+      addLog(`Nie możesz rozmawiać sam ze sobą (${q.npcName}) — przełącz się na ${altTxt}.`, "bad", "Postać");
+      return;
+    }
 
     if (!skipProximity && !isActiveHeroAtQuestRoom(q)) {
       SFX.error();
@@ -1621,9 +1772,13 @@
     if (state.storyMode && S) {
       const main = getActiveMainQuest();
       const sides = getAvailableSideQuests();
+      const tracked = getTrackedQuest();
       const mainHere = main ? isActiveHeroAtQuestRoom(main) : false;
-      const sideHereSig = sides.map((sq) => `${sq.id}:${isActiveHeroAtQuestRoom(sq) ? 1 : 0}`).join(",");
-      const sig = `S|${main ? main.id : "end"}|mh:${mainHere ? 1 : 0}|${sideHereSig}|${state.clues.size}|${state.selectedHeroId}`;
+      const sideHereSig = sides.map((sq) => {
+        const sender = state.heroes.find((h) => h.targetSideQuestId === sq.id);
+        return `${sq.id}:${isActiveHeroAtQuestRoom(sq) ? 1 : 0}:${sender ? sender.id : ""}`;
+      }).join(",");
+      const sig = `S|${main ? main.id : "end"}|tr:${tracked ? tracked.id : ""}|mh:${mainHere ? 1 : 0}|${sideHereSig}|${state.clues.size}|${state.selectedHeroId}`;
       ticketBadgeEl.textContent = `Akt ${state.storyAct}/5`;
       ticketBadgeEl.classList.toggle("calm", true);
       if (sig === lastTicketSig) return;
@@ -1634,40 +1789,78 @@
         const rInfo = roomMap[q.roomId];
         const floorShort = rInfo ? (rInfo.floor === 0 ? "Parter" : `${rInfo.floor}p`) : "";
         const isHere = isActiveHeroAtQuestRoom(q);
+        const selfLock = isSelfTalkQuest(q);
+        const isTracked = !!(tracked && tracked.id === q.id);
         const canSend = !!q.allowSend;
-        const recHero = (canSend && q.recommended && q.recommended[0]) ? state.heroes.find((h) => h.id === q.recommended[0]) : null;
-        const hintText = isHere ? "📍 Jesteś na miejscu — naciśnij [G]" : `🚶 ${q.locationHint || getQuestPlaceLabel(q.roomId)}`;
+        const sentHero = canSend ? state.heroes.find((h) => h.targetSideQuestId === q.id) : null;
+        const recCandidates = canSend ? (q.recommended || []).filter((id) => id !== q.forbidHeroId && id !== state.selectedHeroId) : [];
+        const recHero = (!sentHero && recCandidates.length) ? state.heroes.find((h) => h.id === recCandidates[0]) : null;
+        const altHero = selfLock ? state.heroes.find((x) => x.id !== q.forbidHeroId) : null;
+        const altIdx = altHero ? D.HEROES.findIndex((d) => d.id === altHero.id) + 1 : 1;
+        const hintText = selfLock
+          ? `🔄 Przełącz na [${altIdx}] ${altHero ? altHero.name : "innego"} — nie możesz gadać sam ze sobą`
+          : (isHere ? "📍 Jesteś na miejscu — naciśnij [G]" : `🚶 ${q.locationHint || getQuestPlaceLabel(q.roomId)}`);
         const rewPills = _formatRewardPills(q.reward, null).map((p) => `<span class="quest-rew-pill">${escapeHtml(p.text)}</span>`).join("");
         const pillLabel = isMain ? (q.moodTag || "Cel główny") : "Błahe • Opcjonalne";
-        const btnLabel = isHere
-          ? (q.actionLabel || "Rozpocznij scenę")
-          : `🔒 ${rInfo && rInfo.outdoor ? "Wyjdź na Palarnię" : `Wejdź do ${rInfo ? rInfo.num : "pokoju"} (${floorShort})`}`;
+        const btnLabel = selfLock
+          ? `🔒 Przełącz postać (nie ${q.npcName})`
+          : (isHere
+            ? (q.actionLabel || "Rozpocznij scenę")
+            : `🔒 ${rInfo && rInfo.outdoor ? "Wyjdź na Palarnię" : `Wejdź do ${rInfo ? rInfo.num : "pokoju"} (${floorShort})`}`);
         const card = document.createElement("div");
-        card.className = `quest-card ${isMain ? "main" : "side"}`;
+        card.className = `quest-card ${isMain ? "main" : "side"}${isTracked ? " tracked" : ""}`;
         card.id = `qcard-${q.id}`;
         card.innerHTML = `
           <div class="quest-kicker-row">
             <span class="quest-type-pill">${escapeHtml(pillLabel)}</span>
+            <button type="button" class="quest-track-btn ${isTracked ? "active" : ""}" data-trackq="${q.id}" title="Śledź to zadanie na mapie 3D">${isTracked ? "🎯 Śledzone" : "📍 Śledź"}</button>
             <span class="scene-room-pill">${rInfo ? `${rInfo.icon} ${rInfo.num} · ${floorShort}` : "Centrala"}</span>
           </div>
           <div class="scene-headline">${escapeHtml(q.headline)}</div>
           <div class="scene-story">${escapeHtml(q.summary)}</div>
           ${rewPills ? `<div class="quest-reward-row">${rewPills}</div>` : ""}
-          <div class="quest-loc-hint ${isHere ? "here" : ""}">${escapeHtml(hintText)}</div>
+          <div class="quest-loc-hint ${isHere && !selfLock ? "here" : ""}">${escapeHtml(hintText)}</div>
+          ${sentHero ? `<div class="quest-sent-row"><span>🚶 ${escapeHtml(sentHero.name)} idzie na miejsce...</span><button type="button" class="quest-cancel-btn" data-cancelq="${sentHero.id}">Odwołaj</button></div>` : ""}
           <div class="scene-footer">
-            <button class="quest-primary-btn ${isHere ? "" : "locked-remote"}" data-startq="${q.id}">${escapeHtml(btnLabel)}</button>
+            <button class="quest-primary-btn ${isHere && !selfLock ? "" : "locked-remote"}" data-startq="${q.id}">${escapeHtml(btnLabel)}</button>
             ${recHero ? `<button class="t-assign-btn" data-gotoh="${recHero.id}" data-room="${q.roomId}" data-sideq="${q.id}" title="Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name} — załatwi to błahe zadanie po dojściu">Wyślij ${HERO_ACCUSATIVE[recHero.id] || recHero.name}</button>` : ""}
           </div>
         `;
+        card.querySelector("[data-trackq]").addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          setTrackedQuest(q.id);
+        });
         card.querySelector("[data-startq]").addEventListener("click", () => startStoryQuest(q.id));
+        const cancelBtn = card.querySelector("[data-cancelq]");
+        if (cancelBtn) {
+          cancelBtn.addEventListener("click", () => {
+            const hero = state.heroes.find((h) => h.id === cancelBtn.dataset.cancelq);
+            if (hero) {
+              hero.targetSideQuestId = null;
+              cancelHeroElevatorRequests(hero.id);
+              hero.assignedElevIdx = null;
+              hero.waypoints = [];
+              hero.targetRoomId = null;
+              if (hero.aiPhase !== "riding_elev") hero.aiPhase = "idle";
+              lastTicketSig = "";
+              addLog(`Odwołano ${HERO_ACCUSATIVE[hero.id] || hero.name}.`, "info", "Zespół");
+              renderTicketsUI();
+            }
+          });
+        }
         const goBtn = card.querySelector("[data-gotoh]");
         if (goBtn) {
           goBtn.addEventListener("click", () => {
             const hero = state.heroes.find((h) => h.id === goBtn.dataset.gotoh);
-            if (hero) {
+            if (hero && hero.id !== q.forbidHeroId) {
+              state.heroes.forEach((other) => {
+                if (other.id !== hero.id && other.targetSideQuestId === goBtn.dataset.sideq) other.targetSideQuestId = null;
+              });
               hero.targetSideQuestId = goBtn.dataset.sideq;
               assignHeroToRoom(hero, goBtn.dataset.room, null);
+              lastTicketSig = "";
               addLog(`${hero.name} rusza załatwić błahe zadanie w ${rInfo ? rInfo.short : "celu"}.`, "info", "Wysłano");
+              renderTicketsUI();
             }
           });
         }
@@ -2827,6 +3020,7 @@
     if (state.storyMode && S) {
       const targetName = near.type === "kinga" ? "Kinga" : near.type === "npc" ? near.npc.name : (near.hero ? near.hero.name : "");
       const matchQuest = [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => {
+        if (isSelfTalkQuest(q)) return false;
         if (q.npcName === targetName) return true;
         if (q.id === "q3_proxmox" && targetName === "Jacek") return true;
         if (q.id === "q2_mirek" && targetName === "Mirek") return true;
@@ -2934,8 +3128,15 @@
   }
 
   function updateInteractionUI(h) {
-    if (h.id === "mirek" && h.isSmoking) swagOverlay.classList.remove("hidden");
-    else swagOverlay.classList.add("hidden");
+    if (h.id === "mirek" && h.isSmoking) {
+      swagOverlay.classList.remove("hidden");
+      const exBtn = document.getElementById("btn-exit-swag");
+      if (exBtn) {
+        exBtn.textContent = (state.storyMode && getActiveMainQuest()?.id === "q2_mirek")
+          ? "Przełącz na [1] Maćka, aby porozmawiać"
+          : "Wróć do pracy";
+      }
+    } else swagOverlay.classList.add("hidden");
 
     // Ekspres kawy w 501 Baza IT (Piętro 5) — ciasny zasięg < 1.8m
     if (h.floor === W3D.COFFEE_POS.floor && Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) < 1.38 && state.coffeeCooldown <= 0) {
@@ -3012,15 +3213,25 @@
     if (state.storyMode && S) {
       const qHere = curRoom ? [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => q.roomId === curRoom.id) : null;
       if (qHere) {
-        if (nearNPC) {
-          const nearName = nearNPC.type === "kinga" ? "Kinga" : nearNPC.type === "npc" ? nearNPC.npc.name : nearNPC.hero.name;
-          if (nearName === qHere.npcName) talkPrompt.classList.add("hidden");
+        if (isSelfTalkQuest(qHere)) {
+          const alt = state.heroes.find((x) => x.id !== qHere.forbidHeroId);
+          const altIdx = alt ? D.HEROES.findIndex((d) => d.id === alt.id) + 1 : 1;
+          interactPrompt.classList.remove("hidden");
+          const placeLabel = curRoom.outdoor ? "Dziedziniec • Palarnia" : curRoom.id === "f0_recepcja" ? "Hol Główny 001" : `Pokój ${curRoom.num}`;
+          interactTitle.textContent = `${placeLabel} • ${qHere.headline}`;
+          interactActions.innerHTML = `<button class="interact-btn" id="btn-switch-alt">🔄 Przełącz na [${altIdx}] ${escapeHtml(alt ? alt.name : "innego")}</button>`;
+          document.getElementById("btn-switch-alt").onclick = () => { if (alt) switchActiveHero(alt.id); };
+        } else {
+          if (nearNPC) {
+            const nearName = nearNPC.type === "kinga" ? "Kinga" : nearNPC.type === "npc" ? nearNPC.npc.name : nearNPC.hero.name;
+            if (nearName === qHere.npcName) talkPrompt.classList.add("hidden");
+          }
+          interactPrompt.classList.remove("hidden");
+          const placeLabel = curRoom.outdoor ? "Dziedziniec • Palarnia" : curRoom.id === "f0_recepcja" ? "Hol Główny 001" : `Pokój ${curRoom.num}`;
+          interactTitle.textContent = `${placeLabel} • ${qHere.headline}`;
+          interactActions.innerHTML = `<button class="interact-btn" id="btn-do-story">[G] ${escapeHtml(qHere.actionLabel || "Rozpocznij scenę")}</button>`;
+          document.getElementById("btn-do-story").onclick = () => startStoryQuest(qHere.id);
         }
-        interactPrompt.classList.remove("hidden");
-        const placeLabel = curRoom.outdoor ? "Dziedziniec • Palarnia" : curRoom.id === "f0_recepcja" ? "Hol Główny 001" : `Pokój ${curRoom.num}`;
-        interactTitle.textContent = `${placeLabel} • ${qHere.headline}`;
-        interactActions.innerHTML = `<button class="interact-btn" id="btn-do-story">[G] ${escapeHtml(qHere.actionLabel || "Rozpocznij scenę")}</button>`;
-        document.getElementById("btn-do-story").onclick = () => startStoryQuest(qHere.id);
       } else {
         interactPrompt.classList.add("hidden");
       }
@@ -3226,9 +3437,21 @@
       }
     }
 
-    if (h.id === state.selectedHeroId && h.aiPhase === "idle") {
-      updateActiveHeroManual(h, dt);
-      return;
+    if (h.id === state.selectedHeroId && (h.aiPhase === "idle" || h.aiPhase === "walking")) {
+      const manualMove = keysPressed.has("KeyW") || keysPressed.has("KeyS") || keysPressed.has("KeyA") || keysPressed.has("KeyD") ||
+        keysPressed.has("ArrowUp") || keysPressed.has("ArrowDown") || keysPressed.has("ArrowLeft") || keysPressed.has("ArrowRight");
+      if (h.aiPhase === "idle" || manualMove) {
+        if (h.aiPhase === "walking") {
+          cancelHeroElevatorRequests(h.id);
+          h.assignedElevIdx = null;
+          h.waypoints = [];
+          h.targetRoomId = null;
+          if (h.targetSideQuestId) { h.targetSideQuestId = null; lastTicketSig = ""; }
+          h.aiPhase = "idle";
+        }
+        updateActiveHeroManual(h, dt);
+        return;
+      }
     }
 
     if (h.id === state.selectedHeroId && h.aiPhase === "working") {
@@ -3384,9 +3607,11 @@
 
     const activePlay = state.running && !state.paused && !MG.active;
     if (state.cutsceneOpen) {
+      _clearFreezeBackdrop();
       updateCutscene(rawDt);
       W3D.update(rawDt, state, elapsedSec);
     } else if (activePlay) {
+      _clearFreezeBackdrop();
       const dt = rawDt * state.speed;
       updateSimulation(dt);
       uiAccum += rawDt;
@@ -3395,14 +3620,14 @@
         updateHUD();
         updateCrewCardsUI();
         renderTicketsUI();
+        updateTrackerHUD();
       }
       W3D.update(rawDt, state, elapsedSec);
-    } else {
-      modalRenderAccum += rawDt;
-      if (modalRenderAccum >= 0.16) {
-        W3D.update(modalRenderAccum, state, elapsedSec);
-        modalRenderAccum = 0;
-      }
+    } else if (_modalFrameDirty) {
+      _modalFrameDirty = false;
+      modalRenderAccum = 0;
+      W3D.update(0.016, state, elapsedSec);
+      if (state.running && !state.dialogueOpen) _captureFreezeBackdrop();
     }
 
     requestAnimationFrame(loop);
@@ -3761,6 +3986,7 @@
     state.activeChallenge = null;
     state.storyAct = 1;
     state.activeMainQuestId = S ? S.QUESTS[0].id : null;
+    state.trackedQuestId = S ? S.QUESTS[0].id : null;
     state.completedQuests.clear();
     state.clues.clear();
     state.flags.clear();
@@ -3816,6 +4042,7 @@
       syncStoryMarkers();
       renderTicketsUI();
       updateCrewCardsUI();
+      updateTrackerHUD();
       updateHUD();
       const activeH = state.heroes.find((h) => h.id === state.selectedHeroId);
       if (activeH) {
@@ -3949,7 +4176,12 @@
 
     document.getElementById("btn-exit-swag").addEventListener("click", () => {
       if (state.storyMode && getActiveMainQuest()?.id === "q2_mirek") {
-        startStoryQuest("q2_mirek", true);
+        if (state.selectedHeroId === "mirek") {
+          switchActiveHero("maciek");
+          showStoryToast("PRZEŁĄCZONO NA [1] MAĆKA", "Podejdź do Mirka w Palarni albo kliknij [1]–[5]");
+        } else {
+          startStoryQuest("q2_mirek", false);
+        }
       } else {
         openMirekSmokeNegotiation(null, null);
       }
