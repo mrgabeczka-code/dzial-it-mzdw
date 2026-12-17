@@ -4,6 +4,7 @@
 
 window.MiniGames = {
   active: false,
+  currentType: null,
   timerId: null,
   extraTimers: [],
   cleanupFns: [],
@@ -24,6 +25,7 @@ window.MiniGames = {
 
   close() {
     this.active = false;
+    this.currentType = null;
     if (this.timerId) {
       clearInterval(this.timerId);
       this.timerId = null;
@@ -54,6 +56,7 @@ window.MiniGames = {
   start(type, ticket, onWin, onFail) {
     this.close();
     this.active = true;
+    this.currentType = type;
     const modal = document.getElementById("minigame-modal");
     const body = document.getElementById("minigame-body");
     const titleEl = document.getElementById("minigame-title");
@@ -118,41 +121,73 @@ window.MiniGames = {
   // --------------------------------------------------------------------------
   _runCanonDrag(titleEl, subEl, body, ticket, onWin) {
     titleEl.textContent = "🖨️ Ploter: Operacja na otwartym papierze";
-    subEl.textContent = "Przeciągnij POWOLI zacięty arkusz w prawo, a potem uruchom usługę wydruku w kolejności.";
+    subEl.textContent = "Przeciągnij POWOLI arkusz A0 (nie przekrocz czerwonej strefy napięcia!), potem wykonaj 4 kroki serwisowe.";
+
+    const extraSteps = [
+      "1. Odblokuj czujnik rolki",
+      "1. Zwolnij sprzęgło karetki",
+      "1. Podnieś docisk głowicy"
+    ];
+    const step1Label = extraSteps[Math.floor(Math.random() * extraSteps.length)];
+    const seqButtons = [
+      { id: "mg-sp-0", step: 0, label: step1Label },
+      { id: "mg-sp-1", step: 1, label: "2. Stop Spooler" },
+      { id: "mg-sp-2", step: 2, label: "3. Wyczyść kolejkę" },
+      { id: "mg-sp-3", step: 3, label: "4. Start Spooler" }
+    ];
+    const shuffledBtns = [...seqButtons].sort(() => Math.random() - 0.5);
 
     let stage = 1;
     let spoolerStep = 0;
 
     body.innerHTML = `
       <div class="mg-canon-speed" id="mg-canon-status">Krok 1/2: Chwyć arkusz A0 i przeciągaj powoli w prawo...</div>
+      <div class="mg-tension-wrap">
+        <div class="mg-tension-meta"><span>Napięcie papieru (limit: 0.44 px/ms)</span><strong id="mg-canon-tension-val">0%</strong></div>
+        <div class="mg-tension-bar"><div id="mg-canon-tension-fill"></div></div>
+      </div>
       <div class="mg-canon-track" id="mg-canon-track">
         <div class="mg-canon-arrow">➡➡➡ PRZECIĄGNIJ POWOLI WZDŁUŻ STRZAŁKI ➡➡➡</div>
         <div id="mg-canon-paper">📄 ARKUSZ A0<br><small>Chwyć mnie</small></div>
       </div>
       <div class="mg-spooler-controls">
-        <button class="mg-action-btn" id="mg-sp-1" disabled>1. Stop Spooler</button>
-        <button class="mg-action-btn" id="mg-sp-2" disabled>2. Wyczyść kolejkę</button>
-        <button class="mg-action-btn" id="mg-sp-3" disabled>3. Start Spooler</button>
+        ${shuffledBtns.map(b => `<button class="mg-action-btn" id="${b.id}" data-step="${b.step}" disabled>${b.label}</button>`).join("")}
       </div>
     `;
 
     const track = document.getElementById("mg-canon-track");
     const paper = document.getElementById("mg-canon-paper");
     const status = document.getElementById("mg-canon-status");
-    const b1 = document.getElementById("mg-sp-1");
-    const b2 = document.getElementById("mg-sp-2");
-    const b3 = document.getElementById("mg-sp-3");
+    const tenFill = document.getElementById("mg-canon-tension-fill");
+    const tenVal = document.getElementById("mg-canon-tension-val");
+    const spBtns = Array.from(body.querySelectorAll(".mg-action-btn"));
 
     let dragging = false;
     let startPointerX = 0;
     let paperLeft = 10;
     let lastX = 0;
     let lastT = 0;
+    let tensionPct = 0;
+
+    const setTension = (pct) => {
+      tensionPct = Math.max(0, Math.min(100, pct));
+      if (tenFill) {
+        tenFill.style.width = `${Math.round(tensionPct)}%`;
+        tenFill.style.backgroundColor = tensionPct >= 82 ? "#ef4444" : tensionPct >= 52 ? "#f59e0b" : "#10b981";
+      }
+      if (tenVal) tenVal.textContent = `${Math.round(tensionPct)}%`;
+    };
+
+    this._trackInterval(setInterval(() => {
+      if (!this.active || stage !== 1) return;
+      if (tensionPct > 0) setTension(tensionPct - 7);
+    }, 60));
 
     const resetPaper = (msg, err) => {
       dragging = false;
       paperLeft = 10;
       paper.style.left = "10px";
+      setTension(0);
       status.textContent = msg;
       status.style.color = err ? "#f87171" : "#94a3b8";
       if (err) window.SFX.error();
@@ -164,7 +199,7 @@ window.MiniGames = {
       startPointerX = e.clientX - paperLeft;
       lastX = e.clientX;
       lastT = performance.now();
-      status.textContent = "Ostrożnie... ciągnij płynnie i powoli!";
+      status.textContent = "Ostrożnie... obserwuj pasek napięcia!";
       status.style.color = "#38bdf8";
     };
 
@@ -174,9 +209,11 @@ window.MiniGames = {
       const dt = Math.max(8, now - lastT);
       const dx = Math.abs(e.clientX - lastX);
       const speed = dx / dt;
+      const maxSpeed = 0.44;
+      setTension(Math.max(tensionPct * 0.72, (speed / maxSpeed) * 100));
 
-      if (speed > 0.62) {
-        resetPaper("💥 SZARPNĄŁEŚ ZA SZYBKO! Papier A0 rozerwał się — zacznij od nowa!", true);
+      if (speed > maxSpeed) {
+        resetPaper("💥 SZARPNĄŁEŚ ZA SZYBKO (>0.44)! Papier A0 rozerwał się — zacznij od nowa!", true);
         return;
       }
 
@@ -191,14 +228,14 @@ window.MiniGames = {
       if (paperLeft >= maxLeft - 6) {
         dragging = false;
         stage = 2;
+        setTension(0);
         window.SFX.click();
         paper.innerHTML = "✅ WYJĘTO A0!";
         paper.style.background = "#10b981";
         paper.style.color = "#fff";
-        status.textContent = "Krok 2/2: Kliknij przyciski Spoolera w kolejności 1 → 2 → 3!";
+        status.textContent = "Krok 2/2: Kliknij przyciski serwisowe w kolejności 1 → 2 → 3 → 4 (są przemieszane)!";
         status.style.color = "#fde68a";
-        b1.disabled = false;
-        b1.classList.add("ready");
+        spBtns.forEach(b => { b.disabled = false; b.classList.add("ready"); });
       }
     };
 
@@ -212,27 +249,33 @@ window.MiniGames = {
       window.removeEventListener("pointerup", onUp);
     });
 
-    b1.onclick = () => {
-      if (stage !== 2 || spoolerStep !== 0) return;
-      spoolerStep = 1;
-      b1.disabled = true; b1.classList.remove("ready"); b1.classList.add("done");
-      b2.disabled = false; b2.classList.add("ready");
-      window.SFX.click();
-    };
-    b2.onclick = () => {
-      if (stage !== 2 || spoolerStep !== 1) return;
-      spoolerStep = 2;
-      b2.disabled = true; b2.classList.remove("ready"); b2.classList.add("done");
-      b3.disabled = false; b3.classList.add("ready");
-      window.SFX.click();
-    };
-    b3.onclick = () => {
-      if (stage !== 2 || spoolerStep !== 2) return;
-      b3.disabled = true; b3.classList.remove("ready"); b3.classList.add("done");
-      window.SFX.success();
-      this.close();
-      onWin && onWin("Ploter wyczyszczony i uruchomiony!");
-    };
+    spBtns.forEach((btn) => {
+      btn.onclick = () => {
+        if (stage !== 2) return;
+        const st = Number(btn.dataset.step);
+        if (st === spoolerStep) {
+          spoolerStep++;
+          btn.disabled = true;
+          btn.classList.remove("ready");
+          btn.classList.add("done");
+          window.SFX.click();
+          if (spoolerStep >= 4) {
+            window.SFX.success();
+            this.close();
+            onWin && onWin("Ploter wyczyszczony, czujnik odblokowany i Spooler uruchomiony!");
+          } else {
+            status.textContent = `Dobrze! Teraz wykonaj krok ${spoolerStep + 1}/4.`;
+            status.style.color = "#a7f3d0";
+          }
+        } else {
+          window.SFX.error();
+          status.textContent = `❌ Zła kolejność! Najpierw potrzebujesz kroku ${spoolerStep + 1}/4 — reset procedury!`;
+          status.style.color = "#f87171";
+          spoolerStep = 0;
+          spBtns.forEach(b => { b.disabled = false; b.classList.remove("done"); b.classList.add("ready"); });
+        }
+      };
+    });
   },
 
   // --------------------------------------------------------------------------
@@ -240,7 +283,14 @@ window.MiniGames = {
   // --------------------------------------------------------------------------
   _runUsbDeploy(titleEl, subEl, body, ticket, onWin, onFail) {
     titleEl.textContent = "💾 Wdrożenie USB (autounattend.xml)";
-    subEl.textContent = "Traf w 'Press F12 for Boot Menu' w oknie 1.5s, potem odhacz 3 właściwe pakiety (omijając format dysku)!";
+    subEl.textContent = "Traf w 'Press F12' w oknie 1.15s, potem dopasuj pakiety do wymogu działu (uwaga na 2 pułapki)!";
+
+    const edicts = [
+      { dept: "Standard Biura", rule: "Zaznacz dokładnie 3: Office LTSC, TeamViewer, Adobe Offline.", need: ["office", "tv", "adobe"], extra: null },
+      { dept: "Kadry / Płace", rule: "Zaznacz dokładnie 4: Office, TeamViewer, Adobe + Szyfrator Płatnika!", need: ["office", "tv", "adobe", "platnik"], extra: { id: "platnik", label: "🔐 Szyfrator Płatnika ZUS (wymagany dla Kadr)" } },
+      { dept: "Geodezja / Drogi", rule: "Zaznacz dokładnie 4: Office, TeamViewer, Adobe + Przeglądarka CAD Lite!", need: ["office", "tv", "adobe", "cad"], extra: { id: "cad", label: "📐 Przeglądarka CAD Lite (wymagana dla Geodezji)" } }
+    ];
+    const edict = edicts[Math.floor(Math.random() * edicts.length)];
 
     let phase = "boot";
 
@@ -248,6 +298,7 @@ window.MiniGames = {
       if (!this.active) return;
       phase = "boot";
       body.innerHTML = `
+        <div class="mg-edict-banner"><span>📜</span><span><strong>Wymóg działu (${edict.dept}):</strong> ${edict.rule}</span></div>
         <div class="mg-f12-screen">
           <div style="color:#94a3b8;font-size:12px;">Dell OptiPlex BIOS v2.14 • Pendrive USB w porcie...</div>
           <div id="mg-bios-msg" style="margin-top:12px;color:#38bdf8;font-weight:700;">Inicjalizacja POST... Czekaj na sygnał Boot Menu!</div>
@@ -258,10 +309,11 @@ window.MiniGames = {
       this._trackTimeout(setTimeout(() => {
         if (!this.active || phase !== "boot") return;
         phase = "f12window";
+        window.SFX.tickPulse(true);
         const slot = document.getElementById("mg-f12-slot");
         const msg = document.getElementById("mg-bios-msg");
         if (!slot || !msg) return;
-        msg.textContent = "⚡ KLIKNIJ TERAZ (1.5s)!";
+        msg.textContent = "⚡ KLIKNIJ LUB NACIŚNIJ [F12] (1.15s)!";
         msg.style.color = "#fbbf24";
         slot.innerHTML = `<button id="mg-f12-btn">Press F12 for Boot Menu</button>`;
 
@@ -284,7 +336,7 @@ window.MiniGames = {
           this._trackTimeout(setTimeout(() => {
             if (this.active) startBoot();
           }, 3000));
-        }, 1500));
+        }, 1150));
       }, 750));
     };
 
@@ -292,14 +344,18 @@ window.MiniGames = {
       const items = [
         { id: "office", label: "📦 Microsoft Office LTSC 2024 (Word / Excel)", trap: false },
         { id: "tv", label: "🖥️ TeamViewer QuickSupport MZDW", trap: false },
-        { id: "trap", label: "💀 Sformatuj dysk sieciowy (\\\\SERWER\\Finanse)", trap: true },
-        { id: "adobe", label: "📄 Adobe Acrobat Reader Offline", trap: false }
-      ].sort(() => Math.random() - 0.5);
+        { id: "adobe", label: "📄 Adobe Acrobat Reader Offline", trap: false },
+        { id: "trap1", label: "💀 Sformatuj dysk sieciowy (\\\\SERWER\\Finanse)", trap: true },
+        { id: "trap2", label: "☠️ Zainstaluj niepodpisany Crack_PDF.exe", trap: true }
+      ];
+      if (edict.extra) items.push({ id: edict.extra.id, label: edict.extra.label, trap: false });
+      items.sort(() => Math.random() - 0.5);
 
       body.innerHTML = `
+        <div class="mg-edict-banner"><span>📜</span><span><strong>Wymóg działu (${edict.dept}):</strong> ${edict.rule}</span></div>
         <div class="mg-f12-screen" style="text-align:left;">
           <div style="color:#10b981;font-weight:800;margin-bottom:6px;">✅ Boot Menu: autounattend.xml załadowany!</div>
-          <div style="color:#cbd5e1;font-size:12px;">Zaznacz dokładnie 3 potrzebne programy i unikaj pułapki:</div>
+          <div style="color:#cbd5e1;font-size:12px;">Odhacz dokładnie wymagane pakiety (${edict.need.length}) i omiń obie pułapki:</div>
           <div class="mg-check-list">
             ${items.map(it => `
               <label class="mg-check-row ${it.trap ? "trap" : ""}">
@@ -318,23 +374,25 @@ window.MiniGames = {
       document.getElementById("mg-usb-go").onclick = () => {
         const chks = Array.from(document.querySelectorAll(".mg-usb-chk"));
         const checked = chks.filter(c => c.checked);
-        const trapHit = checked.some(c => c.dataset.trap === "true");
+        const trapHit = checked.find(c => c.dataset.trap === "true");
         const err = document.getElementById("mg-usb-err");
 
         if (trapHit) {
           window.SFX.alarm();
           this.close();
-          onFail && onFail("Zaznaczyłeś Sformatuj dysk sieciowy!");
+          onFail && onFail(`Kliknąłeś pułapkę: ${trapHit.value === "trap2" ? "niepodpisany Crack_PDF.exe" : "Sformatuj dysk sieciowy"}!`);
           return;
         }
-        if (checked.length !== 3) {
+        const picked = checked.map(c => c.value).sort().join(",");
+        const wanted = [...edict.need].sort().join(",");
+        if (picked !== wanted) {
           window.SFX.error();
-          err.textContent = "Musisz zaznaczyć wszystkie 3 wymagane aplikacje (Office, TeamViewer, Adobe Offline)!";
+          err.textContent = `Zły zestaw dla działu ${edict.dept}! Wymagane dokładnie ${edict.need.length} wskazane pakiety.`;
           return;
         }
         window.SFX.success();
         this.close();
-        onWin && onWin("Nowe stanowisko wdrożone z pendrive'a!");
+        onWin && onWin(`Nowe stanowisko (${edict.dept}) wdrożone z pendrive'a!`);
       };
     };
 
@@ -358,7 +416,8 @@ window.MiniGames = {
     titleEl.textContent = "Głuchy telefon z Rejonu";
     subEl.textContent = "Zadawaj spokojne pytania, żeby odkryć przyczynę i przywrócić połączenie.";
 
-    let timeLeft = 22;
+    const maxTime = 18;
+    let timeLeft = maxTime;
     let stage = 0;
 
     const stages = [
@@ -367,8 +426,8 @@ window.MiniGames = {
         prompt: "Panie Maćku, nic nie działa, wszystko zniknęło!",
         options: [
           { icon: "🔌", tag: "Prąd", text: "„Czy na listwie pod biurkiem świeci się czerwony przycisk?”", ok: true, reply: "Tak, listwa świeci! Komputer działa, ale system nie ładuje." },
-          { icon: "💻", tag: "Konsola", text: "„Proszę otworzyć cmd i wpisać ipconfig /all”", ok: false, reply: "Gdzie?! Jakie pekonfig?! Nic tu nie rozumiem! (−4s)" },
-          { icon: "⚡", tag: "Ryzyko", text: "„Proszę zrestartować bezpieczniki na korytarzu”", ok: false, reply: "Wyłączył światło całej księgowości! (−4s)" }
+          { icon: "💻", tag: "Konsola", text: "„Proszę otworzyć cmd i wpisać ipconfig /all”", ok: false, reply: "Gdzie?! Jakie pekonfig?! Nic tu nie rozumiem! (−5s)" },
+          { icon: "⚡", tag: "Ryzyko", text: "„Proszę zrestartować bezpieczniki na korytarzu”", ok: false, reply: "Wyłączył światło całej księgowości! (−5s)" }
         ]
       },
       {
@@ -376,8 +435,8 @@ window.MiniGames = {
         prompt: "Listwa świeci, monitor działa. Co jeszcze sprawdzić?",
         options: [
           { icon: "🌐", tag: "Sieć", text: "„Czy obok zegara widać szarą kulę ziemską?”", ok: true, reply: "Tak! Jest kula ziemska i błąd połączenia z centralą!" },
-          { icon: "🧻", tag: "Przesąd", text: "„Proszę przetrzeć kabel od monitora suchą szmatką”", ok: false, reply: "Przetarłem, dalej nic! Tracę cierpliwość! (−4s)" },
-          { icon: "⌨️", tag: "Hasło", text: "„Czy na pewno ma Pan włączony Caps Lock?”", ok: false, reply: "Co ma Caps Lock do sieci?! (−4s)" }
+          { icon: "🧻", tag: "Przesąd", text: "„Proszę przetrzeć kabel od monitora suchą szmatką”", ok: false, reply: "Przetarłem, dalej nic! Tracę cierpliwość! (−5s)" },
+          { icon: "⌨️", tag: "Hasło", text: "„Czy na pewno ma Pan włączony Caps Lock?”", ok: false, reply: "Co ma Caps Lock do sieci?! (−5s)" }
         ]
       },
       {
@@ -385,8 +444,8 @@ window.MiniGames = {
         prompt: "Połączenie zdalne z Rejonem padło. Wybierz naprawę:",
         options: [
           { icon: "🔧", tag: "Naprawa", text: "Zrestartuj tunel VPN dla Rejonu", ok: true, reply: "Tunel podniesiony! Rejon wrócił online." },
-          { icon: "🗑️", tag: "Awaria", text: "Wyłącz główny interfejs sieciowy w centrali", ok: false, reply: "Odciąłeś pozostałe rejony! (−4s)" },
-          { icon: "📄", tag: "Żart", text: "Wyślij PDF z instrukcją po łacinie", ok: false, reply: "Pracownik rzucił słuchawką o biurko! (−4s)" }
+          { icon: "🗑️", tag: "Awaria", text: "Wyłącz główny interfejs sieciowy w centrali", ok: false, reply: "Odciąłeś pozostałe rejony! (−5s)" },
+          { icon: "📄", tag: "Żart", text: "Wyślij PDF z instrukcją po łacinie", ok: false, reply: "Pracownik rzucił słuchawką o biurko! (−5s)" }
         ]
       }
     ];
@@ -400,7 +459,7 @@ window.MiniGames = {
       body.innerHTML = `
         <div class="rpg-mg-timer-row">
           <div class="rpg-mg-timer-meta"><span>Czas rozmowy</span><strong id="mg-ph-t">${timeLeft}s</strong></div>
-          <div class="rpg-mg-bar"><div id="mg-ph-bar" class="rpg-mg-bar-fill" style="width:${Math.max(0, (timeLeft / 22) * 100)}%"></div></div>
+          <div class="rpg-mg-bar"><div id="mg-ph-bar" class="rpg-mg-bar-fill" style="width:${Math.max(0, (timeLeft / maxTime) * 100)}%"></div></div>
           <div class="rpg-dots">${dots}</div>
         </div>
         <div class="rpg-mg-hero">
@@ -443,7 +502,7 @@ window.MiniGames = {
         }
       } else {
         window.SFX.error();
-        timeLeft = Math.max(1, timeLeft - 4);
+        timeLeft = Math.max(1, timeLeft - 5);
         render(opt.reply, true);
       }
     };
@@ -462,10 +521,11 @@ window.MiniGames = {
     this.timerId = setInterval(() => {
       if (!this.active) return;
       timeLeft -= 1;
+      if (timeLeft > 0 && timeLeft <= 6) window.SFX.tickPulse(timeLeft <= 3);
       const tEl = document.getElementById("mg-ph-t");
       const bEl = document.getElementById("mg-ph-bar");
       if (tEl) tEl.textContent = `${Math.max(0, timeLeft)}s`;
-      if (bEl) bEl.style.width = `${Math.max(0, (timeLeft / 22) * 100)}%`;
+      if (bEl) bEl.style.width = `${Math.max(0, (timeLeft / maxTime) * 100)}%`;
       if (timeLeft <= 0) {
         window.SFX.error();
         this.close();
@@ -478,8 +538,8 @@ window.MiniGames = {
   // 4. PATCHPANEL / SIEĆ MIKROTIK (klasyczna mini-gra 4 par VLAN)
   // --------------------------------------------------------------------------
   _runPatchPanel(titleEl, subEl, body, ticket, onWin, onFail) {
-    titleEl.textContent = "🔌 PATCHPANEL / MIKROTIK (4 VLAN-y)";
-    subEl.textContent = "Połącz wszystkie 4 kable VLAN z właściwymi portami w 12 sekund!";
+    titleEl.textContent = "🔌 PATCHPANEL / MIKROTIK (Cross-Wire)";
+    subEl.textContent = "Połącz 4 VLAN-y w 11 sekund — czytaj wyjątek awaryjnego przełączenia portów!";
 
     const sources = [
       { id: "red", label: "VLAN 10 (Finanse)", color: "#ef4444" },
@@ -487,20 +547,33 @@ window.MiniGames = {
       { id: "green", label: "VLAN 30 (Geodezja)", color: "#10b981" },
       { id: "amber", label: "VLAN 99 (Mgmt / Zabbix)", color: "#f59e0b" }
     ];
-    const targets = [
-      { id: "green", label: "Port eth3 [VLAN 30]" },
-      { id: "amber", label: "Port eth4 [VLAN 99]" },
-      { id: "red", label: "Port eth1 [VLAN 10]" },
-      { id: "blue", label: "Port eth2 [VLAN 20]" }
+    // Losowa zamiana portów (inspiracja: Keep Talking and Nobody Explodes!)
+    const swaps = [
+      { a: "blue", b: "amber", note: "Awaria eth2: dziś VLAN 20 → Port eth4, a VLAN 99 → Port eth2!" },
+      { a: "red", b: "green", note: "Zwarcie eth1: dziś VLAN 10 → Port eth3, a VLAN 30 → Port eth1!" },
+      { a: "green", b: "amber", note: "Przepięcie eth3: dziś VLAN 30 → Port eth4, a VLAN 99 → Port eth3!" }
     ];
+    const tw = swaps[Math.floor(Math.random() * swaps.length)];
+    const expectedPort = { red: "red", blue: "blue", green: "green", amber: "amber" };
+    expectedPort[tw.a] = tw.b;
+    expectedPort[tw.b] = tw.a;
+
+    const targets = [
+      { id: "green", label: "Port eth3 [domyślnie VLAN 30]" },
+      { id: "amber", label: "Port eth4 [domyślnie VLAN 99]" },
+      { id: "red", label: "Port eth1 [domyślnie VLAN 10]" },
+      { id: "blue", label: "Port eth2 [domyślnie VLAN 20]" }
+    ].sort(() => Math.random() - 0.5);
 
     let selectedSrc = null;
     const matched = new Set();
-    let timeLeft = 12.0;
+    let timeLeft = 11.0;
+    let lastTickSec = 6;
 
     body.innerHTML = `
+      <div class="mg-edict-banner danger"><span>⚡</span><span><strong>Wyjątek krosowy:</strong> ${tw.note}</span></div>
       <div class="mg-patch">
-        <div class="mg-ad-timer">Limit czasu: <span id="mg-pp-time">12.0s</span></div>
+        <div class="mg-ad-timer">Limit czasu: <span id="mg-pp-time">11.0s</span></div>
         <div class="mg-patch-cols">
           <div class="mg-patch-col">
             <div class="mg-col-title">Kable ze ściany</div>
@@ -511,7 +584,7 @@ window.MiniGames = {
             ${targets.map(t => `<button class="mg-port-btn dst" data-id="${t.id}">${t.label}</button>`).join("")}
           </div>
         </div>
-        <div id="mg-pp-status" class="mg-status-msg">Wybierz kabel po lewej stronie.</div>
+        <div id="mg-pp-status" class="mg-status-msg">Wybierz kabel po lewej i zastosuj wyjątek krosowy!</div>
       </div>
     `;
 
@@ -521,6 +594,11 @@ window.MiniGames = {
     this.timerId = setInterval(() => {
       if (!this.active) return;
       timeLeft -= 0.1;
+      const ceilSec = Math.ceil(timeLeft);
+      if (timeLeft <= 5.0 && ceilSec < lastTickSec && ceilSec > 0) {
+        lastTickSec = ceilSec;
+        window.SFX.tickPulse(timeLeft <= 2.5);
+      }
       if (timeLeft <= 0) {
         window.SFX.error();
         this.close();
@@ -537,14 +615,14 @@ window.MiniGames = {
         body.querySelectorAll(".mg-port-btn.src").forEach(b => b.classList.remove("selected"));
         btn.classList.add("selected");
         selectedSrc = btn.dataset.id;
-        statusEl.textContent = "Kliknij pasujący port po prawej!";
+        statusEl.textContent = "Kliknij właściwy port po prawej (sprawdź regułę powyżej)!";
       });
     });
 
     body.querySelectorAll(".mg-port-btn.dst").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (!selectedSrc || matched.has(btn.dataset.id)) return;
-        if (btn.dataset.id === selectedSrc) {
+        if (!selectedSrc || btn.classList.contains("done")) return;
+        if (btn.dataset.id === expectedPort[selectedSrc]) {
           window.SFX.click();
           matched.add(selectedSrc);
           body.querySelector(`.mg-port-btn.src[data-id="${selectedSrc}"]`).classList.add("done");
@@ -554,12 +632,12 @@ window.MiniGames = {
           if (matched.size === 4) {
             window.SFX.success();
             this.close();
-            onWin("Wszystkie 4 VLAN-y na MikroTiku działają! (+50% bonusu)");
+            onWin("Wszystkie 4 VLAN-y skrosowane zgodnie z wyjątkiem! (+50% bonusu)");
           }
         } else {
           window.SFX.error();
-          timeLeft = Math.max(0.5, timeLeft - 2.5);
-          statusEl.textContent = "Zły port! (-2.5s)";
+          timeLeft = Math.max(0.5, timeLeft - 3.0);
+          statusEl.textContent = "Zły port (sprawdź zamianę w banerze)! (-3.0s)";
         }
       });
     });
@@ -570,10 +648,12 @@ window.MiniGames = {
   // --------------------------------------------------------------------------
   _runTinderAD(titleEl, subEl, body, ticket, onWin, onFail) {
     titleEl.textContent = "🔐 Tinder w tle, pożar w Active Directory";
-    subEl.textContent = "Wyszukaj konto Księgowej, odhacz 'Account is locked out' i kliknij Apply — odsuwając okna Tindera/FB co 2s!";
+    subEl.textContent = "Wyszukaj konto, wybierz AKTYWNE (nie archiwalny duplikat!), odhacz blokadę i kliknij Apply — odsuwając okna co 1.5s!";
 
-    let timeLeft = 22;
+    const maxTime = 20;
+    let timeLeft = maxTime;
     let userFound = false;
+    let rightAcc = false;
     let unlocked = false;
     let popupId = 0;
 
@@ -584,28 +664,35 @@ window.MiniGames = {
       { app: "📘 Facebook", text: "Kolega z Rejonu oznaczył Cię w poście o serwerowni!" }
     ];
 
+    const accRows = [
+      { id: "real", email: "j.nowak@mzdw.pl", tag: "Aktywne • Zablokowane", ok: true },
+      { id: "decoy", email: "j.nowak_old@mzdw.pl", tag: "Archiwum 2022", ok: false }
+    ].sort(() => Math.random() - 0.5);
+
     body.innerHTML = `
       <div class="mg-pressure-wrap">
-        <div class="mg-pressure-label">Czas przed wysyłką przelewów: <span id="mg-ad-t">22s</span></div>
+        <div class="mg-pressure-label">Czas przed wysyłką przelewów: <span id="mg-ad-t">${maxTime}s</span></div>
         <div class="mg-bar-bg"><div id="mg-ad-bar" class="mg-bar-fill danger" style="width:100%"></div></div>
       </div>
       <div class="mg-split-ad">
         <div class="mg-social-col">
           <div style="font-weight:800;color:#f472b6;margin-bottom:6px;">📱 Rozpraszacze Mirka</div>
           <div style="font-size:12px;color:#cbd5e1;line-height:1.4;">
-            Co 2 sekundy wyskakują okna Tindera i FB na przycisk <b>Apply</b>!<br><br>
-            Przesuwaj je w lewo/prawo lub kliknij ✕, żeby dokończyć robotę w AD.
+            Co <b>1.5s</b> wyskakują okna Tindera i FB na przycisk <b>Apply</b>!<br><br>
+            Uważaj też na archiwalne konto <b>_old</b> — kliknięcie kosztuje <b>−3s</b>.
           </div>
           <div id="mg-social-count" style="margin-top:12px;font-size:11px;color:#fde68a;">Status: Czysto (chwilowo)...</div>
         </div>
         <div class="mg-ad-win" id="mg-ad-win">
           <div style="font-weight:800;color:#38bdf8;margin-bottom:8px;">🪟 Active Directory Users & Computers</div>
-          <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
             <input id="mg-ad-search-inp" type="text" value="Janina Nowak (Księgowa)" readonly style="flex:1;background:#1e293b;color:#fff;border:1px solid #475569;border-radius:4px;padding:4px 6px;font-size:12px;">
             <button id="mg-ad-find-btn" class="ch-btn" style="padding:4px 10px;">🔍 Szukaj</button>
           </div>
-          <div id="mg-ad-user-box" style="opacity:0.4;pointer-events:none;border-top:1px solid #334155;padding-top:8px;">
-            <div style="font-size:12px;margin-bottom:6px;">Konto: <b>j.nowak@mzdw.pl</b> (Zablokowane)</div>
+          <div id="mg-ad-pick-wrap" class="mg-ad-pick-list" style="display:none;">
+            ${accRows.map(a => `<button type="button" class="mg-ad-acc-btn" data-ok="${a.ok}"><span><b>${a.email}</b></span><small>${a.tag}</small></button>`).join("")}
+          </div>
+          <div id="mg-ad-user-box" style="opacity:0.35;pointer-events:none;border-top:1px solid #334155;padding-top:8px;">
             <label class="mg-check-row" style="margin-bottom:10px;">
               <input type="checkbox" id="mg-ad-lock-chk" checked>
               <span>Account is locked out (odhacz!)</span>
@@ -620,6 +707,7 @@ window.MiniGames = {
     `;
 
     const adWin = document.getElementById("mg-ad-win");
+    const pickWrap = document.getElementById("mg-ad-pick-wrap");
     const userBox = document.getElementById("mg-ad-user-box");
     const findBtn = document.getElementById("mg-ad-find-btn");
     const lockChk = document.getElementById("mg-ad-lock-chk");
@@ -628,16 +716,34 @@ window.MiniGames = {
 
     findBtn.onclick = () => {
       userFound = true;
-      userBox.style.opacity = "1";
-      userBox.style.pointerEvents = "auto";
+      pickWrap.style.display = "flex";
       findBtn.disabled = true;
-      findBtn.textContent = "Znaleziono";
+      findBtn.textContent = "Wybierz konto";
       window.SFX.click();
     };
 
+    pickWrap.querySelectorAll(".mg-ad-acc-btn").forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.dataset.ok === "true") {
+          rightAcc = true;
+          btn.classList.add("selected");
+          pickWrap.querySelectorAll(".mg-ad-acc-btn").forEach(b => b.disabled = true);
+          userBox.style.opacity = "1";
+          userBox.style.pointerEvents = "auto";
+          window.SFX.click();
+        } else {
+          btn.classList.add("decoy-hit");
+          timeLeft = Math.max(1, timeLeft - 3);
+          window.SFX.error();
+          const sc = document.getElementById("mg-social-count");
+          if (sc) sc.textContent = "❌ Archiwalne konto! Wybierz j.nowak@mzdw.pl (−3s)";
+        }
+      };
+    });
+
     lockChk.onchange = () => {
       unlocked = !lockChk.checked;
-      applyBtn.disabled = !unlocked;
+      applyBtn.disabled = !(rightAcc && unlocked);
       window.SFX.click();
     };
 
@@ -648,10 +754,10 @@ window.MiniGames = {
     };
 
     applyBtn.onclick = () => {
-      if (!userFound || !unlocked) return;
+      if (!userFound || !rightAcc || !unlocked) return;
       window.SFX.success();
       this.close();
-      onWin && onWin("Konto Księgowej odblokowane mimo Tindera w tle!");
+      onWin && onWin("Właściwe konto Księgowej odblokowane mimo Tindera w tle!");
     };
 
     const spawnPopup = () => {
@@ -684,16 +790,17 @@ window.MiniGames = {
       window.SFX.ticket();
     };
 
-    this._trackTimeout(setTimeout(spawnPopup, 1200));
-    this._trackInterval(setInterval(spawnPopup, 2100));
+    this._trackTimeout(setTimeout(spawnPopup, 900));
+    this._trackInterval(setInterval(spawnPopup, 1550));
 
     this.timerId = setInterval(() => {
       if (!this.active) return;
       timeLeft -= 1;
+      if (timeLeft > 0 && timeLeft <= 5) window.SFX.tickPulse(timeLeft <= 3);
       const tEl = document.getElementById("mg-ad-t");
       const bEl = document.getElementById("mg-ad-bar");
       if (tEl) tEl.textContent = `${Math.max(0, timeLeft)}s`;
-      if (bEl) bEl.style.width = `${Math.max(0, (timeLeft / 22) * 100)}%`;
+      if (bEl) bEl.style.width = `${Math.max(0, (timeLeft / maxTime) * 100)}%`;
       if (timeLeft <= 0) {
         window.SFX.error();
         this.close();
@@ -789,14 +896,16 @@ window.MiniGames = {
   // --------------------------------------------------------------------------
   _runProxmoxDrag(titleEl, subEl, body, ticket, onWin) {
     titleEl.textContent = "🖥️ Balansowanie klastra Proxmox VE";
-    subEl.textContent = "Przeciągaj VM-ki (lub kliknij VM → kliknij Node), aby żaden serwer nie przekroczył 85% RAM (40 GB / 48 GB)!";
+    subEl.textContent = "Przeciągaj VM-ki (lub kliknij VM → Node), aby żaden serwer nie przekroczył 78% RAM (37 / 48 GB)!";
 
     const cap = 48;
+    const maxPct = 78;
     const vms = [
       { id: "ad", name: "AD DC01", gb: 20, node: 1 },
       { id: "fs", name: "Serwer Plików", gb: 24, node: 1 },
       { id: "waz", name: "Wazuh SIEM", gb: 20, node: 1 },
       { id: "zab", name: "Zabbix", gb: 16, node: 2 },
+      { id: "mail", name: "Mail Relay", gb: 8, node: 2 },
       { id: "eset", name: "ESET Protect", gb: 16, node: 3 }
     ];
     let selectedVmId = null;
@@ -804,14 +913,14 @@ window.MiniGames = {
     const render = () => {
       if (!this.active) return;
       const loads = [1, 2, 3].map(n => vms.filter(v => v.node === n).reduce((a, b) => a + b.gb, 0));
-      const allOk = loads.every(gb => (gb / cap) * 100 <= 85);
+      const allOk = loads.every(gb => Math.round((gb / cap) * 100) <= maxPct);
 
       body.innerHTML = `
         <div class="mg-proxmox-cols">
           ${[1, 2, 3].map((n, idx) => {
             const gb = loads[idx];
             const pct = Math.round((gb / cap) * 100);
-            const hot = pct > 85;
+            const hot = pct > maxPct;
             const nodeVms = vms.filter(v => v.node === n);
             return `
               <div class="mg-node-col ${hot ? "overload" : ""}" data-node="${n}">
@@ -834,7 +943,7 @@ window.MiniGames = {
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span style="font-size:12px;color:${allOk ? "#34d399" : "#fbbf24"};">
-            ${allOk ? "✅ Klaster zbalansowany (wszystkie Node <= 85%)!" : "⚠️ Node nie może przekroczyć 85% RAM!"}
+            ${allOk ? `✅ Klaster zbalansowany (wszystkie Node ≤ ${maxPct}% / 37 GB)!` : `⚠️ Każdy Node musi mieć ≤ ${maxPct}% RAM (37 GB)!`}
           </span>
           <button id="mg-pbs-btn" class="primary-btn" ${allOk ? "" : "disabled"}>💾 Odpal Backup PBS</button>
         </div>
@@ -999,48 +1108,77 @@ window.MiniGames = {
   },
 
   // --------------------------------------------------------------------------
-  // 9. DANIEL: Biurko Kierownika (styl Papers, Please — 3 dokumenty)
+  // 9. DANIEL: Biurko Kierownika (styl Papers, Please — 4 dokumenty + Rozkaz dnia)
   // --------------------------------------------------------------------------
   _runPapers3(titleEl, subEl, body, ticket, onWin, onFail) {
     titleEl.textContent = "📋 Biurko Kierownika (Papers, Please)";
-    subEl.textContent = "Sprawdź stos 3 pilnych pism pod kątem błędów formalnych (pieczątka, kwota, RODO/KRI)!";
+    subEl.textContent = "Sprawdź stos 4 dokumentów zgodnie z dzisiejszym Rozkazem dnia IOD! Skróty: [1] Zatwierdź, [2] Odesłanie.";
+
+    const edicts = [
+      "Rok budżetowy musi być 2026, kwoty bez zerowych literówek, pieczątka Dyrektora i klauzula KRI/RODO obowiązkowe.",
+      "Każde pismo powyżej 15 000 PLN wymaga podpisu Głównej Księgowej. Dokumenty z datą 2025 odsyłaj DO POPRAWKI!"
+    ];
+    const edict = edicts[Math.floor(Math.random() * edicts.length)];
+    const badFlags = [true, false, Math.random() < 0.5, Math.random() < 0.5].sort(() => Math.random() - 0.5);
 
     const docs = [
       {
         title: "Wniosek nr 1/IT: Zakup monitorów Dell",
         rows: [
           { k: "Wnioskodawca", v: "Daniel (Kierownik IT)", bad: false },
-          { k: "Podpis i pieczątka Dyrektora", v: Math.random() < 0.5 ? "Brak pieczątki!" : "Podpisano + Pieczęć", bad: null },
-          { k: "Budżet Działu IT", v: "14 400 PLN (Zgodny)", bad: false }
+          { k: "Podpis i pieczątka Dyrektora", v: badFlags[0] ? "Brak pieczątki!" : "Podpisano + Pieczęć", bad: badFlags[0] },
+          { k: "Budżet i rok", v: "14 400 PLN • 2026", bad: false }
         ]
       },
       {
         title: "Pismo od IOD: Kontrola RODO i KRI/KSC",
         rows: [
           { k: "Rejestr incydentów", v: "Aktualny", bad: false },
-          { k: "Klauzula RODO / KRI Art. 20", v: Math.random() < 0.5 ? "Brak klauzuli KRI/RODO!" : "Załączona prawidłowo", bad: null },
-          { k: "Ważność haseł AD", v: "Zgodna (30 dni)", bad: false }
+          { k: "Klauzula RODO / KRI Art. 20", v: badFlags[1] ? "Brak klauzuli KRI/RODO!" : "Załączona prawidłowo", bad: badFlags[1] },
+          { k: "Data pisma", v: "2026-12-17", bad: false }
         ]
       },
       {
         title: "Faktura VAT: Licencje Proxmox / ESET",
         rows: [
           { k: "Kontrahent", v: "MZDW Centrala", bad: false },
-          { k: "Kwota brutto vs netto", v: Math.random() < 0.5 ? "Błąd: 42 000 zamiast 420 000 PLN!" : "Zgodna: 42 000 PLN", bad: null },
-          { k: "Termin płatności", v: "14 dni", bad: false }
+          { k: "Kwota brutto vs netto", v: badFlags[2] ? "Błąd: 42 000 zamiast 420 000 PLN!" : "Zgodna: 42 000 PLN", bad: badFlags[2] },
+          { k: "Podpis Głównej Księgowej", v: "Podpisano (OK)", bad: false }
+        ]
+      },
+      {
+        title: "Aneks nr 4: Serwis plotera i materiałów A0",
+        rows: [
+          { k: "Rok budżetowy / data", v: badFlags[3] ? "2025-11-04 (przedawniony!)" : "2026-12-11 (aktualny)", bad: badFlags[3] },
+          { k: "Kwota umowy", v: "9 800 PLN (Zgodna)", bad: false },
+          { k: "Pieczątka Dyrektora", v: "Podpisano + Pieczęć", bad: false }
         ]
       }
     ];
 
     docs.forEach(d => {
-      d.rows.forEach(r => {
-        if (r.bad === null) r.bad = r.v.includes("Brak") || r.v.includes("Błąd");
-      });
       d.valid = !d.rows.some(r => r.bad);
     });
 
     let idx = 0;
     let mistakes = 0;
+
+    const stampDoc = (approve) => {
+      if (!this.active || idx >= docs.length) return;
+      const d = docs[idx];
+      if ((approve && d.valid) || (!approve && !d.valid)) window.SFX.stamp();
+      else { window.SFX.error(); mistakes++; }
+      idx++;
+      renderDoc();
+    };
+
+    const onKey = (ev) => {
+      if (!this.active) return;
+      if (ev.key === "1") stampDoc(true);
+      else if (ev.key === "2") stampDoc(false);
+    };
+    window.addEventListener("keydown", onKey);
+    this._onCleanup(() => window.removeEventListener("keydown", onKey));
 
     const renderDoc = () => {
       if (idx >= docs.length) {
@@ -1057,8 +1195,9 @@ window.MiniGames = {
       const d = docs[idx];
       const dots = docs.map((_, i) => `<span class="rpg-dot ${i < idx ? "done" : i === idx ? "active" : ""}"></span>`).join("");
       body.innerHTML = `
+        <div class="mg-edict-banner"><span>📜</span><span><strong>Rozkaz dnia IOD:</strong> ${edict}</span></div>
         <div class="rpg-mg-timer-row">
-          <div class="rpg-mg-timer-meta"><span>Dokument ${idx + 1}/${docs.length}</span><strong>Błędy: ${mistakes}</strong></div>
+          <div class="rpg-mg-timer-meta"><span>Dokument ${idx + 1}/${docs.length}</span><strong>Błędy: ${mistakes} / 1 dop.</strong></div>
           <div class="rpg-mg-bar"><div class="rpg-mg-bar-fill" style="width:${(idx / docs.length) * 100}%"></div></div>
           <div class="rpg-dots">${dots}</div>
         </div>
@@ -1078,18 +1217,8 @@ window.MiniGames = {
         </div>
       `;
 
-      document.getElementById("mg-doc-ok").onclick = () => {
-        if (d.valid) window.SFX.stamp();
-        else { window.SFX.error(); mistakes++; }
-        idx++;
-        renderDoc();
-      };
-      document.getElementById("mg-doc-bad").onclick = () => {
-        if (!d.valid) window.SFX.stamp();
-        else { window.SFX.error(); mistakes++; }
-        idx++;
-        renderDoc();
-      };
+      document.getElementById("mg-doc-ok").onclick = () => stampDoc(true);
+      document.getElementById("mg-doc-bad").onclick = () => stampDoc(false);
     };
 
     renderDoc();
@@ -1110,21 +1239,25 @@ window.MiniGames = {
       {
         ask: "Za 2 minuty zarząd! Dlaczego PDF się nie otwiera na rzutniku?!",
         safe: "„To globalna aktualizacja z centrali, już wdrażamy obejście!”",
+        neutral: "„Zaraz poproszę kolegów, żeby zerknęli z piętra.”",
         suicide: "„Bo Pan Dyrektor kliknął nie ten kabel przy stole!”"
       },
       {
         ask: "A dlaczego ten komputer myśli tak wolno przy prezentacji?!",
         safe: "„Indeksuje się bezpieczny moduł w tle, zaraz przyspieszy!”",
+        neutral: "„Chwilę to potrwa, może kawę w międzyczasie?”",
         suicide: "„Bo ma Pan otwarte 80 zakładek z ogłoszeniami aut!”"
       },
       {
         ask: "Kto w ogóle zatwierdził taki system wydruku i sieć?!",
         safe: "„To standard wojewódzki, już przygotowuję notatkę naprawczą!”",
+        neutral: "„Sprawdzimy to spokojnie w poniedziałek rano.”",
         suicide: "„Wszyscy wiedzieli, że to padnie, ale nie było budżetu!”"
       },
       {
         ask: "Czy możemy zaczynać spotkanie, czy wszystko wybuchnie?!",
         safe: "„Proszę zaczynać, czuwamy i kopia zapasowa jest gotowa!”",
+        neutral: "„Powinno wytrzymać, chyba że przyjdzie jakiś mail...”",
         suicide: "„Lepiej niech Pan przełoży naradę na przyszły tydzień!”"
       }
     ];
@@ -1133,9 +1266,11 @@ window.MiniGames = {
     const renderQuestion = () => {
       if (!this.active) return;
       const q = questions[qIdx % questions.length];
-      curOpts = Math.random() < 0.5
-        ? [{ text: q.safe, ok: true, tag: "Dyplomacja", icon: "🛡️" }, { text: q.suicide, ok: false, tag: "Ryzyko", icon: "💥" }]
-        : [{ text: q.suicide, ok: false, tag: "Ryzyko", icon: "💥" }, { text: q.safe, ok: true, tag: "Dyplomacja", icon: "🛡️" }];
+      curOpts = [
+        { text: q.safe, kind: "safe", tag: "Dyplomacja", icon: "🛡️" },
+        { text: q.neutral, kind: "neutral", tag: "Unik", icon: "🤷" },
+        { text: q.suicide, kind: "suicide", tag: "Ryzyko", icon: "💥" }
+      ].sort(() => Math.random() - 0.5);
 
       const box = document.getElementById("mg-dir-q");
       if (!box) return;
@@ -1165,17 +1300,22 @@ window.MiniGames = {
 
     const pickDir = (idx) => {
       if (!this.active || !curOpts[idx]) return;
-      const ok = curOpts[idx].ok;
+      const kind = curOpts[idx].kind;
       const st = document.getElementById("mg-dir-status");
-      if (ok) {
+      if (kind === "safe") {
         window.SFX.click();
         if (ticket && ticket.onStressDelta) ticket.onStressDelta(-5);
-        if (st) { st.className = "rpg-mg-feedback ok"; st.textContent = "✅ Dyrektor uspokojony — naprawa leci w tle!"; }
+        if (st) { st.className = "rpg-mg-feedback ok"; st.textContent = "✅ Dyrektor uspokojony (−5% stresu) — naprawa leci w tle!"; }
+      } else if (kind === "neutral") {
+        window.SFX.error();
+        pausedFor = 0.7;
+        if (ticket && ticket.onStressDelta) ticket.onStressDelta(6);
+        if (st) { st.className = "rpg-mg-feedback err"; st.textContent = "😬 Unik nie przekonał Dyrektora (+6% stresu, krótka pauza)."; }
       } else {
         window.SFX.alarm();
-        pausedFor = 1.6;
+        pausedFor = 2.6;
         if (ticket && ticket.onStressDelta) ticket.onStressDelta(40);
-        if (st) { st.className = "rpg-mg-feedback err"; st.textContent = "💥 Stres Dyrektora +40%! Naprawa wstrzymana na chwilę!"; }
+        if (st) { st.className = "rpg-mg-feedback err"; st.textContent = "💥 Stres Dyrektora +40%! Naprawa wstrzymana na 2.6s!"; }
       }
       qIdx++;
       renderQuestion();
@@ -1185,6 +1325,7 @@ window.MiniGames = {
       if (!this.active) return;
       if (ev.key === "1") pickDir(0);
       else if (ev.key === "2") pickDir(1);
+      else if (ev.key === "3") pickDir(2);
     };
     window.addEventListener("keydown", onKey);
     this._onCleanup(() => window.removeEventListener("keydown", onKey));
@@ -1224,7 +1365,7 @@ window.MiniGames = {
   // --------------------------------------------------------------------------
   _runSpotAbsurd(titleEl, subEl, body, ticket, onWin, onFail) {
     titleEl.textContent = "🔍 Znajdź oczywistą bzdurę!";
-    subEl.textContent = "Masz 6 sekund, żeby kliknąć na prawdziwą absurdalną przyczynę na rysunku biurka!";
+    subEl.textContent = "Masz 5 sekund, żeby kliknąć na prawdziwą absurdalną przyczynę na rysunku biurka (pudło −1.5s)!";
 
     const causes = [
       { id: "strip", label: "Wyłączony czerwony przełącznik na listwie pod biurkiem!" },
@@ -1233,7 +1374,9 @@ window.MiniGames = {
       { id: "caps", label: "Włączony Caps Lock podczas wpisywania hasła!" }
     ];
     const target = causes[Math.floor(Math.random() * causes.length)];
-    let timeLeft = 6.0;
+    const maxTime = 5.0;
+    let timeLeft = maxTime;
+    let lastTickSec = 4;
 
     const stripOff = target.id === "strip";
     const stickyOn = target.id === "sticky";
@@ -1242,7 +1385,7 @@ window.MiniGames = {
 
     body.innerHTML = `
       <div class="mg-pressure-wrap">
-        <div class="mg-pressure-label">Czas na znalezienie bzdury: <span id="mg-sp-t">6.0s</span></div>
+        <div class="mg-pressure-label">Czas na znalezienie bzdury: <span id="mg-sp-t">5.0s</span></div>
         <div class="mg-bar-bg"><div id="mg-sp-bar" class="mg-bar-fill danger" style="width:100%"></div></div>
       </div>
       <svg id="mg-spot-svg" viewBox="0 0 560 280">
@@ -1306,10 +1449,10 @@ window.MiniGames = {
           onWin && onWin({ cause: target.label });
         } else {
           window.SFX.error();
-          timeLeft = Math.max(0.2, timeLeft - 1.0);
+          timeLeft = Math.max(0.2, timeLeft - 1.5);
           const msg = document.getElementById("mg-spot-msg");
           if (msg) {
-            msg.textContent = "❌ To akurat wygląda dobrze! Szukaj prawdziwej bzdury (-1s)!";
+            msg.textContent = "❌ To akurat wygląda dobrze! Szukaj prawdziwej bzdury (−1.5s)!";
             msg.style.color = "#f87171";
           }
         }
@@ -1319,10 +1462,15 @@ window.MiniGames = {
     this.timerId = setInterval(() => {
       if (!this.active) return;
       timeLeft -= 0.1;
+      const ceilSec = Math.ceil(timeLeft);
+      if (timeLeft <= 3.0 && ceilSec < lastTickSec && ceilSec > 0) {
+        lastTickSec = ceilSec;
+        window.SFX.tickPulse(timeLeft <= 2.0);
+      }
       const tEl = document.getElementById("mg-sp-t");
       const bEl = document.getElementById("mg-sp-bar");
       if (tEl) tEl.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
-      if (bEl) bEl.style.width = `${Math.max(0, (timeLeft / 6) * 100)}%`;
+      if (bEl) bEl.style.width = `${Math.max(0, (timeLeft / maxTime) * 100)}%`;
       if (timeLeft <= 0) {
         window.SFX.error();
         this.close();
@@ -1400,7 +1548,7 @@ window.MiniGames = {
 
     const showResult = (hit) => {
       const msg = hit ? sc.hitMsg : sc.missMsg;
-      const fx = hit ? "🎯 Złoty Cynk na 30 s • −4% Stresu" : "📦 Przerwa: 4 pudła papieru (10 s)";
+      const fx = hit ? "🎯 Złoty Cynk na 30 s • −4% Stresu • +5% Audyt" : "📦 Przerwa: 4 pudła papieru (12 s)";
       body.innerHTML = `
         <div class="kinga-result ${hit ? "hit" : "miss"}">
           <div class="kr-badge">${hit ? "TRAFIONY TEMAT" : "PUDŁO"}</div>

@@ -1,11 +1,26 @@
 // ============================================================================
-// DZIAŁ IT: ZMIANA W CENTRALI - Web Audio API Synthesizer (Zero zewnętrznych plików)
+// DZIAŁ IT: ZMIANA W CENTRALI - Adaptive Web Audio Music & SFX Engine
+// Oryginalna, proceduralna muzyka w klimacie biurowej komedii ("The Office" vibe)
+// z dynamicznymi warstwami nastroju (chill / busy / tense / swag / victory)
+// i filtrem dolnoprzepustowym dla menu/dialogów — zero zewnętrznych plików MP3!
 // ============================================================================
 
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.musicMuted = false;
+    this.musicRunning = false;
+    this.musicMood = "menu";
+    this._targetMood = "menu";
+    this._lastMoodChangeAt = 0;
+    this._muffled = false;
+    this._stepIdx = 0;
+    this._nextNoteTime = 0;
+    this._schedTimer = null;
+    this.musicMaster = null;
+    this.musicFilter = null;
+    this.noiseBuf = null;
   }
 
   init() {
@@ -18,11 +33,274 @@ class SoundEngine {
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
+    if (this.ctx && !this.musicMaster) {
+      this.musicFilter = this.ctx.createBiquadFilter();
+      this.musicFilter.type = "lowpass";
+      this.musicFilter.frequency.value = this._muffled ? 920 : 18000;
+      this.musicFilter.Q.value = 0.7;
+
+      this.musicMaster = this.ctx.createGain();
+      this.musicMaster.gain.value = (this.muted || this.musicMuted) ? 0.0001 : 0.34;
+
+      this.musicFilter.connect(this.musicMaster);
+      this.musicMaster.connect(this.ctx.destination);
+
+      // Krótki bufor białego szumu do brushed snare / shakera / przewracania stron książki
+      const sr = this.ctx.sampleRate || 44100;
+      const len = Math.floor(sr * 0.25);
+      this.noiseBuf = this.ctx.createBuffer(1, len, sr);
+      const data = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
   }
 
   toggleMute() {
     this.muted = !this.muted;
+    this._syncMusicGain();
     return this.muted;
+  }
+
+  toggleMusicMute() {
+    this.musicMuted = !this.musicMuted;
+    this._syncMusicGain();
+    return this.musicMuted;
+  }
+
+  _syncMusicGain() {
+    if (!this.ctx || !this.musicMaster) return;
+    const now = this.ctx.currentTime;
+    const target = (this.muted || this.musicMuted) ? 0.0001 : 0.34;
+    try {
+      this.musicMaster.gain.cancelScheduledValues(now);
+      this.musicMaster.gain.setTargetAtTime(target, now, 0.08);
+    } catch (e) {}
+  }
+
+  setMusicMuffled(muffled) {
+    this._muffled = !!muffled;
+    if (!this.ctx || !this.musicFilter) return;
+    const now = this.ctx.currentTime;
+    try {
+      this.musicFilter.frequency.cancelScheduledValues(now);
+      this.musicFilter.frequency.setTargetAtTime(this._muffled ? 920 : 18000, now, 0.14);
+    } catch (e) {}
+  }
+
+  setMusicMood(mood, force = false) {
+    const valid = ["menu", "chill", "busy", "tense", "swag", "victory"];
+    if (!valid.includes(mood)) return;
+    if (this.musicMood === mood) return;
+    const nowMs = performance.now();
+    // Histereza: zapobiega miganiu nastroju na progu stresu (alarm/swag/victory przechodzą od razu)
+    if (!force && mood !== "tense" && mood !== "swag" && mood !== "victory" && nowMs - this._lastMoodChangeAt < 1600) {
+      this._targetMood = mood;
+      return;
+    }
+    const prev = this.musicMood;
+    this.musicMood = mood;
+    this._targetMood = mood;
+    this._lastMoodChangeAt = nowMs;
+    if (mood === "tense" && prev !== "tense") this.tensionSting();
+    if (mood === "victory" && prev !== "victory") this.fanfare();
+  }
+
+  startMusic(initialMood = "chill") {
+    this.init();
+    if (initialMood) this.musicMood = initialMood;
+    if (this.musicRunning || !this.ctx) return;
+    this.musicRunning = true;
+    this._stepIdx = 0;
+    this._nextNoteTime = this.ctx.currentTime + 0.08;
+    this._syncMusicGain();
+    this._schedTimer = setInterval(() => this._schedulerTick(), 30);
+  }
+
+  stopMusic() {
+    this.musicRunning = false;
+    if (this._schedTimer) {
+      clearInterval(this._schedTimer);
+      this._schedTimer = null;
+    }
+  }
+
+  _midi(n) {
+    return 440 * Math.pow(2, (n - 69) / 12);
+  }
+
+  _bpmForMood(m) {
+    if (m === "tense") return 128;
+    if (m === "busy") return 118;
+    if (m === "swag") return 96;
+    if (m === "menu") return 94;
+    if (m === "victory") return 114;
+    return 108; // chill office comedy bounce
+  }
+
+  _schedulerTick() {
+    if (!this.musicRunning || !this.ctx || !this.musicFilter) return;
+    if (this.ctx.state !== "running") return;
+    const lookahead = 0.14;
+    while (this._nextNoteTime < this.ctx.currentTime + lookahead) {
+      this._scheduleStep(this._stepIdx, this._nextNoteTime, this.musicMood);
+      const bpm = this._bpmForMood(this.musicMood);
+      const stepDur = 60 / bpm / 2; // ósemki
+      this._nextNoteTime += stepDur;
+      this._stepIdx = (this._stepIdx + 1) % 32; // 4 takty × 8 ósemek
+    }
+  }
+
+  _mNote(midi, time, dur, type, vol, cutoff = null) {
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(this._midi(midi), time);
+
+    g.gain.setValueAtTime(0.0005, time);
+    g.gain.linearRampToValueAtTime(vol, time + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
+
+    if (cutoff) {
+      const f = this.ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(cutoff, time);
+      osc.connect(f);
+      f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(this.musicFilter);
+    osc.start(time);
+    osc.stop(time + dur + 0.03);
+  }
+
+  _mNoise(time, dur, vol, hpFreq = 4500, bpQ = 1.4) {
+    if (!this.noiseBuf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.frequency.setValueAtTime(hpFreq, time);
+    f.Q.setValueAtTime(bpQ, time);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0005, time);
+    g.gain.linearRampToValueAtTime(vol, time + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.musicFilter);
+    src.start(time);
+    src.stop(time + dur + 0.02);
+  }
+
+  _mKick(time, vol = 0.24, startHz = 135) {
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(startHz, time);
+    osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
+    g.gain.setValueAtTime(vol, time);
+    g.gain.exponentialRampToValueAtTime(0.0005, time + 0.14);
+    osc.connect(g);
+    g.connect(this.musicFilter);
+    osc.start(time);
+    osc.stop(time + 0.16);
+  }
+
+  _scheduleStep(s, t, mood) {
+    if (this.muted || this.musicMuted) return;
+    const bar = Math.floor(s / 8); // 0..3
+    const b = s % 8;               // 0..7
+
+    if (mood === "tense") {
+      // Groźne G-moll: Gm -> Eb -> Cm -> D7 (pulsujący bas, tykanie zegara, napięte akordy)
+      const roots = [43, 39, 36, 38];
+      const chords = [
+        [55, 58, 62], [51, 55, 58], [48, 51, 55], [50, 54, 57]
+      ];
+      const root = roots[bar];
+      const ch = chords[bar];
+      // Pulsujący ósemkowy bas
+      this._mNote(root + (b % 2 === 1 ? 12 : 0), t, 0.18, "sawtooth", b % 2 === 0 ? 0.16 : 0.08, 420);
+      // Bicie serca (kick)
+      if (b === 0 || b === 3 || b === 6) this._mKick(t, b === 0 ? 0.26 : 0.18, 120);
+      // Tykanie zegara kryzysu
+      this._mNoise(t, 0.025, b % 2 === 0 ? 0.08 : 0.045, 5200, 3.0);
+      // Napięte staccato smyczkowo-pianinowe
+      if (b === 0 || b === 4) {
+        ch.forEach((n) => this._mNote(n + 12, t, 0.22, "triangle", 0.06, 1600));
+      }
+      // Suspensowy motyw melodyczny (wysokie minorowe pingi)
+      const motif = [74, null, 75, null, 74, null, 70, null, 72, null, null, 70, 69, null, 66, null];
+      const mn = motif[s % 16];
+      if (mn) this._mNote(mn, t, 0.16, "square", 0.032, 1300);
+      return;
+    }
+
+    if (mood === "swag") {
+      // Chillowy funkowy G-moll groove dla Mirka w Palarni!
+      const bass = [43, null, 46, 48, 50, null, 48, 46, 43, null, 41, null, 39, null, 42, null];
+      const bn = bass[s % 16];
+      if (bn) this._mNote(bn, t, 0.24, "sawtooth", 0.14, 540);
+      if (b === 0 || b === 5) this._mKick(t, 0.22, 118);
+      if (b === 2 || b === 6) this._mNoise(t, 0.08, 0.11, 2400, 1.1);
+      if (b % 2 === 1) this._mNoise(t, 0.035, 0.05, 6200, 2.0);
+      if (b === 0 || b === 3 || b === 6) {
+        const ch = bar % 2 === 0 ? [55, 58, 62, 65] : [51, 55, 58, 62];
+        ch.forEach((n) => this._mNote(n, t, 0.18, "triangle", 0.045, 1900));
+      }
+      return;
+    }
+
+    // Oryginalny motyw komedii biurowej (w klimacie "The Office"): G major bounce!
+    // G -> Em -> C -> D7
+    const roots = [43, 40, 36, 38]; // G2, E2, C2, D2
+    const chords = [
+      [55, 59, 62], // G
+      [52, 55, 59], // Em
+      [48, 52, 55], // C
+      [50, 54, 57]  // D
+    ];
+    // Lekka, chwytliwa melodia w stylu pianina / melodyki biurowej (100% autorska!)
+    const melodyChill = [
+      74, null, 71, 74, 79, null, 74, null,
+      76, null, 74, 71, 67, null, 71, null,
+      72, null, 69, 72, 76, null, 72, null,
+      74, null, 71, 69, 67, null, null, null
+    ];
+    const root = roots[bar];
+    const ch = chords[bar];
+    const isBusy = mood === "busy";
+    const isMenu = mood === "menu";
+    const isVic = mood === "victory";
+
+    // Podskakujący bas (root -> fifth)
+    if (b === 0 || b === 4 || (isBusy && b === 6)) {
+      this._mNote(b === 4 ? root + 7 : root, t, isMenu ? 0.34 : 0.24, "triangle", isMenu ? 0.12 : 0.18, 680);
+    }
+
+    // Ciepłe akordy Rhodes / pianina biurowego
+    if (b === 0 || b === 2 || b === 4 || b === 6 || (isBusy && (b === 3 || b === 7))) {
+      const vol = isMenu ? 0.032 : (b % 4 === 0 ? 0.052 : 0.036);
+      ch.forEach((n, idx) => {
+        const strum = isVic ? idx * 0.025 : 0;
+        this._mNote(n + (isVic ? 12 : 0), t + strum, isMenu ? 0.28 : 0.18, "triangle", vol, 2100);
+      });
+    }
+
+    // Wesoła melodia prowadząca (pianino/melodyka)
+    const mel = melodyChill[s];
+    if (mel && (!isMenu || b % 2 === 0)) {
+      const leadVol = isVic ? 0.095 : isBusy ? 0.075 : 0.068;
+      this._mNote(mel + (isVic ? 12 : 0), t, isVic ? 0.32 : 0.22, isBusy ? "sine" : "triangle", leadVol, 2800);
+      if (isVic && b === 0) this._mNote(mel + 16, t, 0.36, "sine", 0.05, 3200);
+    }
+
+    // Lekka perkusja biurowa (kick + shaker/rimshot)
+    if (!isMenu) {
+      if (b === 0 || b === 4) this._mKick(t, isBusy ? 0.18 : 0.12, 130);
+      if (b === 2 || b === 6) this._mNoise(t, 0.045, isBusy ? 0.08 : 0.045, 3400, 1.8);
+      if (isBusy) this._mNoise(t, 0.028, 0.038, 6500, 2.5);
+    }
   }
 
   _playTone(freq, type, duration, gainVal = 0.12, delay = 0, freqEnd = null) {
@@ -51,8 +329,55 @@ class SoundEngine {
     osc.stop(now + duration + 0.02);
   }
 
+  _playNoiseBurst(duration = 0.09, freq = 2200, gainVal = 0.08, q = 1.2) {
+    if (this.muted || !this.ctx || !this.noiseBuf || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.frequency.setValueAtTime(freq, now);
+    f.Q.setValueAtTime(q, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
   click() {
     this._playTone(580, "sine", 0.05, 0.08, 0, 420);
+  }
+
+  pageFlip() {
+    this.init();
+    this._playNoiseBurst(0.11, 2600, 0.09, 0.9);
+    this._playTone(320, "triangle", 0.05, 0.04, 0.02, 460);
+  }
+
+  wheelWhoosh() {
+    this.init();
+    this._playNoiseBurst(0.12, 900, 0.07, 1.5);
+    this._playTone(220, "sine", 0.09, 0.05, 0, 390);
+  }
+
+  tickPulse(urgent = false) {
+    this._playTone(urgent ? 1050 : 760, "triangle", 0.035, urgent ? 0.075 : 0.045, 0, urgent ? 880 : 620);
+  }
+
+  tensionSting() {
+    this._playTone(196, "sawtooth", 0.35, 0.07, 0, 147);
+    this._playTone(233.1, "triangle", 0.42, 0.08, 0.06, 185);
+  }
+
+  fanfare() {
+    [392, 493.9, 587.3, 784].forEach((f, i) => {
+      this._playTone(f, "triangle", 0.28, 0.11, i * 0.09);
+    });
   }
 
   ticket() {
@@ -61,7 +386,6 @@ class SoundEngine {
   }
 
   phoneRing() {
-    // Klasyczny biurowy dzwonek dwutonowy
     for (let i = 0; i < 4; i++) {
       this._playTone(1100, "square", 0.05, 0.05, i * 0.11);
       this._playTone(1400, "square", 0.05, 0.05, i * 0.11 + 0.05);
@@ -74,13 +398,12 @@ class SoundEngine {
   }
 
   success() {
-    this._playTone(523.25, "sine", 0.10, 0.12, 0);      // C5
-    this._playTone(659.25, "sine", 0.10, 0.12, 0.08);   // E5
-    this._playTone(783.99, "sine", 0.18, 0.14, 0.16);   // G5
+    this._playTone(523.25, "sine", 0.10, 0.12, 0);
+    this._playTone(659.25, "sine", 0.10, 0.12, 0.08);
+    this._playTone(783.99, "sine", 0.18, 0.14, 0.16);
   }
 
   stamp() {
-    // Pieczątka pisma: krótki basowy "thump" + trzask
     this._playTone(150, "triangle", 0.11, 0.22, 0, 55);
     this._playTone(260, "square", 0.03, 0.07, 0.02, 120);
   }
@@ -112,7 +435,6 @@ class SoundEngine {
   }
 
   swagBeat() {
-    // Funky Thriller / Swag Life bassline
     const notes = [110, 110, 130.8, 146.8, 164.8, 146.8, 130.8, 98];
     notes.forEach((f, i) => {
       this._playTone(f, "sawtooth", 0.14, 0.06, i * 0.18, f * 0.96);
@@ -120,7 +442,6 @@ class SoundEngine {
   }
 
   mumble(volume = 0.05, pitchMul = 1.0) {
-    // Cichy, humorystyczny odgłos rozmowy w tle ("mimimi mimimi") — bez wymuszania autoplay!
     if (this.muted || !this.ctx || this.ctx.state !== "running") return;
     const now = this.ctx.currentTime;
     const syllables = 4 + Math.floor(Math.random() * 3);

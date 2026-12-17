@@ -454,6 +454,7 @@
     if (!gtaWheelOverlay || state.wheelOpen) return;
     state.wheelOpen = true;
     state.wheelFocusedHeroId = state.selectedHeroId;
+    if (SFX.wheelWhoosh) SFX.wheelWhoosh();
     renderGTAWheel();
     gtaWheelOverlay.classList.remove("hidden");
   }
@@ -568,7 +569,7 @@
     storyTab.className = `book-tab${state.bookTab === "story" ? " active" : ""}`;
     storyTab.style.setProperty("--tab-col", "#fbbf24");
     storyTab.innerHTML = `📖 Fabuła`;
-    storyTab.onclick = () => { state.bookTab = "story"; SFX.click(); renderBook(); };
+    storyTab.onclick = () => { state.bookTab = "story"; if (SFX.pageFlip) SFX.pageFlip(); else SFX.click(); renderBook(); };
     bookTabsEl.appendChild(storyTab);
 
     state.heroes.forEach((h) => {
@@ -579,7 +580,7 @@
       tb.style.setProperty("--tab-col", h.color);
       tb.dataset.btab = h.id;
       tb.innerHTML = `<span class="btab-dot"></span><span>${escapeHtml(h.name)}</span>${cnt > 0 ? `<span class="btab-count">${cnt}</span>` : ""}`;
-      tb.onclick = () => { state.bookTab = h.id; SFX.click(); renderBook(); };
+      tb.onclick = () => { state.bookTab = h.id; if (SFX.pageFlip) SFX.pageFlip(); else SFX.click(); renderBook(); };
       bookTabsEl.appendChild(tb);
     });
 
@@ -721,7 +722,9 @@
     _captureFreezeBackdrop();
     renderBook();
     bookModal.classList.remove("hidden");
-    SFX.click();
+    if (SFX.pageFlip) SFX.pageFlip();
+    else SFX.click();
+    syncMusicMuffle();
   }
 
   function closeBook() {
@@ -730,6 +733,7 @@
     state.paused = false;
     bookModal.classList.add("hidden");
     _clearFreezeBackdrop();
+    syncMusicMuffle();
   }
 
   function toggleBook() {
@@ -1119,6 +1123,7 @@
 
     state.paused = true;
     state.dialogueOpen = true;
+    syncMusicMuffle();
     _captureFreezeBackdrop();
     _modalFrameDirty = false;
     interactPrompt.classList.add("hidden");
@@ -1167,6 +1172,7 @@
       dialogueModal.classList.add("hidden");
       state.dialogueOpen = false;
       state.paused = false;
+      syncMusicMuffle();
       _clearFreezeBackdrop();
       _dlgChoiceKeys = [];
       _modalFrameDirty = true;
@@ -1826,7 +1832,7 @@
   // TICKETY I 3 ZRÓŻNICOWANE WYZWANIA ZADAŃ (TERMINAL / SEKWENCJA / TRIAGE)
   // --------------------------------------------------------------------------
   function spawnTicket(forcedTemplate = null) {
-    if (state.tickets.length >= 6) return;
+    if (state.tickets.length >= 4) return;
     const dayCfg = D.DAYS[state.dayIndex];
     const pool = D.TICKETS;
     const tpl = forcedTemplate || pool[Math.floor(Math.random() * pool.length)];
@@ -2081,7 +2087,7 @@
     let stressDelta = (rew.stress || 0) * bonusMult;
     let auditDelta = (rew.audit || 0) * bonusMult;
     let serverDelta = (rew.server || 0) * bonusMult;
-    let budgetDelta = Math.round((rew.budget || 0) * bonusMult);
+    let budgetDelta = Math.round((rew.budget || 0) * bonusMult * 1.25);
 
     if (hero && hero.id === "mirek" && t.category === "ad") auditDelta += 10;
     if (hero && hero.id === "daniel" && roomMap[t.roomId].floor === 1) stressDelta -= 6;
@@ -2112,12 +2118,12 @@
 
   function failTicket(ticket) {
     state.stats.failedTickets++;
-    const stressMult = (state.upgrades.has("up_kri") ? 0.8 : 1.0) * 1.25;
-    const srvMult = (state.upgrades.has("up_mikrotik") ? 0.75 : 1.0) * (state.serverShieldTimer > 0 ? 0.3 : 1.0) * 1.2;
+    const stressMult = (state.upgrades.has("up_kri") ? 0.8 : 1.0) * 1.55;
+    const srvMult = (state.upgrades.has("up_mikrotik") ? 0.75 : 1.0) * (state.serverShieldTimer > 0 ? 0.3 : 1.0) * 1.45;
 
     state.directorStress = Math.min(100, state.directorStress + ticket.penalty.stress * stressMult);
     state.serverHealth = Math.max(0, state.serverHealth - ticket.penalty.server * srvMult);
-    state.auditScore = Math.max(0, state.auditScore - ticket.penalty.audit * 1.2);
+    state.auditScore = Math.max(0, state.auditScore - ticket.penalty.audit * 1.45);
 
     SFX.error();
     addLog(`Sprawa „${ticket.headline || ticket.title}” nie doczekała się pomocy — Dyrektor łapie się za głowę (+${Math.round(ticket.penalty.stress * stressMult)}% stresu).`, "bad", "Wpadka");
@@ -2155,7 +2161,7 @@
         }
         if (res && res.perfect) {
           state.budget += 15;
-          addLog("📋 Komplet 3/3 dokumentów bez błędów (+15 pkt Budżetu bonus)!", "good");
+          addLog("📋 Komplet 4/4 dokumentów bez błędów (+15 pkt Budżetu bonus)!", "good");
         }
         const msg = typeof res === "string" ? res : (res && res.cause ? `przyczyna znaleziona: ${res.cause}` : "poszło gładko!");
         addLog(`Sprawa „${t.headline || t.title}” ogarnięta ręcznie — ${msg}`, "good", activeHero.name);
@@ -3474,13 +3480,14 @@
           }
           state.kingaVisionRooms = upcoming;
           state.directorStress = Math.max(0, state.directorStress - 4);
-          addLog(`💁‍♀️ ZŁOTY CYNK: ${res.message} (Żółte strzałki przez 30s!)`, "kinga");
+          state.auditScore = Math.min(100, state.auditScore + 5);
+          addLog(`💁‍♀️ ZŁOTY CYNK: ${res.message} (Żółte strzałki przez 30s, +5% Audyt!)`, "kinga");
         } else {
           SFX.error();
-          h.busyTimer = 10;
+          h.busyTimer = 12;
           h.busyReason = "Niesie 4 pudła papieru";
           W3D.showSpeech3D(h.id, "4 pudła papieru na górę? Ehh...");
-          addLog(`📦 PUDŁO U KINGI: ${res.message} (${h.name} zajęty przez 10s!)`, "bad");
+          addLog(`📦 PUDŁO U KINGI: ${res.message} (${h.name} zajęty przez 12s!)`, "bad");
         }
       });
       return;
@@ -4029,12 +4036,72 @@
     return hudRefs;
   }
 
+  let _musicSyncAccum = 0;
+
+  function syncMusicMuffle() {
+    if (!SFX || !SFX.setMusicMuffled) return;
+    const shopEl = document.getElementById("shop-modal");
+    const startEl = document.getElementById("start-modal");
+    const pauseOpen = pauseModal && !pauseModal.classList.contains("hidden");
+    const shopOpen = shopEl && !shopEl.classList.contains("hidden");
+    const cluesOpen = cluesModal && !cluesModal.classList.contains("hidden");
+    const startOpen = startEl && !startEl.classList.contains("hidden");
+    SFX.setMusicMuffled(Boolean(state.bookOpen || state.dialogueOpen || pauseOpen || shopOpen || cluesOpen || startOpen));
+  }
+
+  function updateMusicMood() {
+    if (!SFX || !SFX.setMusicMood) return;
+    if (!state.running) return;
+    const mirek = state.heroes.find((h) => h.id === "mirek");
+    const activeIsMirek = state.selectedHeroId === "mirek" && mirek && mirek.isSmoking;
+    const tenseMGs = ["crisis_ransomware", "proxmox_drag", "director_shield", "tinder_ad", "patchpanel"];
+    let mood = "chill";
+    if (activeIsMirek) {
+      mood = "swag";
+    } else if (
+      state.crisisActive ||
+      state.serverHealth < 50 ||
+      state.directorStress >= 70 ||
+      (MG.active && tenseMGs.includes(MG.currentType))
+    ) {
+      mood = "tense";
+    } else if (
+      MG.active ||
+      state.directorStress >= 42 ||
+      state.storyAct >= 3 ||
+      state.tickets.length >= 3
+    ) {
+      mood = "busy";
+    }
+    SFX.setMusicMood(mood);
+  }
+
+  function toggleMusicUI() {
+    if (!SFX || !SFX.toggleMusicMute) return;
+    const musicMuted = SFX.toggleMusicMute();
+    const bm = document.getElementById("btn-music");
+    if (bm) {
+      bm.textContent = musicMuted ? "🔇" : "🎵";
+      bm.classList.toggle("muted", musicMuted);
+      bm.title = musicMuted ? "Włącz muzykę (M)" : "Wycisz muzykę (M)";
+    }
+    const pm = document.getElementById("btn-pause-music");
+    if (pm) pm.textContent = musicMuted ? "🎵 Muzyka: Wyciszona" : "🎵 Muzyka: Włączona";
+  }
+
   function loop(ts) {
     try {
       if (!lastTs) lastTs = ts;
       const rawDt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
       elapsedSec += rawDt;
+
+      _musicSyncAccum += rawDt;
+      if (_musicSyncAccum >= 0.25) {
+        _musicSyncAccum = 0;
+        syncMusicMuffle();
+        updateMusicMood();
+      }
 
       const activePlay = state.running && !state.paused && !MG.active;
       if (state.cutsceneOpen) {
@@ -4119,12 +4186,12 @@
       } else {
         spawnTicket();
       }
-      state.spawnTimer = Math.max(11, (19 - state.dayIndex * 2.0) / dayCfg.spawnRate);
+      state.spawnTimer = Math.max(17, (28 - state.dayIndex * 2.2) / dayCfg.spawnRate);
     }
 
     state.kingaWarningTimer -= dt;
     if (state.kingaWarningTimer <= 0) {
-      state.kingaWarningTimer = 46;
+      state.kingaWarningTimer = 62;
       const crisisPool = D.TICKETS.filter((t) => t.category === "server" || t.category === "bureaucracy");
       const nextCrisis = crisisPool[Math.floor(Math.random() * crisisPool.length)];
       state.pendingCrisis = nextCrisis;
@@ -4265,6 +4332,7 @@
       ? `Operacja Piątek • Akt ${state.storyAct}/5 • ${formatTime(state.gameMinutes)}`
       : `${D.DAYS[state.dayIndex].name} • ${formatTime(state.gameMinutes)}`;
     pauseModal.classList.remove("hidden");
+    syncMusicMuffle();
   }
 
   function openCluesModal() {
@@ -4324,17 +4392,20 @@
     });
     if (tabBtns[0]) tabBtns[0].click();
     cluesModal.classList.remove("hidden");
+    syncMusicMuffle();
   }
 
   function closeCluesModal() {
     if (!cluesModal) return;
     cluesModal.classList.add("hidden");
     state.paused = false;
+    syncMusicMuffle();
   }
 
   function resumeFromPauseMenu() {
     pauseModal.classList.add("hidden");
     state.paused = false;
+    syncMusicMuffle();
     enterFullscreen();
   }
 
@@ -4360,6 +4431,8 @@
     crisisBanner.classList.add("hidden");
     exitFullscreen();
     document.getElementById("start-modal").classList.remove("hidden");
+    if (SFX.setMusicMood) SFX.setMusicMood("menu", true);
+    syncMusicMuffle();
   }
 
   function openShop() {
@@ -4400,11 +4473,13 @@
     });
 
     document.getElementById("shop-modal").classList.remove("hidden");
+    syncMusicMuffle();
   }
 
   function closeShop() {
     document.getElementById("shop-modal").classList.add("hidden");
     state.paused = false;
+    syncMusicMuffle();
   }
 
   function startDay(dayIdx) {
@@ -4439,9 +4514,9 @@
     if (storyToast) storyToast.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
     state.upgrades.clear();
-    state.spawnTimer = 10.0;
+    state.spawnTimer = 14.0;
     state.auditTimer = 50;
-    state.kingaWarningTimer = 26;
+    state.kingaWarningTimer = 38;
     state.coffeeCooldown = 0;
     state.kingaVisionTimer = 0;
     state.kingaVisionRooms = [];
@@ -4467,6 +4542,8 @@
     document.getElementById("start-modal").classList.add("hidden");
     document.getElementById("end-modal").classList.add("hidden");
     pauseModal.classList.add("hidden");
+    if (SFX.musicRunning && SFX.setMusicMood) SFX.setMusicMood("chill", true);
+    syncMusicMuffle();
 
     W3D.getCollectibles().forEach((c) => (c.collected = false));
     initHeroes();
@@ -4526,6 +4603,8 @@
     if (storyToast) storyToast.classList.add("hidden");
     if (cluesModal) cluesModal.classList.add("hidden");
     exitFullscreen();
+    if (SFX.setMusicMood) SFX.setMusicMood(victory ? "victory" : "tense", true);
+    if (SFX.setMusicMuffled) SFX.setMusicMuffled(!victory);
     const modal = document.getElementById("end-modal");
     if (storyEnd && state.storyMode) {
       document.getElementById("end-badge").textContent = storyEnd.badge;
@@ -4588,7 +4667,9 @@
 
     document.getElementById("btn-start-game").addEventListener("click", () => {
       SFX.init();
+      if (SFX.startMusic) SFX.startMusic("chill");
       startDay(0);
+      syncMusicMuffle();
     });
     document.getElementById("btn-next-day").addEventListener("click", () => startDay(Math.min(D.DAYS.length - 1, state.dayIndex + 1)));
     document.getElementById("btn-restart-day").addEventListener("click", () => startDay(state.dayIndex));
@@ -4601,6 +4682,8 @@
     const btnCloseClues = document.getElementById("btn-close-clues");
     if (btnCloseClues) btnCloseClues.addEventListener("click", closeCluesModal);
     document.getElementById("btn-pause-shop").addEventListener("click", openShop);
+    const btnPauseMusic = document.getElementById("btn-pause-music");
+    if (btnPauseMusic) btnPauseMusic.addEventListener("click", toggleMusicUI);
     document.getElementById("btn-pause-mute").addEventListener("click", (e) => {
       const muted = SFX.toggleMute();
       e.target.textContent = muted ? "🔇 Dźwięk: Wyciszony" : "🔊 Dźwięk: Włączony";
@@ -4652,10 +4735,14 @@
       e.target.textContent = `${state.speed}x`;
       e.target.classList.toggle("active", state.speed === 2);
     });
+    const btnMusic = document.getElementById("btn-music");
+    if (btnMusic) btnMusic.addEventListener("click", toggleMusicUI);
     document.getElementById("btn-mute").addEventListener("click", (e) => {
       const muted = SFX.toggleMute();
       e.target.textContent = muted ? "🔇" : "🔊";
       e.target.classList.toggle("active", muted);
+      const pm = document.getElementById("btn-pause-mute");
+      if (pm) pm.textContent = muted ? "🔇 Dźwięk: Wyciszony" : "🔊 Dźwięk: Włączony";
     });
     document.getElementById("btn-shop").addEventListener("click", openShop);
     document.getElementById("btn-close-shop").addEventListener("click", closeShop);
@@ -4738,6 +4825,10 @@
       if (e.code === "Tab" && state.running && !MG.active && !state.bookOpen) {
         e.preventDefault();
         if (!e.repeat) openGTAWheel();
+        return;
+      }
+      if (e.code === "KeyM" && !e.repeat) {
+        toggleMusicUI();
         return;
       }
       if (e.code === "KeyJ" && state.running && !MG.active) {
