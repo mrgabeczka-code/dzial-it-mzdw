@@ -15,6 +15,14 @@ window.WorldAssets = (function () {
   let _tex = null;
   let _mat = null;
   let _geo = null;
+  const _cMatCache = {};
+  function getColorMat(color, side = THREE.FrontSide) {
+    const k = `${color}|${side}`;
+    if (_cMatCache[k]) return _cMatCache[k];
+    const m = new THREE.MeshLambertMaterial({ color, side });
+    _cMatCache[k] = m;
+    return m;
+  }
 
   function makeCanvasTex(w, h, drawFn, rx = 1, ry = 1) {
     const c = document.createElement("canvas");
@@ -27,7 +35,7 @@ window.WorldAssets = (function () {
       t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(rx, ry);
     }
-    t.anisotropy = 4;
+    t.anisotropy = 1;
     return t;
   }
 
@@ -45,51 +53,45 @@ window.WorldAssets = (function () {
     // Uwaga: brak scene.environment w głównym budynku → metalness ograniczony do <=0.42
     // i lekki Phong dla chromu/szkła, żeby metale nie były ciemne!
     const MAT = {
-      oak: new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.62,
-        metalness: 0.04
-      }),
-      walnut: new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.56,
-        metalness: 0.06
-      }),
-      ral7035: new THREE.MeshStandardMaterial({ color: 0xd0d5d8, roughness: 0.5, metalness: 0.22 }),
-      ral7016: new THREE.MeshStandardMaterial({ color: 0x383e46, roughness: 0.48, metalness: 0.26 }),
-      ral9016: new THREE.MeshStandardMaterial({ color: 0xf1f3f4, roughness: 0.44, metalness: 0.14 }),
-      whiteMatte: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.68, metalness: 0.02 }),
-      plasticDark: new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.48, metalness: 0.12 }),
-      plasticMid: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.48, metalness: 0.1 }),
-      darkMetal: new THREE.MeshStandardMaterial({ color: 0x263041, roughness: 0.44, metalness: 0.34 }),
+      oak: new THREE.MeshLambertMaterial({
+        color: 0xffffff}),
+      walnut: new THREE.MeshLambertMaterial({
+        color: 0xffffff}),
+      ral7035: new THREE.MeshLambertMaterial({ color: 0xd0d5d8}),
+      ral7016: new THREE.MeshLambertMaterial({ color: 0x383e46}),
+      ral9016: new THREE.MeshLambertMaterial({ color: 0xf1f3f4}),
+      whiteMatte: new THREE.MeshLambertMaterial({ color: 0xf1f5f9}),
+      plasticDark: new THREE.MeshLambertMaterial({ color: 0x1e2430}),
+      plasticMid: new THREE.MeshLambertMaterial({ color: 0x64748b}),
+      darkMetal: new THREE.MeshLambertMaterial({ color: 0x263041}),
       steel: new THREE.MeshPhongMaterial({ color: 0xaab4c0, shininess: 65, specular: 0xdbeafe }),
       chrome: new THREE.MeshPhongMaterial({ color: 0xe2e8f0, shininess: 110, specular: 0xffffff }),
       brass: new THREE.MeshPhongMaterial({ color: 0xd4af37, shininess: 95, specular: 0xfef08a }),
-      rubber: new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.92, metalness: 0.0 }),
+      rubber: new THREE.MeshLambertMaterial({ color: 0x14171d}),
       glassClear: new THREE.MeshPhongMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28, shininess: 120, depthWrite: false }),
       glassWater: new THREE.MeshPhongMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.52, shininess: 110, depthWrite: false }),
-      rackBlue: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.46, metalness: 0.3 }),
-      rackOrange: new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.45, metalness: 0.24 }),
+      rackBlue: new THREE.MeshLambertMaterial({ color: 0x1d4ed8}),
+      rackOrange: new THREE.MeshLambertMaterial({ color: 0xea580c}),
       galvanized: new THREE.MeshPhongMaterial({ color: 0xadb8c4, shininess: 48 }),
-      mdf: new THREE.MeshStandardMaterial({ color: 0xc29b6e, roughness: 0.85, metalness: 0.02 }),
-      cardboard: new THREE.MeshStandardMaterial({ color: 0xb98d5e, roughness: 0.88, metalness: 0.02 }),
-      palletWood: new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.9, metalness: 0.0 }),
-      terracotta: new THREE.MeshStandardMaterial({ color: 0xb4532a, roughness: 0.82, metalness: 0.02 }),
-      concretePot: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88, metalness: 0.02 }),
-      ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.28, metalness: 0.04 }),
-      ceramicSage: new THREE.MeshStandardMaterial({ color: 0x6b8e78, roughness: 0.36, metalness: 0.04 }),
-      soil: new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.96, metalness: 0.0 }),
-      pebbles: new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85, metalness: 0.0 }),
+      mdf: new THREE.MeshLambertMaterial({ color: 0xc29b6e}),
+      cardboard: new THREE.MeshLambertMaterial({ color: 0xb98d5e}),
+      palletWood: new THREE.MeshLambertMaterial({ color: 0xa67c52}),
+      terracotta: new THREE.MeshLambertMaterial({ color: 0xb4532a}),
+      concretePot: new THREE.MeshLambertMaterial({ color: 0x94a3b8}),
+      ceramicWhite: new THREE.MeshLambertMaterial({ color: 0xf5f5f4}),
+      ceramicSage: new THREE.MeshLambertMaterial({ color: 0x6b8e78}),
+      soil: new THREE.MeshLambertMaterial({ color: 0x3b281c}),
+      pebbles: new THREE.MeshLambertMaterial({ color: 0xd6d3d1}),
       fireRed: new THREE.MeshPhongMaterial({ color: 0xdc2626, shininess: 72 }),
-      euroBlue: new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.48, metalness: 0.08 }),
-      euroGray: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.52, metalness: 0.08 }),
+      euroBlue: new THREE.MeshLambertMaterial({ color: 0x1e40af}),
+      euroGray: new THREE.MeshLambertMaterial({ color: 0x64748b}),
       silverAlu: new THREE.MeshPhongMaterial({ color: 0xd1d5db, shininess: 70 }),
-      yellowRugged: new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.48, metalness: 0.08 }),
-      meshFabric: new THREE.MeshStandardMaterial({ color: 0x2a323e, roughness: 0.86, metalness: 0.02 }),
-      cushionGray: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88, metalness: 0.02 }),
-      leatherBlack: new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.4, metalness: 0.08 }),
-      accentTeal: new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.78, metalness: 0.04 }),
-      accentMustard: new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.8, metalness: 0.04 })
+      yellowRugged: new THREE.MeshLambertMaterial({ color: 0xeab308}),
+      meshFabric: new THREE.MeshLambertMaterial({ color: 0x2a323e}),
+      cushionGray: new THREE.MeshLambertMaterial({ color: 0x475569}),
+      leatherBlack: new THREE.MeshLambertMaterial({ color: 0x1b1f26}),
+      accentTeal: new THREE.MeshLambertMaterial({ color: 0x0f766e}),
+      accentMustard: new THREE.MeshLambertMaterial({ color: 0xca8a04})
     };
 
     const TEX = {
@@ -487,7 +489,7 @@ window.WorldAssets = (function () {
         mk(-1, m, ri, a.length); mk(1, m, ri, a.length);
       });
     } else {
-      const lm = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.65 });
+      const lm = getColorMat(colorHex);
       mk(-1, lm); mk(1, lm);
     }
     const { MAT } = initShared();
@@ -503,26 +505,26 @@ window.WorldAssets = (function () {
     const body = new THREE.Group();
     body.scale.set(wScale, hScale, cfg.d || wScale * 0.96);
 
-    const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin || 0xfbd3b6, roughness: 0.56 });
-    const topMat = new THREE.MeshStandardMaterial({ color: cfg.shirt || cfg.top || 0x3b82f6, roughness: 0.72 });
-    const botMat = new THREE.MeshStandardMaterial({ color: cfg.bot || 0x1e293b, roughness: 0.78, side: cfg.skirt ? THREE.DoubleSide : THREE.FrontSide });
-    const shoeMat = new THREE.MeshStandardMaterial({ color: cfg.shoe || 0x1e293b, roughness: 0.45 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair || 0x451a03, roughness: cfg.bald ? 0.52 : 0.74, side: cfg.hairStyle === "bob" ? THREE.DoubleSide : THREE.FrontSide });
-    const lipMat = new THREE.MeshStandardMaterial({ color: cfg.female ? 0xc2546a : 0xa6615a, roughness: 0.45 });
+    const skinMat = getColorMat(cfg.skin || 0xfbd3b6);
+    const topMat = getColorMat(cfg.shirt || cfg.top || 0x3b82f6);
+    const botMat = getColorMat(cfg.bot || 0x1e293b, cfg.skirt ? THREE.DoubleSide : THREE.FrontSide);
+    const shoeMat = getColorMat(cfg.shoe || 0x1e293b);
+    const hairMat = getColorMat(cfg.hair || 0x451a03, cfg.hairStyle === "bob" ? THREE.DoubleSide : THREE.FrontSide);
+    const lipMat = getColorMat(cfg.female ? 0xc2546a : 0xa6615a);
 
     const hipX = cfg.female ? 0.095 : 0.105;
-    const legSkin = cfg.skirt ? new THREE.MeshStandardMaterial({ color: cfg.tights || cfg.skin || 0xfbd3b6, roughness: 0.62 }) : botMat;
+    const legSkin = cfg.skirt ? getColorMat(cfg.tights || cfg.skin || 0xfbd3b6) : botMat;
     function makeLeg(lx) {
       const hip = new THREE.Group(); hip.position.set(lx, 0.88, 0);
-      addM(hip, new THREE.CapsuleGeometry(cfg.skirt ? 0.068 : 0.082, 0.3, 5, 10), cfg.skirt ? legSkin : botMat, 0, -0.21, 0);
+      addM(hip, new THREE.CapsuleGeometry(cfg.skirt ? 0.068 : 0.082, 0.3, 3, 7), cfg.skirt ? legSkin : botMat, 0, -0.21, 0);
       const knee = new THREE.Group(); knee.position.set(0, -0.40, 0);
-      addM(knee, new THREE.CapsuleGeometry(cfg.skirt ? 0.052 : 0.065, 0.3, 5, 10), legSkin, 0, -0.17, 0);
+      addM(knee, new THREE.CapsuleGeometry(cfg.skirt ? 0.052 : 0.065, 0.3, 3, 7), legSkin, 0, -0.17, 0);
       if (cfg.heels) {
         addM(knee, new THREE.SphereGeometry(0.054, 10, 8), shoeMat, 0, -0.435, 0.075).scale.set(0.95, 0.62, 1.45);
         addM(knee, new THREE.CylinderGeometry(0.01, 0.008, 0.068, 6), shoeMat, 0, -0.446, -0.025);
       } else {
-        addM(knee, new THREE.CapsuleGeometry(0.048, 0.115, 5, 10), shoeMat, 0, -0.42, 0.06, Math.PI / 2, 0, 0).scale.set(1.02, 1.0, 0.78);
-        addM(knee, new THREE.CapsuleGeometry(0.051, 0.125, 5, 10), MAT.whiteMatte, 0, -0.452, 0.06, Math.PI / 2, 0, 0).scale.set(1.02, 1.0, 0.34);
+        addM(knee, new THREE.CapsuleGeometry(0.048, 0.115, 3, 7), shoeMat, 0, -0.42, 0.06, Math.PI / 2, 0, 0).scale.set(1.02, 1.0, 0.78);
+        addM(knee, new THREE.CapsuleGeometry(0.051, 0.125, 3, 7), MAT.whiteMatte, 0, -0.452, 0.06, Math.PI / 2, 0, 0).scale.set(1.02, 1.0, 0.34);
       }
       hip.add(knee);
       return { hip, knee };
@@ -555,28 +557,28 @@ window.WorldAssets = (function () {
       addM(torsoGroup, new THREE.SphereGeometry(rad, 14, 12), topMat, 0, 0.14, 0.068).scale.set(1.0, 0.92, 0.76);
     }
     if (cfg.vest) {
-      const vm = new THREE.MeshStandardMaterial({ color: cfg.vestColor || 0xeab308, roughness: 0.6 });
+      const vm = getColorMat(cfg.vestColor || 0xeab308);
       const rm = MAT.chrome;
       addM(torsoGroup, cfg.female ? GEO.torsoFemale : GEO.torsoMale, vm, 0, 0.03, 0).scale.set(1.045, 0.8, 1.05);
       addM(torsoGroup, new THREE.TorusGeometry(0.172, 0.016, 6, 18), rm, 0, 0.16, 0, Math.PI / 2, 0, 0).scale.set(1.08, 0.7, 1.0);
       addM(torsoGroup, new THREE.TorusGeometry(0.18, 0.016, 6, 18), rm, 0, 0.31, 0, Math.PI / 2, 0, 0).scale.set(1.1, 0.7, 1.0);
     }
     if (cfg.shirtInner || id === "daniel") {
-      const sMat = new THREE.MeshStandardMaterial({ color: cfg.shirtInner || 0xf8fafc, roughness: 0.65 });
+      const sMat = getColorMat(cfg.shirtInner || 0xf8fafc);
       const vTop = new THREE.Shape();
       vTop.moveTo(-0.072, 0.18); vTop.lineTo(0.072, 0.18); vTop.lineTo(0.014, -0.1); vTop.lineTo(-0.014, -0.1); vTop.closePath();
       addM(torsoGroup, new THREE.ExtrudeGeometry(vTop, { depth: 0.022, bevelEnabled: false }), sMat, 0, 0.36, cfg.female ? 0.104 : 0.118);
       [-1, 1].forEach((side) => addM(torsoGroup, new THREE.CapsuleGeometry(0.02, 0.24, 4, 6), topMat, side * 0.056, 0.42, cfg.female ? 0.128 : 0.142, 0.1, 0, side * 0.25));
     }
     if (cfg.tie || id === "daniel") {
-      const tm = new THREE.MeshStandardMaterial({ color: cfg.tie || 0xd97706, roughness: 0.48 });
+      const tm = getColorMat(cfg.tie || 0xd97706);
       addM(torsoGroup, new THREE.SphereGeometry(0.019, 8, 8), tm, 0, 0.515, 0.138);
       const tSh = new THREE.Shape();
       tSh.moveTo(-0.015, 0); tSh.lineTo(0.015, 0); tSh.lineTo(0.026, -0.24); tSh.lineTo(0, -0.28); tSh.lineTo(-0.026, -0.24); tSh.closePath();
       addM(torsoGroup, new THREE.ExtrudeGeometry(tSh, { depth: 0.012, bevelEnabled: false }), tm, 0, 0.5, 0.139);
     }
     if (cfg.scarf) {
-      const scm = new THREE.MeshStandardMaterial({ color: cfg.scarf, roughness: 0.68 });
+      const scm = getColorMat(cfg.scarf);
       addM(torsoGroup, new THREE.TorusGeometry(0.098, 0.03, 8, 16), scm, 0, 0.525, 0.01, Math.PI / 2 + 0.12, 0, 0).scale.set(1.06, 0.92, 0.9);
       addM(torsoGroup, new THREE.CapsuleGeometry(0.022, 0.18, 4, 6), scm, 0.045, 0.39, 0.125, -0.15, 0, -0.16);
     }
@@ -638,7 +640,7 @@ window.WorldAssets = (function () {
     const irisMat = new THREE.MeshBasicMaterial({ color: eyeCol });
     const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const browMat = new THREE.MeshStandardMaterial({ color: (cfg.bald || id === "mirek") ? 0x475569 : (cfg.hair || 0x334155), roughness: 0.82 });
+    const browMat = getColorMat((cfg.bald || id === "mirek") ? 0x475569 : (cfg.hair || 0x334155));
     [-0.049, 0.049].forEach((ex, i) => {
       const s = i === 0 ? -1 : 1;
       addM(headGroup, new THREE.SphereGeometry(0.022, 10, 8), scleraMat, ex, 0.222, 0.118).scale.set(1, 0.88, 0.65);
@@ -669,7 +671,7 @@ window.WorldAssets = (function () {
 
     // Broda / wąsy
     if (cfg.beard || id === "mirek") {
-      const bMat = new THREE.MeshStandardMaterial({ color: cfg.beardCol || (id === "mirek" ? 0x334155 : cfg.hair), roughness: 0.86, side: THREE.DoubleSide });
+      const bMat = getColorMat(cfg.beardCol || (id === "mirek" ? 0x334155 : cfg.hair), THREE.DoubleSide);
       addM(headGroup, new THREE.SphereGeometry(0.118, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.52), bMat, 0, 0.145, 0.026).scale.set(0.95, 0.96, 0.96);
     }
     if (cfg.mustache) {
@@ -712,11 +714,11 @@ window.WorldAssets = (function () {
         addM(headGroup, new THREE.SphereGeometry(0.052, 8, 6), hairMat, Math.sin(phi) * Math.cos(theta) * 0.132, 0.22 + Math.cos(phi) * 0.14, Math.sin(phi) * Math.sin(theta) * 0.125 - 0.015);
       }
     } else if (hs === "cap") {
-      const capMat = new THREE.MeshStandardMaterial({ color: cfg.capCol || 0x0f172a, roughness: 0.7 });
+      const capMat = getColorMat(cfg.capCol || 0x0f172a);
       addM(headGroup, new THREE.SphereGeometry(0.158, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), capMat, 0, 0.245, -0.008);
       addM(headGroup, new THREE.CylinderGeometry(0.145, 0.15, 0.016, 14, 1, false, -Math.PI * 0.35, Math.PI * 0.7), capMat, 0, 0.255, 0.088, 0.14, 0, 0);
     } else if (hs === "helmet") {
-      const hm = new THREE.MeshStandardMaterial({ color: cfg.helmetCol || 0xf8fafc, roughness: 0.28 });
+      const hm = getColorMat(cfg.helmetCol || 0xf8fafc);
       addM(headGroup, new THREE.SphereGeometry(0.168, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hm, 0, 0.25, -0.005);
       addM(headGroup, new THREE.CylinderGeometry(0.176, 0.184, 0.018, 16), hm, 0, 0.248, 0.022);
     } else if (hs !== "bald") {
@@ -780,7 +782,7 @@ window.WorldAssets = (function () {
     const { MAT } = initShared();
     while (bx + 0.07 <= x2) {
       const bw = 0.064;
-      addM(p, new THREE.BoxGeometry(bw, 0.3, 0.27), new THREE.MeshStandardMaterial({ color: cols[idx % cols.length], roughness: 0.65 }), bx + bw / 2, yB + 0.15, zP);
+      addM(p, new THREE.BoxGeometry(bw, 0.3, 0.27), new THREE.MeshLambertMaterial({ color: cols[idx % cols.length]}), bx + bw / 2, yB + 0.15, zP);
       addM(p, new THREE.BoxGeometry(bw * 0.68, 0.11, 0.006), MAT.whiteMatte, bx + bw / 2, yB + 0.2, zP + 0.138);
       bx += bw + 0.009; idx++;
     }
@@ -818,7 +820,7 @@ window.WorldAssets = (function () {
   function buildCabinetRODO() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerBg = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.78 });
+    const innerBg = new THREE.MeshLambertMaterial({ color: 0x64748b});
     addHollowBox(g, 1.0, 1.91, 0.45, 1.035, 0.026, MAT.ral7035, innerBg);
     addM(g, new THREE.BoxGeometry(1.02, 0.08, 0.44), MAT.ral7016, 0, 0.04, 0); // cokół
     addM(g, new THREE.BoxGeometry(0.02, 1.84, 0.39), MAT.ral7035, 0, 1.03, -0.01); // przegroda pionowa
@@ -845,7 +847,7 @@ window.WorldAssets = (function () {
   function buildGlassVitrine() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerBg = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82 });
+    const innerBg = new THREE.MeshLambertMaterial({ color: 0x475569});
     addHollowBox(g, 1.0, 1.91, 0.45, 1.035, 0.026, MAT.whiteMatte, innerBg);
     addM(g, new THREE.BoxGeometry(1.0, 0.08, 0.45), MAT.ral7016, 0, 0.04, 0);
     // Prowadnice górna i dolna
@@ -876,7 +878,7 @@ window.WorldAssets = (function () {
   function buildLockerBHP() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 });
+    const innerMat = new THREE.MeshLambertMaterial({ color: 0x475569});
     // Cokół + pusta komora górna-prawa + 3 pozostałe segmenty z wyraźną ramką
     addM(g, new THREE.BoxGeometry(0.84, 0.08, 0.48), MAT.ral7016, 0, 0.04, 0);
     // Lewa kolumna i dolna prawa komora (pełny front za drzwiami)
@@ -887,8 +889,8 @@ window.WorldAssets = (function () {
     addHollowBox(cab, 0.42, 0.91, 0.48, 0, 0.022, MAT.ral7035, innerMat);
     addM(cab, new THREE.BoxGeometry(0.36, 0.02, 0.42), MAT.ral7035, 0, 0.2, -0.01); // półka górna
     addM(cab, new THREE.CylinderGeometry(0.01, 0.01, 0.36, 8), MAT.chrome, 0, 0.14, 0.02, 0, 0, Math.PI / 2); // drążek
-    addM(cab, new THREE.SphereGeometry(0.095, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.3 }), -0.05, 0.21, 0.02); // kask w szafce!
-    addM(cab, new THREE.BoxGeometry(0.18, 0.12, 0.16), new THREE.MeshStandardMaterial({ color: 0x1d4ed8 }), 0.06, -0.34, 0); // pudełko na kable/smycz
+    addM(cab, new THREE.SphereGeometry(0.095, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshLambertMaterial({ color: 0xeab308}), -0.05, 0.21, 0.02); // kask w szafce!
+    addM(cab, new THREE.BoxGeometry(0.18, 0.12, 0.16), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }), 0.06, -0.34, 0); // pudełko na kable/smycz
     g.add(cab);
 
     const doorPivot = new THREE.Group(); doorPivot.position.set(0.02, 0.995, 0.242);
@@ -911,7 +913,7 @@ window.WorldAssets = (function () {
   function buildLateralFile4() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const innerMat = new THREE.MeshLambertMaterial({ color: 0x1e293b});
     addHollowBox(g, 1.0, 1.24, 0.48, 0.7, 0.028, MAT.ral7016, innerMat);
     addM(g, new THREE.BoxGeometry(1.02, 0.08, 0.46), MAT.darkMetal, 0, 0.04, 0);
     // Prowadnice kulkowe w środku dla 3. szuflady
@@ -920,7 +922,7 @@ window.WorldAssets = (function () {
     const drawPivot = new THREE.Group(); drawPivot.position.set(0, 0.8, 0.01);
     addDrawerBox(drawPivot, 0.91, 0.24, 0.41, MAT.ral7016, MAT.darkMetal, MAT.chrome, 0.236, 0.28);
     [0xfacc15, 0x38bdf8, 0x4ade80, 0xf87171, 0xa855f7].forEach((c, fi) => {
-      addM(drawPivot, new THREE.BoxGeometry(0.84, 0.2, 0.012), new THREE.MeshStandardMaterial({ color: c }), 0, 0.015, -0.1 + fi * 0.06);
+      addM(drawPivot, new THREE.BoxGeometry(0.84, 0.2, 0.012), new THREE.MeshLambertMaterial({ color: c }), 0, 0.015, -0.1 + fi * 0.06);
       addM(drawPivot, new THREE.BoxGeometry(0.14, 0.036, 0.014), MAT.whiteMatte, -0.25 + (fi % 3) * 0.22, 0.125, -0.1 + fi * 0.06);
     });
     g.add(drawPivot);
@@ -935,13 +937,13 @@ window.WorldAssets = (function () {
   function buildMapCabinetA0() {
     const { MAT, TEX } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.86 });
+    const innerMat = new THREE.MeshLambertMaterial({ color: 0x334155});
     addHollowBox(g, 1.36, 0.84, 0.95, 0.5, 0.028, MAT.ral7035, innerMat);
     addM(g, new THREE.BoxGeometry(1.38, 0.08, 0.92), MAT.ral7016, 0, 0.04, 0);
     [-0.64, 0.64].forEach((rx) => addM(g, new THREE.BoxGeometry(0.018, 0.018, 0.86), MAT.steel, rx, 0.72, 0));
     const drawPivot = new THREE.Group(); drawPivot.position.set(0, 0.72, 0);
     addDrawerBox(drawPivot, 1.25, 0.06, 0.86, MAT.ral7035, MAT.darkMetal, MAT.chrome, 0.468, 0.2);
-    addM(drawPivot, new THREE.PlaneGeometry(1.16, 0.76), new THREE.MeshStandardMaterial({ map: TEX.blueprintA0, side: THREE.DoubleSide }), 0, 0.005, 0.0, -Math.PI / 2, 0, 0);
+    addM(drawPivot, new THREE.PlaneGeometry(1.16, 0.76), new THREE.MeshLambertMaterial({ map: TEX.blueprintA0, side: THREE.DoubleSide }), 0, 0.005, 0.0, -Math.PI / 2, 0, 0);
     addM(drawPivot, new THREE.BoxGeometry(0.11, 0.034, 0.008), MAT.whiteMatte, 0, 0, 0.484);
     g.add(drawPivot);
     for (let i = 0; i < 7; i++) {
@@ -960,7 +962,7 @@ window.WorldAssets = (function () {
     const inner = new THREE.Group();
     g.add(inner);
     const bodyMat = MAT[colorKey] || MAT.ral9016;
-    const recessMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    const recessMat = new THREE.MeshLambertMaterial({ color: 0x334155});
     [-0.155, 0.155].forEach((cx) => [-0.19, 0.19].forEach((cz) => addCaster(inner, cx, cz, 0.026)));
     // ★ Pusty korpus z prowadnicami
     addHollowBox(inner, 0.42, 0.525, 0.52, 0.317, 0.02, bodyMat, recessMat);
@@ -968,9 +970,9 @@ window.WorldAssets = (function () {
     // Górna szuflada z organizerem na długopisy i karteczkami!
     const topDrawer = new THREE.Group(); topDrawer.position.set(0, 0.485, 0.01);
     addDrawerBox(topDrawer, 0.365, 0.11, 0.43, bodyMat, MAT.darkMetal, MAT.chrome, 0.25, 0.14);
-    addM(topDrawer, new THREE.BoxGeometry(0.055, 0.012, 0.15), new THREE.MeshStandardMaterial({ color: 0x2563eb }), -0.07, -0.03, 0.08);
-    addM(topDrawer, new THREE.BoxGeometry(0.012, 0.012, 0.14), new THREE.MeshStandardMaterial({ color: 0xef4444 }), -0.02, -0.03, 0.09);
-    addM(topDrawer, new THREE.BoxGeometry(0.07, 0.022, 0.07), new THREE.MeshStandardMaterial({ color: 0xfde047 }), 0.08, -0.025, 0.11);
+    addM(topDrawer, new THREE.BoxGeometry(0.055, 0.012, 0.15), new THREE.MeshLambertMaterial({ color: 0x2563eb }), -0.07, -0.03, 0.08);
+    addM(topDrawer, new THREE.BoxGeometry(0.012, 0.012, 0.14), new THREE.MeshLambertMaterial({ color: 0xef4444 }), -0.02, -0.03, 0.09);
+    addM(topDrawer, new THREE.BoxGeometry(0.07, 0.022, 0.07), new THREE.MeshLambertMaterial({ color: 0xfde047 }), 0.08, -0.025, 0.11);
     inner.add(topDrawer);
     [0.155, 0.318].forEach((dy) => {
       addM(inner, new THREE.BoxGeometry(0.395, 0.145, 0.022), bodyMat, 0, dy, 0.26);
@@ -986,8 +988,8 @@ window.WorldAssets = (function () {
   function buildCredenza() {
     const { MAT, TEX } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82 });
-    const shelfMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.72 });
+    const innerMat = new THREE.MeshLambertMaterial({ color: 0x475569});
+    const shelfMat = new THREE.MeshLambertMaterial({ color: 0xdbe2ea});
     // ★ Prawdziwa 3-komorowa komoda (plecy, boki, dno, 2 przegrody pionowe, półki, zawiasy, zawartość i uchwyty na wszystkich szufladach!)
     addHollowBox(g, 1.48, 0.64, 0.42, 0.44, 0.024, MAT.ral9016, innerMat);
     // Dwie pionowe przegrody dzielące: LEWA | SZUFLADY | PRAWA
@@ -997,20 +999,20 @@ window.WorldAssets = (function () {
     addM(g, new THREE.BoxGeometry(1.54, 0.038, 0.46), MAT.oak, 0, 0.779, 0.008);
     // 4 stożkowe metalowe nogi z gumowymi stopkami
     [-0.64, 0.64].forEach((lx) => [-0.14, 0.14].forEach((lz) => {
-      addM(g, new THREE.CylinderGeometry(0.02, 0.015, 0.115, 10), MAT.darkMetal, lx, 0.062, lz);
+      addM(g, new THREE.CylinderGeometry(0.02, 0.015, 0.113, 7), MAT.darkMetal, lx, 0.062, lz);
       addM(g, new THREE.CylinderGeometry(0.017, 0.017, 0.012, 10), MAT.rubber, lx, 0.006, lz);
     }));
     // Lewa komora: półka + segregatory + ryza papieru POLSPEED A4!
     addM(g, new THREE.BoxGeometry(0.47, 0.02, 0.37), shelfMat, -0.495, 0.44, -0.008);
     addBinders(g, -0.71, -0.35, 0.45, -0.02);
-    addM(g, new THREE.BoxGeometry(0.24, 0.14, 0.3), new THREE.MeshStandardMaterial({ map: TEX.paperReam }), -0.49, 0.215, 0.0);
+    addM(g, new THREE.BoxGeometry(0.24, 0.14, 0.3), new THREE.MeshLambertMaterial({ map: TEX.paperReam }), -0.49, 0.215, 0.0);
     // Prawa komora: półka + puszka kawy + kubki + zapasowy toner + teczki!
     addM(g, new THREE.BoxGeometry(0.47, 0.02, 0.37), shelfMat, 0.495, 0.44, -0.008);
     addM(g, new THREE.BoxGeometry(0.32, 0.12, 0.22), MAT.plasticDark, 0.49, 0.205, 0.0); // zapasowy toner
     addM(g, new THREE.BoxGeometry(0.22, 0.05, 0.224), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0.49, 0.205, 0.0);
-    addM(g, new THREE.CylinderGeometry(0.05, 0.05, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0x78350f }), 0.39, 0.52, -0.01); // kawa
-    addM(g, new THREE.CylinderGeometry(0.036, 0.03, 0.085, 10), MAT.whiteMatte, 0.55, 0.493, 0.04); // kubek
-    addM(g, new THREE.CylinderGeometry(0.036, 0.03, 0.085, 10), new THREE.MeshStandardMaterial({ color: 0x0284c7 }), 0.64, 0.493, -0.04); // kubek 2
+    addM(g, new THREE.CylinderGeometry(0.05, 0.05, 0.14, 12), new THREE.MeshLambertMaterial({ color: 0x78350f }), 0.39, 0.52, -0.01); // kawa
+    addM(g, new THREE.CylinderGeometry(0.036, 0.03, 0.083, 7), MAT.whiteMatte, 0.55, 0.493, 0.04); // kubek
+    addM(g, new THREE.CylinderGeometry(0.036, 0.03, 0.083, 7), new THREE.MeshLambertMaterial({ color: 0x0284c7 }), 0.64, 0.493, -0.04); // kubek 2
     // Skrzydła drzwiowe z prawdziwymi zawiasami i czarnymi uchwytami
     const doorL = new THREE.Group(); doorL.position.set(-0.72, 0.44, 0.216);
     addM(doorL, new THREE.BoxGeometry(0.46, 0.6, 0.022), MAT.whiteMatte, 0.23, 0, 0);
@@ -1029,8 +1031,8 @@ window.WorldAssets = (function () {
     });
     const drawer = new THREE.Group(); drawer.position.set(0, 0.64, 0.02);
     addDrawerBox(drawer, 0.445, 0.16, 0.36, MAT.whiteMatte, shelfMat, MAT.darkMetal, 0.196, 0.18);
-    addM(drawer, new THREE.BoxGeometry(0.06, 0.014, 0.16), new THREE.MeshStandardMaterial({ color: 0x2563eb }), -0.08, -0.05, 0.02);
-    addM(drawer, new THREE.BoxGeometry(0.08, 0.026, 0.08), new THREE.MeshStandardMaterial({ color: 0xfde047 }), 0.08, -0.045, 0.04);
+    addM(drawer, new THREE.BoxGeometry(0.06, 0.014, 0.16), new THREE.MeshLambertMaterial({ color: 0x2563eb }), -0.08, -0.05, 0.02);
+    addM(drawer, new THREE.BoxGeometry(0.08, 0.026, 0.08), new THREE.MeshLambertMaterial({ color: 0xfde047 }), 0.08, -0.045, 0.04);
     g.add(drawer);
     return { group: g, anim: { doorL, doorR, drawer, baseZ: 0.02 }, w: 1.54, d: 0.48 };
   }
@@ -1045,21 +1047,21 @@ window.WorldAssets = (function () {
       addM(g, new THREE.BoxGeometry(W, 0.055, 0.04), MAT.rackOrange, 0, sy, -D / 2);
       addM(g, new THREE.BoxGeometry(W - 0.04, 0.025, D - 0.04), MAT.mdf, 0, sy + 0.032, 0);
     });
-    const slideBox = addM(g, new THREE.BoxGeometry(0.48, 0.34, 0.44), new THREE.MeshStandardMaterial({ map: TEX.cartonLabel("MIKROTIK", "CRS / ZAPAS") }), -0.42, 1.06, 0);
-    addM(g, new THREE.BoxGeometry(0.32, 0.26, 0.42), new THREE.MeshStandardMaterial({ map: TEX.paperReam }), 0.22, 1.02, 0);
-    addM(g, new THREE.BoxGeometry(0.36, 0.28, 0.44), new THREE.MeshStandardMaterial({ map: TEX.bankerBox("RODO 2025") }), -0.48, 1.65, 0);
-    addM(g, new THREE.BoxGeometry(0.46, 0.34, 0.42), new THREE.MeshStandardMaterial({ map: TEX.cartonLabel("UPS APC", "BATERIE", true) }), 0.38, 0.44, 0);
+    const slideBox = addM(g, new THREE.BoxGeometry(0.48, 0.34, 0.44), new THREE.MeshLambertMaterial({ map: TEX.cartonLabel("MIKROTIK", "CRS / ZAPAS") }), -0.42, 1.06, 0);
+    addM(g, new THREE.BoxGeometry(0.32, 0.26, 0.42), new THREE.MeshLambertMaterial({ map: TEX.paperReam }), 0.22, 1.02, 0);
+    addM(g, new THREE.BoxGeometry(0.36, 0.28, 0.44), new THREE.MeshLambertMaterial({ map: TEX.bankerBox("RODO 2025") }), -0.48, 1.65, 0);
+    addM(g, new THREE.BoxGeometry(0.46, 0.34, 0.42), new THREE.MeshLambertMaterial({ map: TEX.cartonLabel("UPS APC", "BATERIE", true) }), 0.38, 0.44, 0);
     return { group: g, anim: { slideBox, baseZ: 0 }, w: 1.95, d: 0.62 };
   }
 
   function buildBankerBox(txt = "AKTA 2026") {
     const { MAT, TEX } = initShared();
     const g = new THREE.Group();
-    const boxMat = new THREE.MeshStandardMaterial({ map: TEX.bankerBox(txt) });
+    const boxMat = new THREE.MeshLambertMaterial({ map: TEX.bankerBox(txt) });
     addHollowBox(g, 0.36, 0.28, 0.44, 0.14, 0.018, boxMat, MAT.cardboard, true);
     // Teczki w środku widoczne po zdjęciu pokrywy!
     [0x1d4ed8, 0xfacc15, 0x16a34a, 0xe2e8f0, 0xdc2626].forEach((c, i) => {
-      addM(g, new THREE.BoxGeometry(0.3, 0.21, 0.018), new THREE.MeshStandardMaterial({ color: c }), 0, 0.13, -0.14 + i * 0.068);
+      addM(g, new THREE.BoxGeometry(0.3, 0.21, 0.018), new THREE.MeshLambertMaterial({ color: c }), 0, 0.13, -0.14 + i * 0.068);
     });
     const lid = new THREE.Group(); lid.position.set(0, 0.28, -0.22);
     addM(lid, new THREE.BoxGeometry(0.38, 0.04, 0.46), MAT.whiteMatte, 0, 0.02, 0.22);
@@ -1074,7 +1076,7 @@ window.WorldAssets = (function () {
     [-0.285, 0.285].forEach((sx) => addM(g, new THREE.BoxGeometry(0.03, 0.26, 0.4), MAT.euroBlue, sx, 0.14, 0));
     [-0.185, 0.185].forEach((sz) => addM(g, new THREE.BoxGeometry(0.6, 0.26, 0.03), MAT.euroBlue, 0, 0.14, sz));
     const cables = new THREE.Group(); cables.position.set(0, 0.2, 0);
-    [0xfacc15, 0x38bdf8, 0xef4444].forEach((c, i) => addM(cables, new THREE.TorusGeometry(0.09, 0.016, 6, 14), new THREE.MeshStandardMaterial({ color: c }), -0.12 + i * 0.12, 0, 0, Math.PI / 2 - 0.2, i * 0.4, 0));
+    [0xfacc15, 0x38bdf8, 0xef4444].forEach((c, i) => addM(cables, new THREE.TorusGeometry(0.09, 0.016, 6, 14), new THREE.MeshLambertMaterial({ color: c }), -0.12 + i * 0.12, 0, 0, Math.PI / 2 - 0.2, i * 0.4, 0));
     g.add(cables);
     return { group: g, anim: { cables }, w: 0.62, d: 0.44 };
   }
@@ -1087,7 +1089,7 @@ window.WorldAssets = (function () {
     addM(cart, new THREE.BoxGeometry(0.86, 0.045, 0.54), MAT.rackBlue, 0, 0.13, 0);
     [-0.23, 0.23].forEach((hz) => addM(cart, new THREE.CylinderGeometry(0.018, 0.018, 0.78, 8), MAT.chrome, -0.39, 0.52, hz));
     addM(cart, new THREE.CylinderGeometry(0.018, 0.018, 0.48, 8), MAT.chrome, -0.39, 0.9, 0, Math.PI / 2, 0, 0);
-    addM(cart, new THREE.BoxGeometry(0.46, 0.34, 0.4), new THREE.MeshStandardMaterial({ map: TEX.cartonLabel("DOSTAWA", "IT / DPD") }), 0.1, 0.32, 0);
+    addM(cart, new THREE.BoxGeometry(0.46, 0.34, 0.4), new THREE.MeshLambertMaterial({ map: TEX.cartonLabel("DOSTAWA", "IT / DPD") }), 0.1, 0.32, 0);
     return { group: g, anim: { cart }, w: 0.92, d: 0.6 };
   }
 
@@ -1096,8 +1098,8 @@ window.WorldAssets = (function () {
     const g = new THREE.Group();
     for (let i = 0; i < 5; i++) addM(g, new THREE.BoxGeometry(1.2, 0.022, 0.14), MAT.palletWood, 0, 0.132, -0.32 + i * 0.16);
     [-0.52, 0, 0.52].forEach((bx) => [-0.32, 0.32].forEach((bz) => addM(g, new THREE.BoxGeometry(0.14, 0.1, 0.14), MAT.palletWood, bx, 0.072, bz)));
-    addM(g, new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshStandardMaterial({ map: TEX.cartonLabel("PC DELL", "×4 SZT", true) }), -0.26, 0.344, 0);
-    addM(g, new THREE.BoxGeometry(0.44, 0.34, 0.44), new THREE.MeshStandardMaterial({ map: TEX.cartonLabel("ROLKI A0", "CANON") }), 0.28, 0.314, 0);
+    addM(g, new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshLambertMaterial({ map: TEX.cartonLabel("PC DELL", "×4 SZT", true) }), -0.26, 0.344, 0);
+    addM(g, new THREE.BoxGeometry(0.44, 0.34, 0.44), new THREE.MeshLambertMaterial({ map: TEX.cartonLabel("ROLKI A0", "CANON") }), 0.28, 0.314, 0);
     const topLid = new THREE.Group(); topLid.position.set(-0.26, 0.544, -0.24);
     addM(topLid, new THREE.BoxGeometry(0.5, 0.025, 0.26), MAT.cardboard, 0, 0.012, 0.13);
     g.add(topLid);
@@ -1134,7 +1136,7 @@ window.WorldAssets = (function () {
     addHollowBox(g, 0.44, 0.24, 0.4, 0.12, 0.024, MAT.ral9016, MAT.plasticDark, true);
     addM(g, new THREE.BoxGeometry(0.38, 0.07, 0.03), MAT.darkMetal, 0, 0.06, 0.2);
     addM(g, new THREE.BoxGeometry(0.14, 0.014, 0.018), MAT.chrome, 0, 0.06, 0.22);
-    addM(g, new THREE.CylinderGeometry(0.022, 0.022, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.28 }), 0, 0.16, -0.02, 0, 0, Math.PI / 2); // bęben światłoczuły
+    addM(g, new THREE.CylinderGeometry(0.022, 0.022, 0.3, 10), new THREE.MeshLambertMaterial({ color: 0x0ea5e9}), 0, 0.16, -0.02, 0, 0, Math.PI / 2); // bęben światłoczuły
     const lid = new THREE.Group(); lid.position.set(0, 0.24, -0.18);
     addM(lid, new THREE.BoxGeometry(0.44, 0.04, 0.38), MAT.ral9016, 0, 0.02, 0.19);
     addM(lid, new THREE.BoxGeometry(0.12, 0.02, 0.06), MAT.darkMetal, 0.14, 0.042, 0.34); // mini panel
@@ -1153,7 +1155,7 @@ window.WorldAssets = (function () {
     const lid = new THREE.Group(); lid.position.set(0, 0.14, -0.14);
     addM(lid, new THREE.BoxGeometry(0.26, 0.09, 0.3), MAT.plasticDark, 0, 0.045, 0.14);
     g.add(lid);
-    const strip = addM(g, new THREE.PlaneGeometry(0.13, 0.18), new THREE.MeshStandardMaterial({ map: TEX.labelStrip, side: THREE.DoubleSide }), 0, 0.1, 0.2, -Math.PI * 0.34, 0, 0);
+    const strip = addM(g, new THREE.PlaneGeometry(0.13, 0.18), new THREE.MeshLambertMaterial({ map: TEX.labelStrip, side: THREE.DoubleSide }), 0, 0.1, 0.2, -Math.PI * 0.34, 0, 0);
     return { group: g, anim: { lid, strip, baseZ: 0.2 }, w: 0.32, d: 0.42 };
   }
 
@@ -1214,10 +1216,10 @@ window.WorldAssets = (function () {
       addM(g, new THREE.CylinderGeometry(0.22, 0.19, 0.36, 14), MAT.concretePot, 0, 0.18, 0);
       addM(g, new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14), MAT.soil, 0, 0.35, 0);
       foliage.position.set(0, 0.36, 0);
-      const lm = new THREE.MeshStandardMaterial({ map: TEX.monsteraLeaf, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.45 });
+      const lm = new THREE.MeshLambertMaterial({ map: TEX.monsteraLeaf, alphaTest: 0.4, side: THREE.DoubleSide});
       for (let i = 0; i < 7; i++) {
         const sg = new THREE.Group(); sg.rotation.y = (i / 7) * Math.PI * 2; sg.rotation.x = 0.36 + (i % 2) * 0.2;
-        addM(sg, new THREE.CylinderGeometry(0.01, 0.015, 0.56, 5), new THREE.MeshStandardMaterial({ color: 0x14532d }), 0, 0.28, 0);
+        addM(sg, new THREE.CylinderGeometry(0.01, 0.015, 0.56, 5), new THREE.MeshLambertMaterial({ color: 0x14532d }), 0, 0.28, 0);
         addM(sg, new THREE.PlaneGeometry(0.4, 0.44), lm, 0, 0.6, 0.03, -0.78, 0, 0);
         foliage.add(sg);
       }
@@ -1225,12 +1227,12 @@ window.WorldAssets = (function () {
       addM(g, new THREE.BoxGeometry(0.68, 0.38, 0.28), MAT.ceramicWhite, 0, 0.19, 0);
       addM(g, new THREE.BoxGeometry(0.62, 0.04, 0.22), MAT.pebbles, 0, 0.37, 0);
       foliage.position.set(0, 0.37, 0);
-      const bm = new THREE.MeshStandardMaterial({ map: TEX.snakeLeaf, side: THREE.DoubleSide, roughness: 0.45 });
+      const bm = new THREE.MeshLambertMaterial({ map: TEX.snakeLeaf, side: THREE.DoubleSide});
       for (let i = 0; i < 10; i++) addM(foliage, new THREE.PlaneGeometry(0.08, 0.52 + (i % 3) * 0.1), bm, -0.24 + (i % 5) * 0.12, 0.26, i < 5 ? -0.04 : 0.04, (i % 2 - 0.5) * 0.14, 0, (i % 3 - 1) * 0.08);
     } else if (species === "palm") {
       addM(g, new THREE.CylinderGeometry(0.22, 0.15, 0.58, 14), MAT.ral7016, 0, 0.29, 0);
       foliage.position.set(0, 0.58, 0);
-      const pm = new THREE.MeshStandardMaterial({ color: 0x15803d, side: THREE.DoubleSide, roughness: 0.52 });
+      const pm = new THREE.MeshLambertMaterial({ color: 0x15803d, side: THREE.DoubleSide});
       for (let f = 0; f < 7; f++) {
         const fg = new THREE.Group(); fg.rotation.y = (f / 7) * Math.PI * 2; fg.rotation.x = 0.34 + (f % 2) * 0.2;
         addM(fg, new THREE.CylinderGeometry(0.008, 0.013, 0.8, 5), pm, 0, 0.4, 0);
@@ -1243,8 +1245,8 @@ window.WorldAssets = (function () {
     } else if (species === "yucca") {
       addM(g, new THREE.CylinderGeometry(0.21, 0.15, 0.38, 14), MAT.terracotta, 0, 0.19, 0);
       foliage.position.set(0, 0.38, 0);
-      addM(foliage, new THREE.CylinderGeometry(0.032, 0.042, 0.72, 8), new THREE.MeshStandardMaterial({ color: 0x6b4423 }), 0, 0.36, 0);
-      const lm = new THREE.MeshStandardMaterial({ color: 0x166534, side: THREE.DoubleSide });
+      addM(foliage, new THREE.CylinderGeometry(0.032, 0.042, 0.72, 8), new THREE.MeshLambertMaterial({ color: 0x6b4423 }), 0, 0.36, 0);
+      const lm = getColorMat(0x166534, THREE.DoubleSide);
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
         addM(foliage, new THREE.PlaneGeometry(0.06, 0.32), lm, Math.sin(a) * 0.11, 0.76, Math.cos(a) * 0.11, 0.85, a, 0);
@@ -1253,7 +1255,7 @@ window.WorldAssets = (function () {
       // zamiokulkas / peace lily
       addM(g, new THREE.CylinderGeometry(0.18, 0.14, 0.3, 12), MAT.ceramicSage, 0, 0.15, 0);
       foliage.position.set(0, 0.3, 0);
-      const zm = new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.3 });
+      const zm = new THREE.MeshLambertMaterial({ color: 0x064e3b});
       for (let st = 0; st < 6; st++) {
         const sg = new THREE.Group(); sg.rotation.set(0.3, (st / 6) * Math.PI * 2, 0);
         addM(sg, new THREE.CylinderGeometry(0.008, 0.011, 0.5, 5), zm, 0, 0.25, 0);
@@ -1279,7 +1281,7 @@ window.WorldAssets = (function () {
     addM(g, new THREE.BoxGeometry(0.34, 0.98, 0.36), MAT.ral9016, 0, 0.49, 0);
     addM(g, new THREE.BoxGeometry(0.28, 0.2, 0.16), MAT.plasticDark, 0, 0.74, 0.11);
     addM(g, new THREE.BoxGeometry(0.03, 0.04, 0.04), MAT.fireRed, -0.06, 0.78, 0.17);
-    addM(g, new THREE.BoxGeometry(0.03, 0.04, 0.04), new THREE.MeshStandardMaterial({ color: 0x0284c7 }), 0.06, 0.78, 0.17);
+    addM(g, new THREE.BoxGeometry(0.03, 0.04, 0.04), new THREE.MeshLambertMaterial({ color: 0x0284c7 }), 0.06, 0.78, 0.17);
     const bottle = addM(g, new THREE.CylinderGeometry(0.135, 0.135, 0.36, 16), MAT.glassWater, 0, 1.2, 0);
     const stream = addM(g, new THREE.CylinderGeometry(0.009, 0.009, 0.14, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0.06, 0.7, 0.17);
     stream.visible = false;
@@ -1291,7 +1293,7 @@ window.WorldAssets = (function () {
   function buildMicrowave() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const cavMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
+    const cavMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0});
     // Pusta komora kuchenki + panel sterowania po prawej!
     addHollowBox(g, 0.38, 0.3, 0.38, 0.15, 0.02, MAT.ral9016, cavMat);
     g.children.forEach((c) => { c.position.x -= 0.06; });
@@ -1301,7 +1303,7 @@ window.WorldAssets = (function () {
     addM(g, new THREE.CylinderGeometry(0.11, 0.11, 0.01, 16), MAT.glassClear, -0.06, 0.032, 0); // szklany talerz
     const light = addM(g, new THREE.BoxGeometry(0.32, 0.22, 0.28), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.22 }), -0.06, 0.15, 0);
     light.visible = false;
-    const meal = addM(g, new THREE.BoxGeometry(0.16, 0.07, 0.12), new THREE.MeshStandardMaterial({ color: 0x10b981 }), -0.06, 0.075, 0);
+    const meal = addM(g, new THREE.BoxGeometry(0.16, 0.07, 0.12), new THREE.MeshLambertMaterial({ color: 0x10b981 }), -0.06, 0.075, 0);
     const door = new THREE.Group(); door.position.set(-0.25, 0.15, 0.194);
     // Ramka drzwiczek + półprzezroczysta szyba + rączka
     addM(door, new THREE.BoxGeometry(0.38, 0.036, 0.018), MAT.plasticDark, 0.19, 0.126, 0);
@@ -1317,17 +1319,17 @@ window.WorldAssets = (function () {
   function buildMiniFridge() {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const innerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.32 });
+    const innerMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc});
     // ★ Pusta lodówka z półkami, mlekiem, wodą, jogurtem i światłem LED!
     addHollowBox(g, 0.56, 0.84, 0.54, 0.42, 0.032, MAT.silverAlu, innerMat);
     addM(g, new THREE.BoxGeometry(0.49, 0.014, 0.44), MAT.glassClear, 0, 0.32, 0);
     addM(g, new THREE.BoxGeometry(0.49, 0.014, 0.44), MAT.glassClear, 0, 0.56, 0);
     // Produkty w środku
-    addM(g, new THREE.BoxGeometry(0.09, 0.2, 0.09), new THREE.MeshStandardMaterial({ color: 0xf8fafc }), -0.14, 0.43, -0.04); // mleko
-    addM(g, new THREE.BoxGeometry(0.092, 0.06, 0.092), new THREE.MeshStandardMaterial({ color: 0x0284c7 }), -0.14, 0.46, -0.04);
+    addM(g, new THREE.BoxGeometry(0.09, 0.2, 0.09), new THREE.MeshLambertMaterial({ color: 0xf8fafc }), -0.14, 0.43, -0.04); // mleko
+    addM(g, new THREE.BoxGeometry(0.092, 0.06, 0.092), new THREE.MeshLambertMaterial({ color: 0x0284c7 }), -0.14, 0.46, -0.04);
     addM(g, new THREE.CylinderGeometry(0.045, 0.045, 0.22, 10), MAT.glassWater, 0.1, 0.44, -0.02); // butelka wody
-    addM(g, new THREE.BoxGeometry(0.16, 0.08, 0.14), new THREE.MeshStandardMaterial({ color: 0x10b981 }), 0, 0.61, 0.02); // meal-prep
-    addM(g, new THREE.CylinderGeometry(0.04, 0.032, 0.075, 10), new THREE.MeshStandardMaterial({ color: 0xf472b6 }), -0.14, 0.61, 0.05); // jogurt
+    addM(g, new THREE.BoxGeometry(0.16, 0.08, 0.14), new THREE.MeshLambertMaterial({ color: 0x10b981 }), 0, 0.61, 0.02); // meal-prep
+    addM(g, new THREE.CylinderGeometry(0.04, 0.032, 0.073, 7), new THREE.MeshLambertMaterial({ color: 0xf472b6 }), -0.14, 0.61, 0.05); // jogurt
     const light = addM(g, new THREE.BoxGeometry(0.18, 0.02, 0.08), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }), 0, 0.79, 0.08);
     light.visible = false;
     const door = new THREE.Group(); door.position.set(0.27, 0.42, 0.274);
@@ -1351,7 +1353,7 @@ window.WorldAssets = (function () {
       const bin = new THREE.Group(); bin.position.set(b.x, 0, 0);
       addHollowBox(bin, 0.31, 0.64, 0.35, 0.32, 0.018, MAT.ral7035, MAT.plasticDark, true);
       const lid = new THREE.Group(); lid.position.set(0, 0.64, -0.17);
-      addM(lid, new THREE.BoxGeometry(0.33, 0.06, 0.37), new THREE.MeshStandardMaterial({ color: b.c }), 0, 0.03, 0.17);
+      addM(lid, new THREE.BoxGeometry(0.33, 0.06, 0.37), new THREE.MeshLambertMaterial({ color: b.c }), 0, 0.03, 0.17);
       addM(lid, new THREE.BoxGeometry(0.18, 0.018, 0.05), MAT.darkMetal, 0, 0.065, 0.28);
       bin.add(lid); lids.push(lid);
       addM(bin, new THREE.PlaneGeometry(0.25, 0.18), new THREE.MeshBasicMaterial({ map: TEX.binLabel(b.lbl, b.col) }), 0, 0.44, 0.18);
@@ -1404,7 +1406,7 @@ window.WorldAssets = (function () {
     addM(abc, new THREE.TorusGeometry(0.078, 0.008, 6, 14), MAT.darkMetal, 0, 0.24, -0.005, Math.PI / 2, 0, 0);
     addM(abc, new THREE.CylinderGeometry(0.072, 0.072, 0.38, 16), MAT.fireRed, 0, 0.19, 0);
     addM(abc, new THREE.SphereGeometry(0.072, 12, 8), MAT.fireRed, 0, 0.38, 0);
-    addM(abc, new THREE.CylinderGeometry(0.02, 0.024, 0.05, 10), MAT.brass, 0, 0.455, 0); // zawór
+    addM(abc, new THREE.CylinderGeometry(0.02, 0.024, 0.03, 7), MAT.brass, 0, 0.455, 0); // zawór
     addM(abc, new THREE.CylinderGeometry(0.018, 0.018, 0.012, 10), new THREE.MeshBasicMaterial({ color: 0x22c55e }), 0, 0.455, 0.032, Math.PI / 2, 0, 0); // manometr
     addM(abc, new THREE.BoxGeometry(0.075, 0.018, 0.02), MAT.darkMetal, 0.02, 0.49, 0, 0, 0, 0.18); // dźwignia
     addM(abc, new THREE.CylinderGeometry(0.011, 0.011, 0.26, 8), MAT.rubber, -0.086, 0.28, 0.01, 0, 0, 0.08); // wąż
@@ -1415,10 +1417,10 @@ window.WorldAssets = (function () {
     addM(co2, new THREE.TorusGeometry(0.07, 0.008, 6, 14), MAT.darkMetal, 0, 0.28, -0.005, Math.PI / 2, 0, 0);
     addM(co2, new THREE.CylinderGeometry(0.065, 0.065, 0.52, 16), MAT.fireRed, 0, 0.26, 0);
     addM(co2, new THREE.SphereGeometry(0.065, 12, 8), MAT.fireRed, 0, 0.52, 0);
-    addM(co2, new THREE.CylinderGeometry(0.02, 0.022, 0.055, 10), MAT.brass, 0, 0.59, 0);
+    addM(co2, new THREE.CylinderGeometry(0.02, 0.022, 0.053, 7), MAT.brass, 0, 0.59, 0);
     addM(co2, new THREE.BoxGeometry(0.07, 0.018, 0.02), MAT.darkMetal, -0.02, 0.625, 0, 0, 0, -0.18);
     addM(co2, new THREE.CylinderGeometry(0.01, 0.01, 0.24, 8), MAT.rubber, 0.078, 0.46, 0.01, 0, 0, -0.06);
-    addM(co2, new THREE.ConeGeometry(0.036, 0.15, 10), MAT.rubber, 0.084, 0.29, 0.025, 0.08, 0, 0); // dysza CO₂ wzdłuż butli
+    addM(co2, new THREE.ConeGeometry(0.036, 0.13, 7), MAT.rubber, 0.084, 0.29, 0.025, 0.08, 0, 0); // dysza CO₂ wzdłuż butli
 
     g.add(abc, co2);
     return { group: g, anim: { abc, co2 }, w: 0.78, d: 0.22 };
@@ -1466,7 +1468,7 @@ window.WorldAssets = (function () {
   function buildFramedArt(art, w = 2.0, h = 1.25) {
     const { MAT } = initShared();
     const g = new THREE.Group();
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, emissive: 0x000000 });
+    const frameMat = new THREE.MeshLambertMaterial({ color: 0x334155, emissive: 0x000000 });
     addM(g, new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.06), frameMat, 0, 0, 0.03);
     addM(g, new THREE.BoxGeometry(w + 0.06, h + 0.06, 0.02), MAT.whiteMatte, 0, 0, 0.065);
     addM(g, new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: art.tex }), 0, 0, 0.08);
@@ -1543,10 +1545,11 @@ window.WorldAssets = (function () {
         addM(mg, new THREE.BoxGeometry(0.05, 0.26, 0.028), MAT.darkMetal, 0, 0.14, 0.06, 0.14, 0, 0);
       }
       addM(mg, new THREE.BoxGeometry(w + 0.022, h + 0.024, 0.026), MAT.plasticDark, 0, 0.32, 0);
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+      const scrMat = (tex === screenTex && !opts.uniqueScreen) ? (MAT._defScrMat || (MAT._defScrMat = new THREE.MeshBasicMaterial({ map: tex }))) : new THREE.MeshBasicMaterial({ map: tex });
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), scrMat);
       // Ekran skierowany w -Z (do pracownika siedzącego po stronie -Z!)
       scr.position.set(0, 0.32, -0.015); scr.rotation.y = Math.PI; mg.add(scr);
-      addM(mg, new THREE.BoxGeometry(0.014, 0.005, 0.005), new THREE.MeshBasicMaterial({ color: 0x22c55e }), -w / 2 + 0.03, 0.32 - h / 2 - 0.005, -0.015);
+      addM(mg, new THREE.BoxGeometry(0.014, 0.005, 0.005), MAT.ledGreen, -w / 2 + 0.03, 0.32 - h / 2 - 0.005, -0.015);
       parent.add(mg);
       return scr;
     };
@@ -1565,7 +1568,7 @@ window.WorldAssets = (function () {
       // Klawiatura 3D z teksturą klawiszy (bliżej krawędzi biurka z=-0.24, żeby dłonie postaci spoczywały NA klawiszach!)
       const kb = new THREE.Group(); kb.position.set(0.04, yTop, -0.24);
       addM(kb, new THREE.BoxGeometry(0.45, 0.022, 0.165), MAT.plasticDark, 0, 0.012, 0, -0.08, 0, 0);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.15), new THREE.MeshBasicMaterial({ map: TEX.keyboard }));
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.15), MAT._kbMat || (MAT._kbMat = new THREE.MeshBasicMaterial({ map: TEX.keyboard })));
       face.rotation.x = -Math.PI / 2 - 0.08; face.rotation.z = Math.PI;
       face.position.set(0, 0.025, 0); kb.add(face);
       parent.add(kb);
@@ -1573,11 +1576,11 @@ window.WorldAssets = (function () {
       // Podkładka + ergonomiczna myszka (prawa ręka pracownika patrzącego w +Z = -X!)
       addM(parent, new THREE.BoxGeometry(0.22, 0.004, 0.24), MAT.rubber, -0.34, yTop + 0.002, -0.24);
       const ms = new THREE.Group(); ms.position.set(-0.34, yTop + 0.004, -0.24);
-      const mBody = addM(ms, new THREE.SphereGeometry(0.04, 16, 12), MAT.plasticDark, 0, 0.016, 0);
+      const mBody = addM(ms, new THREE.SphereGeometry(0.04, 10, 7), MAT.plasticDark, 0, 0.016, 0);
       mBody.scale.set(0.9, 0.54, 1.48);
       addM(ms, new THREE.BoxGeometry(0.003, 0.004, 0.05), MAT.rubber, 0, 0.036, 0.024);
       addM(ms, new THREE.CylinderGeometry(0.008, 0.008, 0.008, 12), MAT.steel, 0, 0.038, 0.022, 0, 0, Math.PI / 2);
-      addM(ms, new THREE.BoxGeometry(0.006, 0.003, 0.014), new THREE.MeshBasicMaterial({ color: 0xef4444 }), 0, 0.03, -0.034);
+      addM(ms, new THREE.BoxGeometry(0.006, 0.003, 0.014), MAT.ledRed, 0, 0.03, -0.034);
       parent.add(ms);
     }
 
@@ -1586,7 +1589,7 @@ window.WorldAssets = (function () {
       const phX = opts.phoneSide === "right" ? -0.62 : 0.62;
       const ph = new THREE.Group(); ph.position.set(phX, yTop, 0.14); ph.rotation.y = opts.phoneSide === "right" ? -0.35 : 0.35;
       addM(ph, new THREE.BoxGeometry(0.2, 0.062, 0.18), MAT.plasticDark, 0, 0.031, 0, -0.2, 0, 0);
-      addM(ph, new THREE.PlaneGeometry(0.1, 0.05), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), -0.026, 0.065, 0.04, -Math.PI / 2 - 0.2, 0, 0);
+      addM(ph, new THREE.PlaneGeometry(0.1, 0.05), MAT.voipScr, -0.026, 0.065, 0.04, -Math.PI / 2 - 0.2, 0, 0);
       addM(ph, new THREE.BoxGeometry(0.05, 0.036, 0.2), MAT.plasticDark, 0.068, 0.07, 0, -0.2, 0, 0);
       parent.add(ph);
     }
@@ -1613,7 +1616,7 @@ window.WorldAssets = (function () {
     // Jednostka PC Midi-Tower pod biurkiem (+X)
     const pc = new THREE.Group(); pc.position.set(0.56, 0, 0.05);
     addM(pc, new THREE.BoxGeometry(0.2, 0.44, 0.42), MAT.plasticDark, 0, 0.24, 0);
-    const mf = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.42), new THREE.MeshStandardMaterial({ map: TEX.pcMesh, roughness: 0.5 }));
+    const mf = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.42), new THREE.MeshLambertMaterial({ map: TEX.pcMesh}));
     mf.position.set(0, 0.24, -0.212); mf.rotation.y = Math.PI; pc.add(mf);
     [-0.07, 0.07].forEach((fx) => [-0.15, 0.15].forEach((fz) => addM(pc, new THREE.CylinderGeometry(0.018, 0.018, 0.02, 8), MAT.rubber, fx, 0.01, fz)));
     g.add(pc);
@@ -1647,9 +1650,9 @@ window.WorldAssets = (function () {
     addM(g, new THREE.CylinderGeometry(0.08, 0.09, 0.022, 12), MAT.darkMetal, -0.76, yTop + 0.011, 0.18);
     addM(g, new THREE.BoxGeometry(0.022, 0.34, 0.022), MAT.darkMetal, -0.76, yTop + 0.17, 0.2, -0.22, 0, 0);
     addM(g, new THREE.ConeGeometry(0.1, 0.13, 12), MAT.darkMetal, -0.68, yTop + 0.35, 0.14, 0, 0, -0.45);
-    addM(g, new THREE.SphereGeometry(0.04, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }), -0.66, yTop + 0.3, 0.14);
+    addM(g, new THREE.SphereGeometry(0.04, 10, 10), MAT.lampGlow, -0.66, yTop + 0.3, 0.14);
     // Mosiężna tabliczka + tacka na dokumenty
-    addM(g, new THREE.BoxGeometry(0.24, 0.06, 0.045), new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.32, metalness: 0.35 }), -0.44, yTop + 0.03, 0.32, 0.35, 0, 0);
+    addM(g, new THREE.BoxGeometry(0.24, 0.06, 0.045), new THREE.MeshLambertMaterial({ color: 0xd4af37}), -0.44, yTop + 0.03, 0.32, 0.35, 0, 0);
     addM(g, new THREE.BoxGeometry(0.23, 0.045, 0.3), MAT.plasticDark, 0.78, yTop + 0.022, 0.2);
     addM(g, new THREE.BoxGeometry(0.2, 0.022, 0.27), MAT.whiteMatte, 0.78, yTop + 0.046, 0.2);
     // Monitor, klawiatura 3D, myszka, VoIP (po stronie -X żeby nie dotykać Ultrabooka na +0.55!)
@@ -1711,8 +1714,8 @@ window.WorldAssets = (function () {
     addM(panel, new THREE.PlaneGeometry(0.2, 0.12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0, 0, 0.017);
     g.add(panel);
     // Animowana głowica drukująca + wyjeżdżający rysunek mostu DW 747 (A0)!
-    const carriage = addM(g, new THREE.BoxGeometry(0.22, 0.16, 0.22), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35 }), 0, 1.22, 0.06);
-    const paper = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.0), new THREE.MeshStandardMaterial({ map: TEX.blueprintA0, side: THREE.DoubleSide, roughness: 0.72 }));
+    const carriage = addM(g, new THREE.BoxGeometry(0.22, 0.16, 0.22), new THREE.MeshLambertMaterial({ color: 0xf59e0b}), 0, 1.22, 0.06);
+    const paper = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.0), new THREE.MeshLambertMaterial({ map: TEX.blueprintA0, side: THREE.DoubleSide}));
     paper.rotation.x = -Math.PI * 0.32;
     paper.position.set(-0.08, 0.78, 0.42);
     g.add(paper);

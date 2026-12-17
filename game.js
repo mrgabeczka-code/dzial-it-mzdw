@@ -2407,6 +2407,24 @@
   // --------------------------------------------------------------------------
   let lastTs = 0;
   let elapsedSec = 0;
+  let uiAccum = 0;
+  let modalRenderAccum = 0;
+  let hudRefs = null;
+  function ensureHudRefs() {
+    if (hudRefs) return hudRefs;
+    hudRefs = {
+      dayName: document.getElementById("hud-day-name"),
+      clockVal: document.getElementById("hud-clock-val"),
+      serverVal: document.getElementById("hud-server-val"),
+      serverBar: document.getElementById("hud-server-bar"),
+      stressVal: document.getElementById("hud-stress-val"),
+      stressBar: document.getElementById("hud-stress-bar"),
+      auditVal: document.getElementById("hud-audit-val"),
+      auditBar: document.getElementById("hud-audit-bar"),
+      budgetVal: document.getElementById("hud-budget-val")
+    };
+    return hudRefs;
+  }
 
   function loop(ts) {
     if (!lastTs) lastTs = ts;
@@ -2414,14 +2432,26 @@
     lastTs = ts;
     elapsedSec += rawDt;
 
-    if (state.running && !state.paused && !MG.active) {
+    const activePlay = state.running && !state.paused && !MG.active;
+    if (activePlay) {
       const dt = rawDt * state.speed;
       updateSimulation(dt);
-      updateHUD();
-      updateCrewCardsUI();
+      uiAccum += rawDt;
+      if (uiAccum >= 0.12) {
+        uiAccum = 0;
+        updateHUD();
+        updateCrewCardsUI();
+        renderTicketsUI();
+      }
+      W3D.update(rawDt, state, elapsedSec);
+    } else {
+      modalRenderAccum += rawDt;
+      if (modalRenderAccum >= 0.16) {
+        W3D.update(modalRenderAccum, state, elapsedSec);
+        modalRenderAccum = 0;
+      }
     }
 
-    W3D.update(rawDt, state, elapsedSec);
     requestAnimationFrame(loop);
   }
 
@@ -2537,7 +2567,6 @@
     updateElevatorSystem(dt);
     state.heroes.forEach((h) => updateHero(h, dt));
     resolveCharacterSeparation();
-    renderTicketsUI();
   }
 
   function updateCrewCardsUI() {
@@ -2575,25 +2604,32 @@
   }
 
   function updateHUD() {
-    document.getElementById("hud-day-name").textContent = D.DAYS[state.dayIndex].name.toUpperCase();
-    document.getElementById("hud-clock-val").textContent = formatTime(state.gameMinutes);
+    const r = ensureHudRefs();
+    const dayTxt = D.DAYS[state.dayIndex].name.toUpperCase();
+    const clkTxt = formatTime(state.gameMinutes);
+    if (r.dayName.textContent !== dayTxt) r.dayName.textContent = dayTxt;
+    if (r.clockVal.textContent !== clkTxt) r.clockVal.textContent = clkTxt;
 
     const srv = Math.round(state.serverHealth);
     const str = Math.round(state.directorStress);
     const aud = Math.round(state.auditScore);
 
-    document.getElementById("hud-server-val").textContent = `${srv}%`;
-    document.getElementById("hud-server-bar").style.width = `${srv}%`;
-    document.getElementById("hud-server-bar").className = `hud-bar-fill ${srv < 30 ? "red" : srv < 60 ? "yellow" : "green"}`;
-
-    document.getElementById("hud-stress-val").textContent = `${str}%`;
-    document.getElementById("hud-stress-bar").style.width = `${str}%`;
-    document.getElementById("hud-stress-bar").className = `hud-bar-fill ${str > 75 ? "red" : str > 45 ? "yellow" : "green"}`;
-
-    document.getElementById("hud-audit-val").textContent = `${aud}%`;
-    document.getElementById("hud-audit-bar").style.width = `${aud}%`;
-
-    document.getElementById("hud-budget-val").textContent = `${state.budget} pkt`;
+    const srvTxt = `${srv}%`, strTxt = `${str}%`, audTxt = `${aud}%`, budTxt = `${state.budget} pkt`;
+    if (r.serverVal.textContent !== srvTxt) {
+      r.serverVal.textContent = srvTxt;
+      r.serverBar.style.width = srvTxt;
+      r.serverBar.className = `hud-bar-fill ${srv < 30 ? "red" : srv < 60 ? "yellow" : "green"}`;
+    }
+    if (r.stressVal.textContent !== strTxt) {
+      r.stressVal.textContent = strTxt;
+      r.stressBar.style.width = strTxt;
+      r.stressBar.className = `hud-bar-fill ${str > 75 ? "red" : str > 45 ? "yellow" : "green"}`;
+    }
+    if (r.auditVal.textContent !== audTxt) {
+      r.auditVal.textContent = audTxt;
+      r.auditBar.style.width = audTxt;
+    }
+    if (r.budgetVal.textContent !== budTxt) r.budgetVal.textContent = budTxt;
   }
 
   function openPauseMenu() {
