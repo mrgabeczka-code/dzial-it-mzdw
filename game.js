@@ -1906,6 +1906,7 @@
     };
     if (npc.isMeeting && npc.meetingTopic) {
       const mtgLines = [
+        ...(npc.lastSpokenLine ? [npc.lastSpokenLine] : []),
         `Cicho proszę — właśnie trwa: ${npc.meetingTopic}!`,
         `Mamy spotkanie (${npc.unit}): ${npc.meetingTopic}.`,
         `Jeśli to pilne z IT, poczekajcie minutkę — kończymy temat „${npc.meetingTopic}”.`,

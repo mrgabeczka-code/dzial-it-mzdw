@@ -33,6 +33,7 @@ window.World3D = (function () {
   let plotterAnim = { paper: null, baseZ: 0, carriage: null, baseX: 0 };
   let npcList = [];
   let meetingGroups = [];
+  let lastMumbleTime = -10;
   let chairGeomCache = null;
   let heroMeshes = {};
   let corridorLamps = [];
@@ -150,10 +151,9 @@ window.World3D = (function () {
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({
       map: new THREE.CanvasTexture(c),
       transparent: true,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false
     }));
-    spr.renderOrder = 999;
     spr.scale.set(2.9, 0.62, 1);
     return spr;
   }
@@ -670,34 +670,56 @@ window.World3D = (function () {
     placeInt("p5_cor_clk", "clock", 5, -0.4, -3.65, 0, "Zegar P5", WA.buildWallClock(), { yOff: 2.35, noCol: true });
   }
 
-  function addDeskAndPC(roomId, floor, x, z, registerScreen = false, facingPosZ = false) {
+  function addDeskAndPC(roomId, floor, x, z, registerScreen = false, facingPosZ = false, opts = {}) {
     const y = floor * FLOOR_H;
+    const rotY = opts.rotY !== undefined ? opts.rotY : (facingPosZ ? Math.PI : 0);
+    const WA = window.WorldAssets;
+    const built = WA && WA.buildOfficeDeskV2
+      ? (opts.executive ? WA.buildExecutiveDeskV2() : WA.buildOfficeDeskV2(opts))
+      : null;
+    if (built) {
+      built.group.position.set(x, y, z);
+      built.group.rotation.y = rotY;
+      scene.add(built.group);
+      const cw = Math.abs(Math.cos(rotY)) * built.w + Math.abs(Math.sin(rotY)) * built.d;
+      const cd = Math.abs(Math.sin(rotY)) * built.w + Math.abs(Math.cos(rotY)) * built.d;
+      addFurnCollider(floor, x, z, cw, cd);
+      if (registerScreen && roomId && built.screenMesh) {
+        const normalTex = built.screenMesh.material.map;
+        const workTex = WA.initShared ? WA.initShared().TEX.screenExcel : makeMonitorTexture("excel");
+        roomScreens[roomId] = { mesh: built.screenMesh, normalTex, workTex };
+      }
+      return;
+    }
+    // Fallback (nie powinien się uruchomić)
     addBox(x, y + 0.72, z, 1.75, 0.08, 0.85, MAT.woodDesk);
-    addBox(x - 0.78, y, z, 0.08, 0.72, 0.74, MAT.darkTrim);
-    addBox(x + 0.78, y, z, 0.08, 0.72, 0.74, MAT.darkTrim);
     addFurnCollider(floor, x, z, 1.75, 0.85);
+  }
 
-    const monZ = z + (facingPosZ ? -0.18 : 0.18);
-    addBox(x, y + 0.82, monZ, 0.72, 0.44, 0.06, MAT.darkTrim);
-    const normalTex = makeMonitorTexture("normal");
-    const workTex = makeMonitorTexture("excel");
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.36), new THREE.MeshBasicMaterial({ map: normalTex }));
-    screen.position.set(x, y + 1.04, monZ + (facingPosZ ? 0.036 : -0.036));
-    screen.rotation.y = facingPosZ ? 0 : Math.PI;
-    scene.add(screen);
-    if (registerScreen && roomId) roomScreens[roomId] = { mesh: screen, normalTex, workTex };
-
-    // Krzesło po stronie pracownika
-    const chairZ = z + (facingPosZ ? 0.7 : -0.7);
-    addBox(x, y, chairZ, 0.48, 0.42, 0.48, MAT.darkTrim);
-    addBox(x, y + 0.42, chairZ + (facingPosZ ? 0.2 : -0.2), 0.48, 0.52, 0.08, MAT.darkTrim);
+  function spawnDeskWorkstation(roomId, floor, x, z, rotY, worker, opts = {}) {
+    addDeskAndPC(null, floor, x, z, false, rotY === Math.PI, { ...opts, rotY });
+    const sx = x - Math.sin(rotY) * 0.7;
+    const sz = z - Math.cos(rotY) * 0.7;
+    const y = floor * FLOOR_H;
+    spawnRoomNPC(roomId, worker.name, worker.shirt, worker.hair, worker.skin || "#fbd3b6", sx, y, sz, sx, sz, {
+      ...(worker.opts || {}),
+      rotY,
+      seated: true,
+      badgeColor: worker.badgeColor || "#38bdf8",
+      unit: worker.unit || opts.unit || "Centrala MZDW"
+    });
   }
 
   function addConferenceTable(floor, cx, cz, w = 3.2, d = 1.35) {
     const y = floor * FLOOR_H;
-    addBox(cx, y + 0.74, cz, w, 0.08, d, MAT.deskBody);
-    addBox(cx - w * 0.34, y, cz, 0.14, 0.74, d * 0.55, MAT.darkTrim);
-    addBox(cx + w * 0.34, y, cz, 0.14, 0.74, d * 0.55, MAT.darkTrim);
+    const WA = window.WorldAssets;
+    if (WA && WA.buildConferenceTableV2) {
+      const built = WA.buildConferenceTableV2(w, d);
+      built.group.position.set(cx, y, cz);
+      scene.add(built.group);
+    } else {
+      addBox(cx, y + 0.74, cz, w, 0.08, d, MAT.deskBody);
+    }
     addFurnCollider(floor, cx, cz, w, d);
   }
 
@@ -849,8 +871,10 @@ window.World3D = (function () {
       ...npc, name, unit: opts.unit || "Centrala MZDW", roomId,
       isPrimaryWorker: !!opts.isPrimaryWorker,
       isSeatedNPC: isSeated,
+      female: !!opts.female,
       isMeeting: !!opts.isMeeting,
       meetingTopic: opts.meetingTopic || "",
+      lastSpokenLine: "",
       seatRotY: opts.rotY !== undefined ? opts.rotY : 0,
       seatX: x, seatZ: z, standX, standZ, y, curX: x, curZ: z,
       bubbleSprite: null, bubbleTimer: 0, talkAnimTimer: 0,
@@ -1097,11 +1121,17 @@ window.World3D = (function () {
       addBox(0.675, y, -10.22, 0.62, 0.14, 0.42, MAT.darkTrim);
       addFurnCollider(1, 0.675, -8.725, 0.65, 3.45);
 
-      // Monitor na biurku Kingi (ekran od strony Kingi -Z)
-      addBox(2.45, y + 0.98, -7.32, 0.68, 0.42, 0.08, MAT.darkTrim);
-      // Krzesło i Kinga siedząca ZA frontową ladą patrząca na wyjście z windy (+Z)!
-      addBox(2.45, y, -8.18, 0.5, 0.44, 0.5, MAT.darkTrim);
-      addBox(2.45, y + 0.44, -8.38, 0.5, 0.52, 0.08, MAT.darkTrim);
+      // Monitor na biurku Kingi (cienka ramka V2) + ergonomiczny fotel zamiast klocka!
+      addBox(2.45, y + 0.98, -7.32, 0.62, 0.38, 0.04, MAT.darkTrim);
+      addBox(2.45, y + 0.98, -7.29, 0.1, 0.09, 0.06, MAT.darkTrim);
+      addBox(2.45, y + 0.98, -7.56, 0.42, 0.018, 0.14, MAT.darkTrim);
+      if (window.WorldAssets && window.WorldAssets.buildErgonomicChairV2) {
+        const kChair = window.WorldAssets.buildErgonomicChairV2(false);
+        kChair.position.set(2.45, y, -8.15);
+        scene.add(kChair);
+      } else {
+        addBox(2.45, y, -8.18, 0.5, 0.44, 0.5, MAT.darkTrim);
+      }
       spawnRoomNPC("f1_recepcja_kinga", "Kinga", "#ec4899", "#fde047", "#fbd3b6", 2.45, y, -8.15, 3.45, -9.15, { seated: true, isPrimaryWorker: false, rotY: 0, badgeColor: "#ec4899", female: true, skirt: "pleated", hairStyle: "bob", pearls: true, unit: "Biuro Organizacji — Recepcja" });
 
       // Choinka w LEWYM TYLNYM ROGU (x = -3.25, z = -9.75)!
@@ -1110,33 +1140,14 @@ window.World3D = (function () {
       taskStations["f1_recepcja_kinga"] = { type: "pc", heroX: 2.2, heroZ: -6.3, rotY: Math.PI, camDx: -1.5, camDy: 1.72, camDz: 1.4, lookDx: 0.25, lookDy: 1.1, lookDz: -1.35 };
       addRoomMarkers("f1_recepcja_kinga", 0, y, -5.2);
     } else {
-      registerWalkBox(L, -4.3, 4.3, -10.8, -5.8, null, `P${L} • Sala Konferencyjna (Tył)`);
-      addDoorWallX(`f${L}_rear_conf`, L, -5.8, -4.3, 4.3, 0, MAT.wallInt, true, 1.5, 2.25, `P${L} Sala Konf.`, true);
-      addConferenceTable(L, 0, -8.3, 3.2, 1.3);
+      registerWalkBox(L, -4.3, 4.3, -10.8, -5.8, null, L === 2 ? "P2 • Biuro Sprawozdawczości" : "P5 • Biuro Nadzoru");
+      addDoorWallX(`f${L}_rear_conf`, L, -5.8, -4.3, 4.3, 0, MAT.wallInt, true, 1.5, 2.25, L === 2 ? "Biuro Sprawozd." : "Biuro Nadzoru", true);
       if (L === 2) {
-        spawnMeetingGroup(2, "f2_rear_conf", 0, -8.3, 3.2, 1.3, "Konsultacje bankowe i płatności", "Wydział Księgowości", [
-          { name: "Księg. Halina", shirt: "#7e22ce", hair: "#94a3b8", badgeColor: "#c084fc", opts: { female: true, hairStyle: "bun", glasses: true } },
-          { name: "Spec. Wojciech", shirt: "#1e3a8a", hair: "#3f2008", badgeColor: "#60a5fa", opts: { shirtInner: 0xf8fafc, tie: 0x1d4ed8 } },
-          { name: "Aud. Bożena", shirt: "#0f766e", hair: "#451a03", badgeColor: "#2dd4bf", opts: { female: true, hairStyle: "bob" } },
-          { name: "Ref. Karol", shirt: "#334155", hair: "#1e293b", badgeColor: "#94a3b8", opts: { beard: true } }
-        ], [
-          "Wyciągi bankowe za wczoraj już się zgadzają.",
-          "Upewnijmy się, że paczka przelewów pójdzie przed 14:00.",
-          "Konto techniczne do wadiów jest już uzgodnione.",
-          "Sprawdźmy jeszcze limit autoryzacji w systemie."
-        ], "atrium_rear");
+        spawnDeskWorkstation("f2_rear_conf", 2, -2.1, -8.8, Math.PI, { name: "Księg. Halina", shirt: "#7e22ce", hair: "#94a3b8", badgeColor: "#c084fc", unit: "Wydział Księgowości", opts: { female: true, hairStyle: "bun", glasses: true } });
+        spawnDeskWorkstation("f2_rear_conf", 2, 2.1, -8.8, Math.PI, { name: "Spec. Wojciech", shirt: "#1e3a8a", hair: "#3f2008", badgeColor: "#60a5fa", unit: "Wydział Księgowości", opts: { shirtInner: 0xf8fafc, tie: 0x1d4ed8 } });
       } else if (L === 5) {
-        spawnMeetingGroup(5, "f5_rear_conf", 0, -8.3, 3.2, 1.3, "Przegląd bezpieczeństwa i nadzoru", "Wydział Dokumentacji i Nadzoru", [
-          { name: "Inż. Andrzej", shirt: "#1e293b", hair: "#451a03", badgeColor: "#38bdf8", opts: { shirtInner: 0xf8fafc, tie: 0x0284c7, glasses: true } },
-          { name: "Spec. Anita", shirt: "#9d174d", hair: "#27170a", badgeColor: "#f472b6", opts: { female: true, hairStyle: "long", scarf: 0xfde047 } },
-          { name: "Insp. Tadeusz", shirt: "#475569", hair: "#94a3b8", badgeColor: "#fbbf24", opts: { mustache: true, glasses: true } },
-          { name: "Ref. Patryk", shirt: "#0369a1", hair: "#3f2008", badgeColor: "#7dd3fc", opts: {} }
-        ], [
-          "Wszystkie protokoły odbioru są zarchiwizowane w wersji PDF.",
-          "Rejony zgłosiły potrzebę aktualizacji map PDF na tabletach.",
-          "Dobrze, że serwerownia po sąsiedzku chodzi cicho.",
-          "Zamykamy raport kwartalny dzisiaj o piętnastej."
-        ], "atrium_rear");
+        spawnDeskWorkstation("f5_rear_conf", 5, -2.1, -8.8, Math.PI, { name: "Inż. Andrzej", shirt: "#1e293b", hair: "#451a03", badgeColor: "#38bdf8", unit: "Wydział Dokumentacji i Nadzoru", opts: { shirtInner: 0xf8fafc, tie: 0x0284c7, glasses: true } });
+        spawnDeskWorkstation("f5_rear_conf", 5, 2.1, -8.8, Math.PI, { name: "Spec. Anita", shirt: "#9d174d", hair: "#27170a", badgeColor: "#f472b6", unit: "Wydział Dokumentacji i Nadzoru", opts: { female: true, hairStyle: "long", scarf: 0xfde047 } });
       }
     }
 
@@ -1166,8 +1177,8 @@ window.World3D = (function () {
       addDoorWallX(r.id, L, -5.8, r.x1, r.x2, r.doorX, MAT.wallInt, false, 1.45, 2.25, r.short, true);
       const cx = (r.x1 + r.x2) / 2;
       if (r.x2 - r.x1 > 7) {
-        addConferenceTable(L, cx, -9.1, 3.2, 1.35);
-        populateRearMeeting(L, r.id, cx, -9.1);
+        // Duże tylne pokoje narożne -> 3 wygodnie rozstawione stanowiska biurkowe zamiast kolejnej sali konferencyjnej!
+        populateRearDeskOffice(L, r.id, cx);
       } else {
         addDeskAndPC(null, L, cx, -9.2, false, true);
         populateRearDeskNPC(r.id, cx, y);
@@ -1175,92 +1186,52 @@ window.World3D = (function () {
     });
     [-16.2, -10.25, 10.25, 16.2].forEach((px) => addSolidWallZ(L, px, -12.0, -5.8, MAT.wallInt));
 
-    // --- BOCZNE OPEN SPACE (z: -5.8..+5.8) ---
+    // --- BOCZNE OPEN SPACE (z: -5.8..+5.8) -> 4-stanowiskowe wyspy biurkowe (2×2)! ---
     addSlab(L, -26.0, -18.2, -5.8, 5.8, MAT.floorOffice);
     registerWalkBox(L, -26.0, -18.2, -5.8, 5.8, null, `P${L} • ${L}14 Open Space Zach.`);
     addDoorWallZ(`f${L}_wmid`, L, -18.2, -5.8, 5.8, 0, MAT.wallInt, false, 1.55, 2.25, `${L}14 Open Space`, true);
-    addConferenceTable(L, -22.2, 0, 2.0, 4.2);
 
     addSlab(L, 18.2, 26.0, -5.8, 5.8, MAT.floorOffice);
     registerWalkBox(L, 18.2, 26.0, -5.8, 5.8, null, `P${L} • ${L}15 Open Space Wsch.`);
     addDoorWallZ(`f${L}_emid`, L, 18.2, -5.8, 5.8, 0, MAT.wallInt, false, 1.55, 2.25, `${L}15 Open Space`, false);
-    addConferenceTable(L, 22.2, 0, 2.0, 4.2);
 
     if (L === 1) {
-      spawnMeetingGroup(1, "f1_wmid", -22.2, 0, 2.0, 4.2, "Obsługa administracyjna Rejonów", "Biuro Organizacji", [
-        { name: "Ref. Patrycja", shirt: "#0f766e", hair: "#451a03", badgeColor: "#2dd4bf", opts: { female: true, hairStyle: "bob" } },
-        { name: "Spec. Damian", shirt: "#1e3a8a", hair: "#1e293b", badgeColor: "#60a5fa", opts: { glasses: true } },
-        { name: "Koord. Edyta", shirt: "#9333ea", hair: "#92400e", badgeColor: "#c084fc", opts: { female: true, hairStyle: "ponytail" } },
-        { name: "Insp. Roman", shirt: "#475569", hair: "#64748b", badgeColor: "#94a3b8", opts: { mustache: true } }
-      ], [
-        "Przesyłki do Rejonu Ciechanów i Wołomin już spakowane.",
-        "Zgłośmy na dół, że toner w sali obok kończy się.",
-        "Karty czasu pracy z Płocka dotarły dziś rano.",
-        "Uaktualnijmy arkusz dyżurów na następny tydzień."
-      ]);
-      spawnMeetingGroup(1, "f1_emid", 22.2, 0, 2.0, 4.2, "Logistyka i BHP w Centrali", "Wydział Administracji", [
-        { name: "Insp. Witold", shirt: "#334155", hair: "#64748b", badgeColor: "#eab308", opts: { vest: true, glasses: true } },
-        { name: "Spec. Danuta", shirt: "#be185d", hair: "#451a03", badgeColor: "#f472b6", opts: { female: true, hairStyle: "bun" } },
-        { name: "Ref. Robert", shirt: "#0284c7", hair: "#1e293b", badgeColor: "#38bdf8", opts: {} },
-        { name: "Spec. Magda", shirt: "#15803d", hair: "#27170a", badgeColor: "#4ade80", opts: { female: true, hairStyle: "long" } }
-      ], [
-        "Przegląd gaśnic w całej Centrali zaplanowany na czwartek.",
-        "Proszę nie zastawiać wyjść przy klatce schodowej.",
-        "Dostawa papieru POLSPEED A4 wjedzie o jedenastej.",
-        "Trzeba podpisać listę obecności po szkoleniu BHP."
-      ]);
+      [
+        [-23.8, -2.5, Math.PI / 2, { name: "Ref. Patrycja", shirt: "#0f766e", hair: "#451a03", badgeColor: "#2dd4bf", unit: "Biuro Organizacji", opts: { female: true, hairStyle: "bob" } }],
+        [-23.8, 2.5, Math.PI / 2, { name: "Spec. Damian", shirt: "#1e3a8a", hair: "#1e293b", badgeColor: "#60a5fa", unit: "Biuro Organizacji", opts: { glasses: true } }],
+        [-20.4, -2.5, -Math.PI / 2, { name: "Koord. Edyta", shirt: "#9333ea", hair: "#92400e", badgeColor: "#c084fc", unit: "Biuro Organizacji", opts: { female: true, hairStyle: "ponytail" } }],
+        [-20.4, 2.5, -Math.PI / 2, { name: "Insp. Roman", shirt: "#475569", hair: "#64748b", badgeColor: "#94a3b8", unit: "Biuro Organizacji", opts: { mustache: true } }]
+      ].forEach(([dx, dz, ry, w]) => spawnDeskWorkstation("f1_wmid", 1, dx, dz, ry, w));
+      [
+        [20.4, -2.5, Math.PI / 2, { name: "Insp. Witold", shirt: "#334155", hair: "#64748b", badgeColor: "#eab308", unit: "Wydział Administracji", opts: { vest: true, glasses: true } }],
+        [20.4, 2.5, Math.PI / 2, { name: "Spec. Danuta", shirt: "#be185d", hair: "#451a03", badgeColor: "#f472b6", unit: "Wydział Administracji", opts: { female: true, hairStyle: "bun" } }],
+        [23.8, -2.5, -Math.PI / 2, { name: "Ref. Robert", shirt: "#0284c7", hair: "#1e293b", badgeColor: "#38bdf8", unit: "Wydział Administracji", opts: {} }],
+        [23.8, 2.5, -Math.PI / 2, { name: "Spec. Magda", shirt: "#15803d", hair: "#27170a", badgeColor: "#4ade80", unit: "Wydział Administracji", opts: { female: true, hairStyle: "long" } }]
+      ].forEach(([dx, dz, ry, w]) => spawnDeskWorkstation("f1_emid", 1, dx, dz, ry, w));
     } else if (L === 2) {
-      spawnMeetingGroup(2, "f2_wmid", -22.2, 0, 2.0, 4.2, "Analiza wydatków Rejonów", "Wydział Planowania Finansowego", [
-        { name: "Ekonom. Barbara", shirt: "#7e22ce", hair: "#94a3b8", badgeColor: "#c084fc", opts: { female: true, hairStyle: "bob", glasses: true } },
-        { name: "Spec. Krystian", shirt: "#0f766e", hair: "#27170a", badgeColor: "#2dd4bf", opts: { beard: true } },
-        { name: "Ref. Olga", shirt: "#0284c7", hair: "#92400e", badgeColor: "#38bdf8", opts: { female: true, hairStyle: "ponytail" } },
-        { name: "Anal. Przemek", shirt: "#1e293b", hair: "#451a03", badgeColor: "#94a3b8", opts: { shirtInner: 0xf8fafc, tie: 0x0ea5e9 } }
-      ], [
-        "Wydatki zimowego utrzymania dróg trzymają się planu.",
-        "Sprawdźmy jeszcze fakturę za sól drogową z Ostrołęki.",
-        "Zestawienie dla Skarbnika Województwa prawie gotowe.",
-        "W Excelu zróbmy podsumowanie osobną zakładką per Rejon."
-      ]);
-      spawnMeetingGroup(2, "f2_emid", 22.2, 0, 2.0, 4.2, "Komisja przetargowa (robocza)", "Wydział Zamówień Publicznych", [
-        { name: "Spec. Elżbieta", shirt: "#4338ca", hair: "#451a03", badgeColor: "#818cf8", opts: { female: true, hairStyle: "bun", glasses: true } },
-        { name: "Insp. Dariusz", shirt: "#334155", hair: "#1e293b", badgeColor: "#60a5fa", opts: { shirtInner: 0xf8fafc, tie: 0x334155 } },
-        { name: "Ref. Milena", shirt: "#be185d", hair: "#27170a", badgeColor: "#f472b6", opts: { female: true, hairStyle: "long" } },
-        { name: "Spec. Igor", shirt: "#0f766e", hair: "#3f2008", badgeColor: "#2dd4bf", opts: { glasses: true } }
-      ], [
-        "Wadium w postępowaniu nr 48 wpłynęło prawidłowo.",
-        "Sprawdźmy podpisy kwalifikowane we wszystkich trzech ofertach.",
-        "Otwarcie kopert elektronicznych w systemie o 12:00.",
-        "Nie zapomnijcie dołączyć oświadczeń do protokołu."
-      ]);
+      [
+        [-23.8, -2.5, Math.PI / 2, { name: "Ekonom. Barbara", shirt: "#7e22ce", hair: "#94a3b8", badgeColor: "#c084fc", unit: "Wydział Planowania Finansowego", opts: { female: true, hairStyle: "bob", glasses: true } }],
+        [-23.8, 2.5, Math.PI / 2, { name: "Spec. Krystian", shirt: "#0f766e", hair: "#27170a", badgeColor: "#2dd4bf", unit: "Wydział Planowania Finansowego", opts: { beard: true } }],
+        [-20.4, -2.5, -Math.PI / 2, { name: "Ref. Olga", shirt: "#0284c7", hair: "#92400e", badgeColor: "#38bdf8", unit: "Wydział Planowania Finansowego", opts: { female: true, hairStyle: "ponytail" } }],
+        [-20.4, 2.5, -Math.PI / 2, { name: "Anal. Przemek", shirt: "#1e293b", hair: "#451a03", badgeColor: "#94a3b8", unit: "Wydział Planowania Finansowego", opts: { shirtInner: 0xf8fafc, tie: 0x0ea5e9 } }]
+      ].forEach(([dx, dz, ry, w]) => spawnDeskWorkstation("f2_wmid", 2, dx, dz, ry, w));
+      [
+        [20.4, -2.5, Math.PI / 2, { name: "Spec. Elżbieta", shirt: "#4338ca", hair: "#451a03", badgeColor: "#818cf8", unit: "Wydział Zamówień Publicznych", opts: { female: true, hairStyle: "bun", glasses: true } }],
+        [20.4, 2.5, Math.PI / 2, { name: "Insp. Dariusz", shirt: "#334155", hair: "#1e293b", badgeColor: "#60a5fa", unit: "Wydział Zamówień Publicznych", opts: { shirtInner: 0xf8fafc, tie: 0x334155 } }],
+        [23.8, -2.5, -Math.PI / 2, { name: "Ref. Milena", shirt: "#be185d", hair: "#27170a", badgeColor: "#f472b6", unit: "Wydział Zamówień Publicznych", opts: { female: true, hairStyle: "long" } }],
+        [23.8, 2.5, -Math.PI / 2, { name: "Spec. Igor", shirt: "#0f766e", hair: "#3f2008", badgeColor: "#2dd4bf", unit: "Wydział Zamówień Publicznych", opts: { glasses: true } }]
+      ].forEach(([dx, dz, ry, w]) => spawnDeskWorkstation("f2_emid", 2, dx, dz, ry, w));
     } else if (L === 5) {
-      // Dodatkowi pracownicy rzeczywistych wydziałów MZDW (mzdw.pl) w Open Space P5 — żywe odprawy stojące!
-      const p5w = [
-        spawnRoomNPC("f5_wmid", "Cykl. Bartek", "#059669", "#78350f", "#fbd3b6", -20.6, y, -2.2, -20.6, -2.2, { seated: false, rotY: Math.atan2(-1.6, 2.2), hairStyle: "curly", unit: "Wydział Rozwoju Tras Rowerowych", badgeColor: "#10b981", isMeeting: true, meetingTopic: "Odprawa tras rowerowych i ruchu" }),
-        spawnRoomNPC("f5_wmid", "Inż. Sylwia", "#0284c7", "#451a03", "#fde2cc", -23.9, y, 0.2, -23.9, 0.2, { seated: false, rotY: Math.atan2(1.7, -0.2), female: true, hairStyle: "bob", glasses: true, unit: "Wydział Inżynierii Ruchu", badgeColor: "#38bdf8", isMeeting: true, meetingTopic: "Odprawa tras rowerowych i ruchu" }),
-        spawnRoomNPC("f5_wmid", "Eko. Natalia", "#15803d", "#27170a", "#fbd3b6", -20.6, y, 2.3, -20.6, 2.3, { seated: false, rotY: Math.atan2(-1.6, -2.3), female: true, hairStyle: "long", scarf: 0xfde047, unit: "Wydział Ochrony Środowiska", badgeColor: "#22c55e", isMeeting: true, meetingTopic: "Odprawa tras rowerowych i ruchu" })
-      ];
-      meetingGroups.push({
-        floor: 5, roomId: "f5_wmid", tableX: -22.2, tableZ: 0, topic: "Odprawa tras rowerowych i ruchu", unit: "Wydziały Techniczne MZDW",
-        participants: p5w, lines: [
-          "Nowy odcinek trasy rowerowej wzdłuż Wisły idzie zgodnie z mapą.",
-          "Dodałam projekt oznakowania poziomego na przejazdach.",
-          "Sprawdźmy nasadzenia zastępcze przy ekranach akustycznych."
-        ], timer: 2.0, interval: 4.8, speakerIdx: 0, lineIdx: 0
-      });
+      // Pracownicy rzeczywistych wydziałów MZDW (mzdw.pl) przy nowoczesnych biurkach V2 w Open Space P5 (+1 wolne stanowisko w każdej sali!)
+      spawnDeskWorkstation("f5_wmid", 5, -23.8, -2.5, Math.PI / 2, { name: "Cykl. Bartek", shirt: "#059669", hair: "#78350f", badgeColor: "#10b981", unit: "Wydział Rozwoju Tras Rowerowych", opts: { hairStyle: "curly" } });
+      spawnDeskWorkstation("f5_wmid", 5, -23.8, 2.5, Math.PI / 2, { name: "Inż. Sylwia", shirt: "#0284c7", hair: "#451a03", badgeColor: "#38bdf8", unit: "Wydział Inżynierii Ruchu", opts: { female: true, hairStyle: "bob", glasses: true } });
+      spawnDeskWorkstation("f5_wmid", 5, -20.4, -2.5, -Math.PI / 2, { name: "Eko. Natalia", shirt: "#15803d", hair: "#27170a", badgeColor: "#22c55e", unit: "Wydział Ochrony Środowiska", opts: { female: true, hairStyle: "long", scarf: 0xfde047 } });
+      addDeskAndPC(null, 5, -20.4, 2.5, false, false, { rotY: -Math.PI / 2 });
 
-      const p5e = [
-        spawnRoomNPC("f5_emid", "Most. Grzegorz", "#334155", "#64748b", "#f5cba7", 20.6, y, -2.2, 20.6, -2.2, { seated: false, rotY: Math.atan2(1.6, 2.2), hairStyle: "helmet", vest: true, beard: true, unit: "Wydział Remontów Dróg i Mostów", badgeColor: "#eab308", isMeeting: true, meetingTopic: "Odprawa mostów i jakości" }),
-        spawnRoomNPC("f5_emid", "Insp. Rafał", "#1e3a8a", "#1e293b", "#fbd3b6", 23.9, y, 0.2, 23.9, 0.2, { seated: false, rotY: Math.atan2(-1.7, -0.2), shirtInner: 0xf8fafc, tie: 0x0ea5e9, unit: "Wydział Gwarancji i Jakości", badgeColor: "#60a5fa", isMeeting: true, meetingTopic: "Odprawa mostów i jakości" }),
-        spawnRoomNPC("f5_emid", "Spec. Dorota", "#7e22ce", "#9a3412", "#fde2cc", 20.6, y, 2.3, 20.6, 2.3, { seated: false, rotY: Math.atan2(1.6, -2.3), female: true, hairStyle: "bun", glasses: true, unit: "Wydział Uzgodnień", badgeColor: "#c084fc", isMeeting: true, meetingTopic: "Odprawa mostów i jakości" })
-      ];
-      meetingGroups.push({
-        floor: 5, roomId: "f5_emid", tableX: 22.2, tableZ: 0, topic: "Odprawa mostów i jakości", unit: "Wydziały Mostów i Uzgodnień",
-        participants: p5e, lines: [
-          "Mosty w ciągu DW 747 i DW 627 po przeglądzie bez uwag.",
-          "Próbki asfaltu z DW 616 spełniają wszystkie parametry ISO.",
-          "Wysłaliśmy komplet uzgodnień z gminami na kolejny tydzień."
-        ], timer: 3.1, interval: 5.1, speakerIdx: 1, lineIdx: 0
-      });
+      spawnDeskWorkstation("f5_emid", 5, 20.4, -2.5, Math.PI / 2, { name: "Most. Grzegorz", shirt: "#334155", hair: "#64748b", badgeColor: "#eab308", unit: "Wydział Remontów Dróg i Mostów", opts: { hairStyle: "helmet", vest: true, beard: true } });
+      spawnDeskWorkstation("f5_emid", 5, 20.4, 2.5, Math.PI / 2, { name: "Insp. Rafał", shirt: "#1e3a8a", hair: "#1e293b", badgeColor: "#60a5fa", unit: "Wydział Gwarancji i Jakości", opts: { shirtInner: 0xf8fafc, tie: 0x0ea5e9 } });
+      spawnDeskWorkstation("f5_emid", 5, 23.8, -2.5, -Math.PI / 2, { name: "Spec. Dorota", shirt: "#7e22ce", hair: "#9a3412", badgeColor: "#c084fc", unit: "Wydział Uzgodnień", opts: { female: true, hairStyle: "bun", glasses: true } });
+      addDeskAndPC(null, 5, 23.8, 2.5, false, false, { rotY: -Math.PI / 2 });
     }
   }
 
@@ -1317,45 +1288,45 @@ window.World3D = (function () {
     spawnRoomNPC(roomId, d[0], d[1], d[2], "#fbd3b6", cx, y, -8.5, cx + 1.35, -8.4, { ...d[3], rotY: Math.PI, seated: true, badgeColor: "#38bdf8" });
   }
 
-  function populateRearMeeting(L, roomId, cx, cz) {
+  function populateRearDeskOffice(L, roomId, cx) {
     const configs = {
-      f1_rw1: ["Spotkanie ds. cyfryzacji EZD", "Biuro Organizacji", [
-        { name: "Koord. Helena", shirt: "#0f766e", hair: "#64748b", opts: { female: true, hairStyle: "bun", glasses: true } },
-        { name: "Spec. Marcin", shirt: "#1e3a8a", hair: "#1e293b", opts: { glasses: true } },
-        { name: "Ref. Klaudia", shirt: "#be185d", hair: "#451a03", opts: { female: true, hairStyle: "long" } }
-      ], ["Wnioski elektroniczne skracają obieg o dwa dni.", "Pamiętajcie o nadawaniu kategorii archiwalnych JRWA.", "Nowy skaner na parterze przyspiesza kancelarię."]],
-      f1_re3: ["Przegląd procedur kontroli", "Biuro Kontroli", [
-        { name: "Insp. Teresa", shirt: "#334155", hair: "#94a3b8", opts: { female: true, hairStyle: "bob", glasses: true } },
-        { name: "Kontr. Łukasz", shirt: "#1e293b", hair: "#3f2008", opts: { shirtInner: 0xf8fafc, tie: 0x0f172a } },
-        { name: "Spec. Alicja", shirt: "#7e22ce", hair: "#27170a", opts: { female: true, hairStyle: "ponytail" } }
-      ], ["Dokumentacja z kontroli w Rejonach kompletna.", "Brak uwag formalnych do ostatniego protokołu.", "KRI i rejestr ryzyk aktualizujemy w każdy piątek."]],
-      f2_rw1: ["Rozliczanie projektów UE", "Biuro Finansowania Projektów", [
-        { name: "Koord. Agnieszka", shirt: "#0891b2", hair: "#451a03", opts: { female: true, hairStyle: "bob", glasses: true } },
-        { name: "Spec. Radosław", shirt: "#1e3a8a", hair: "#1e293b", opts: { beard: true } },
-        { name: "Anal. Izabela", shirt: "#0f766e", hair: "#92400e", opts: { female: true, hairStyle: "long" } },
-        { name: "Ref. Oskar", shirt: "#475569", hair: "#3f2008", opts: {} }
-      ], ["Wniosek o płatność z programu regionalnego wysłany.", "Wszystkie faktury opisane logotypem funduszu.", "Sprawdźmy kurs przeliczeniowy dla projektu Interreg.", "Audyt zewnętrzny zapowiedział wizytę w przyszłym miesiącu."]],
-      f2_re3: ["Przegląd umów wykonawców", "Wydział Zamówień Publicznych", [
-        { name: "Radca Stefan", shirt: "#1e293b", hair: "#64748b", opts: { shirtInner: 0xf8fafc, tie: 0x991b1b, glasses: true } },
-        { name: "Spec. Weronika", shirt: "#6366f1", hair: "#27170a", opts: { female: true, hairStyle: "ponytail" } },
-        { name: "Ref. Mateusz", shirt: "#0369a1", hair: "#451a03", opts: {} },
-        { name: "Insp. Nina", shirt: "#be185d", hair: "#92400e", opts: { female: true, hairStyle: "bob" } }
-      ], ["Gwarancje należytego wykonania umowy wpłynęły na czas.", "Aneks terminowy czeka już tylko na parafkę.", "Klauzule waloryzacyjne przeliczone według GUS.", "Zaraz odsyłamy projekt umowy do Biura Prawnego."]],
-      f5_rw1: ["Projektowanie tras rowerowych", "Wydział Rozwoju Tras Rowerowych", [
-        { name: "Arch. Emilia", shirt: "#059669", hair: "#451a03", opts: { female: true, hairStyle: "long", glasses: true } },
-        { name: "Cykl. Błażej", shirt: "#0284c7", hair: "#1e293b", opts: { beard: true, hairStyle: "curly" } },
-        { name: "Spec. Malwina", shirt: "#15803d", hair: "#92400e", opts: { female: true, hairStyle: "bob" } },
-        { name: "Inż. Wiktor", shirt: "#334155", hair: "#64748b", opts: { glasses: true } }
-      ], ["Łącznik między trasami EuroVelo wymaga nowej kładki.", "Gminy poparły przebieg wzdłuż wału przeciwpowodziowego.", "Druk A0 zrobimy w pokoju 502 jak ploter ruszy.", "Szerokość ścieżki dwukierunkowej ustalamy na 2,5 m."]],
-      f5_re3: ["Odbiory gwarancyjne nawierzchni", "Wydział Gwarancji i Jakości", [
-        { name: "Insp. Ireneusz", shirt: "#334155", hair: "#64748b", opts: { vest: true, mustache: true } },
-        { name: "Lab. Hanna", shirt: "#0f766e", hair: "#451a03", opts: { female: true, hairStyle: "ponytail", glasses: true } },
-        { name: "Inż. Filip K.", shirt: "#1e3a8a", hair: "#1e293b", opts: { shirtInner: 0xf8fafc, tie: 0x0284c7 } },
-        { name: "Ref. Zuzanna", shirt: "#9333ea", hair: "#27170a", opts: { female: true, hairStyle: "bob" } }
-      ], ["Wyniki równości podłużnej mieszczą się w normie.", "Do poprawki zostało tylko uszczelnienie jednej dylatacji.", "Zdjęcia z inspekcji są już wrzucone na serwer plików.", "Zamykamy protokół odbioru odcinka przed południem."]]
+      f1_rw1: [
+        { name: "Koord. Helena", shirt: "#0f766e", hair: "#64748b", unit: "Biuro Organizacji", opts: { female: true, hairStyle: "bun", glasses: true } },
+        { name: "Spec. Marcin", shirt: "#1e3a8a", hair: "#1e293b", unit: "Biuro Organizacji", opts: { glasses: true } },
+        { name: "Ref. Klaudia", shirt: "#be185d", hair: "#451a03", unit: "Biuro Organizacji", opts: { female: true, hairStyle: "long" } }
+      ],
+      f1_re3: [
+        { name: "Insp. Teresa", shirt: "#334155", hair: "#94a3b8", unit: "Biuro Kontroli", opts: { female: true, hairStyle: "bob", glasses: true } },
+        { name: "Kontr. Łukasz", shirt: "#1e293b", hair: "#3f2008", unit: "Biuro Kontroli", opts: { shirtInner: 0xf8fafc, tie: 0x0f172a } },
+        { name: "Spec. Alicja", shirt: "#7e22ce", hair: "#27170a", unit: "Biuro Kontroli", opts: { female: true, hairStyle: "ponytail" } }
+      ],
+      f2_rw1: [
+        { name: "Koord. Agnieszka", shirt: "#0891b2", hair: "#451a03", unit: "Biuro Finansowania Projektów", opts: { female: true, hairStyle: "bob", glasses: true } },
+        { name: "Spec. Radosław", shirt: "#1e3a8a", hair: "#1e293b", unit: "Biuro Finansowania Projektów", opts: { beard: true } },
+        { name: "Anal. Izabela", shirt: "#0f766e", hair: "#92400e", unit: "Biuro Finansowania Projektów", opts: { female: true, hairStyle: "long" } }
+      ],
+      f2_re3: [
+        { name: "Radca Stefan", shirt: "#1e293b", hair: "#64748b", unit: "Wydział Zamówień Publicznych", opts: { shirtInner: 0xf8fafc, tie: 0x991b1b, glasses: true } },
+        { name: "Spec. Weronika", shirt: "#6366f1", hair: "#27170a", unit: "Wydział Zamówień Publicznych", opts: { female: true, hairStyle: "ponytail" } },
+        { name: "Ref. Mateusz", shirt: "#0369a1", hair: "#451a03", unit: "Wydział Zamówień Publicznych", opts: {} }
+      ],
+      f5_rw1: [
+        { name: "Arch. Emilia", shirt: "#059669", hair: "#451a03", unit: "Wydział Rozwoju Tras Rowerowych", opts: { female: true, hairStyle: "long", glasses: true } },
+        { name: "Cykl. Błażej", shirt: "#0284c7", hair: "#1e293b", unit: "Wydział Rozwoju Tras Rowerowych", opts: { beard: true, hairStyle: "curly" } },
+        { name: "Spec. Malwina", shirt: "#15803d", hair: "#92400e", unit: "Wydział Rozwoju Tras Rowerowych", opts: { female: true, hairStyle: "bob" } }
+      ],
+      f5_re3: [
+        { name: "Insp. Ireneusz", shirt: "#334155", hair: "#64748b", unit: "Wydział Gwarancji i Jakości", opts: { vest: true, mustache: true } },
+        { name: "Lab. Hanna", shirt: "#0f766e", hair: "#451a03", unit: "Wydział Gwarancji i Jakości", opts: { female: true, hairStyle: "ponytail", glasses: true } },
+        { name: "Inż. Filip K.", shirt: "#1e3a8a", hair: "#1e293b", unit: "Wydział Gwarancji i Jakości", opts: { shirtInner: 0xf8fafc, tie: 0x0284c7 } }
+      ]
     };
-    const cfg = configs[roomId];
-    if (cfg) spawnMeetingGroup(L, roomId, cx, cz, 3.2, 1.35, cfg[0], cfg[1], cfg[2], cfg[3]);
+    const list = configs[roomId];
+    if (!list) return;
+    // 3 równo rozmieszczone biurka pod oknami z wygodnymi przejściami (odstęp 3.0m)
+    [-3.0, 0.0, 3.0].forEach((dx, i) => {
+      if (list[i]) spawnDeskWorkstation(roomId, L, cx + dx, -9.2, Math.PI, list[i]);
+    });
   }
 
   function populateSpecializedRoom(r, floor, y) {
@@ -1424,7 +1395,7 @@ window.World3D = (function () {
         ]);
       }
     } else if (r.theme === "desk") {
-      addDeskAndPC(null, floor, cx, 9.2, false, false);
+      addDeskAndPC(null, floor, cx, 9.2, false, false, r.id === "f5_geo" ? { phoneSide: "right" } : {});
       const extraUnitNPC = {
         f1_kanc1: ["Spec. Ewa M.", "#64748b", "#451a03", { female: true, hairStyle: "bob", glasses: true, unit: "Wydział Ewidencji" }],
         f2_place: ["Pani Renata", "#9d174d", "#94a3b8", { female: true, skirt: "pencil", hairStyle: "bun", glasses: true, unit: "Wydział Płac" }],
@@ -1435,8 +1406,8 @@ window.World3D = (function () {
       if (ed) spawnRoomNPC(r.id, ed[0], ed[1], ed[2], "#fbd3b6", cx, y, 8.5, cx + 1.4, 8.4, { ...ed[3], rotY: 0, seated: true, badgeColor: "#38bdf8" });
     } else if (r.theme === "itbase") {
       // 501 Nasz Pokój IT (+ Ekspres do Kawy w lewym przednim rogu x=-24.2, z=10.6!)
-      addDeskAndPC(r.id, floor, -20.5, 9.2, true, false);
-      addDeskAndPC(null, floor, -23.5, 9.2, false, false);
+      addDeskAndPC(r.id, floor, -20.5, 9.2, true, false, { dualMonitor: true, phoneSide: "right" });
+      addDeskAndPC(null, floor, -23.5, 9.2, false, false, { noMonitor: true, noPeripherals: true });
       taskStations[r.id] = { type: "pc", heroX: -20.5, heroZ: 8.5, rotY: 0, camDx: 1.5, camDy: 1.72, camDz: -1.45, lookDx: -0.1, lookDy: 1.05, lookDz: 0.45 };
     } else if (r.theme === "plotter") {
       // 502 Ploter Canon TX-3100 (odsunięty pod okno, żeby nikt nie blokował się w ploterze ani papierze!)
@@ -1453,12 +1424,12 @@ window.World3D = (function () {
       spawnRoomNPC(r.id, "Geodeta Piotr", "#0284c7", "#451a03", "#fbd3b6", cx - 1.9, y, 8.2, cx - 2.2, 7.6, { isPrimaryWorker: false, seated: false, rotY: 0, hairStyle: "helmet", vest: true, beard: true, unit: "Wydział Dokumentacji i Przygotowania Inwestycji" });
       taskStations[r.id] = { type: "plotter", heroX: cx, heroZ: 8.45, rotY: 0, camDx: 1.65, camDy: 1.85, camDz: -1.4, lookDx: 0, lookDy: 1.15, lookDz: 1.1 };
     } else if (r.theme === "director") {
-      // 105 Gabinet Dyrektora (Piętro 1!)
-      addDeskAndPC(r.id, floor, cx, 9.5, true, false);
+      // 105 Gabinet Dyrektora (Piętro 1!) — orzechowe biurko gabinetowe V2
+      addDeskAndPC(r.id, floor, cx, 9.5, true, false, { executive: true });
       spawnRoomNPC(r.id, "Dyrektor", "#1e293b", "#64748b", "#f5cba7", cx, y, 8.8, cx + 1.5, 8.6, { isPrimaryWorker: true, rotY: 0, badgeColor: "#ef4444", shirtInner: 0xf8fafc, tie: 0x991b1b, glasses: true, unit: "Kierownictwo MZDW — Dyrektor" });
       taskStations[r.id] = { type: "pc", heroX: cx, heroZ: 8.8, rotY: 0, camDx: 1.5, camDy: 1.72, camDz: -1.45, lookDx: -0.1, lookDy: 1.05, lookDz: 0.45 };
     } else {
-      addDeskAndPC(r.id, floor, cx, 9.2, true, false);
+      addDeskAndPC(r.id, floor, cx, 9.2, true, false, r.theme === "tenders" ? { phoneSide: "right" } : {});
       const npcs = {
         hr: ["Kadrowa Zofia", "#9333ea", "#451a03", { female: true, skirt: "pencil", hairStyle: "bob", unit: "Biuro Organizacji — Kadry i Administracja" }],
         audit: ["Audytor IOD", "#334155", "#1e293b", { glasses: true, shirtInner: 0xf8fafc, tie: 0x0f172a, unit: "Biuro Kontroli / Audyt Wewnętrzny & IOD" }],
@@ -1551,58 +1522,45 @@ window.World3D = (function () {
     addSolidWallZ(L, 8.2, -3.8, 3.8, MAT.wallCore);
     addDoorWallX(`f${L}_wcr`, L, 3.8, 4.8, 8.2, 6.5, MAT.wallCore, false, 1.25, 2.2, "WC / KUCH.", true);
 
-    // Dwie wewnętrzne sale konferencyjne po prawej
+    // Prawa część wyspy: na P1 dwie salki konf. (121, 122), na P2 i P5 jedna salka (A) + biuro z 2 biurkami (B)
     addSlab(L, 8.2, 12.2, -3.8, 3.8, MAT.floorOffice);
     registerWalkBox(L, 8.2, 12.2, -3.8, 3.8, null, `P${L} • ${L}21 Sala Konf. A`);
     addSlab(L, 12.2, 16.2, -3.8, 3.8, MAT.floorOffice);
-    registerWalkBox(L, 12.2, 16.2, -3.8, 3.8, null, `P${L} • ${L}22 Sala Konf. B`);
+    const cbLabel = L === 1 ? "122 Sala B" : (L === 2 ? "222 Biuro SIWZ" : "522 Biuro Ruchu");
+    const cbName = L === 1 ? "P1 • 122 Sala Konf. B" : (L === 2 ? "P2 • 222 Biuro SIWZ" : "P5 • 522 Biuro Ruchu");
+    registerWalkBox(L, 12.2, 16.2, -3.8, 3.8, null, cbName);
     addSolidWallZ(L, 12.2, -3.8, 3.8, MAT.wallCore);
     addDoorWallX(`f${L}_ca`, L, 3.8, 8.2, 12.2, 10.2, MAT.wallCore, false, 1.45, 2.25, `${L}21 Sala A`, true);
-    addDoorWallX(`f${L}_cb`, L, 3.8, 12.2, 16.2, 14.2, MAT.wallCore, false, 1.45, 2.25, `${L}22 Sala B`, true);
+    addDoorWallX(`f${L}_cb`, L, 3.8, 12.2, 16.2, 14.2, MAT.wallCore, false, 1.45, 2.25, cbLabel, true);
     addConferenceTable(L, 10.2, -0.4, 1.5, 2.6);
-    addConferenceTable(L, 14.2, -0.4, 1.5, 2.6);
-    const coreMeetings = {
-      1: [
-        [`f1_ca`, 10.2, "Rozmowa rekrutacyjna", "Wydział Kadr i Szkoleń", [
-          { name: "Spec. Jolanta", shirt: "#9333ea", hair: "#451a03", opts: { female: true, hairStyle: "bob", glasses: true } },
-          { name: "Kand. Filip", shirt: "#0369a1", hair: "#1e293b", opts: { shirtInner: 0xf8fafc, tie: 0x0284c7 } },
-          { name: "Kier. Bogdan", shirt: "#334155", hair: "#64748b", opts: { mustache: true } }
-        ], ["Czy zna pan procedury zamówień publicznych?", "Chętnie pokażemy nasz system obiegu dokumentów.", "Doświadczenie w drogownictwie będzie dużym atutem."]],
-        [`f1_cb`, 14.2, "Omówienie wniosków RODO", "Inspektor Ochrony Danych", [
-          { name: "Ref. Urszula", shirt: "#0f766e", hair: "#92400e", opts: { female: true, hairStyle: "bun", glasses: true } },
-          { name: "Spec. Arkadiusz", shirt: "#1e3a8a", hair: "#3f2008", opts: {} },
-          { name: "Prawn. Agata", shirt: "#be185d", hair: "#27170a", opts: { female: true, hairStyle: "long" } }
-        ], ["Upoważnienia do przetwarzania wymagają podpisu.", "Weryfikujemy klauzulę informacyjną na formularzu.", "Zapiszmy wynik przeglądu w rejestrze czynności."]]
-      ],
-      2: [
-        [`f2_ca`, 10.2, "Korekta faktur VAT", "Wydział Księgowości", [
-          { name: "Księg. Celina", shirt: "#be185d", hair: "#64748b", opts: { female: true, hairStyle: "bun", glasses: true } },
-          { name: "Spec. Norbert", shirt: "#1e3a8a", hair: "#1e293b", opts: { glasses: true } },
-          { name: "Ref. Ilona", shirt: "#0891b2", hair: "#451a03", opts: { female: true, hairStyle: "bob" } }
-        ], ["Brakuje numeru umowy na jednej fakturze korygującej.", "KSeF dziś odpowiada sprawnie i bez opóźnień.", "Po sprawdzeniu VAT puszczamy dalej do akceptacji."]],
-        [`f2_cb`, 14.2, "Harmonogram SIWZ", "Wydział Zamówień Publicznych", [
-          { name: "Spec. Joanna", shirt: "#4338ca", hair: "#451a03", opts: { female: true, hairStyle: "ponytail" } },
-          { name: "Prawn. Hubert", shirt: "#1e293b", hair: "#3f2008", opts: { shirtInner: 0xf8fafc, tie: 0x6366f1 } },
-          { name: "Ref. Sandra", shirt: "#0f766e", hair: "#92400e", opts: { female: true, hairStyle: "long" } }
-        ], ["Termin składania pytań wykonawców mija jutro.", "Opis przedmiotu zamówienia już sprawdzony przez Inwestycje.", "Dołączmy załącznik środowiskowy do pakietu."]]
-      ],
-      5: [
-        [`f5_ca`, 10.2, "Konsultacje środowiskowe", "Wydział Ochrony Środowiska", [
-          { name: "Eko. Gabriela", shirt: "#15803d", hair: "#451a03", opts: { female: true, hairStyle: "long", glasses: true } },
-          { name: "Spec. Adrian", shirt: "#0f766e", hair: "#1e293b", opts: { beard: true } },
-          { name: "Ref. Róża", shirt: "#059669", hair: "#92400e", opts: { female: true, hairStyle: "bob" } }
-        ], ["Raport oddziaływania na środowisko bez zastrzeżeń.", "Przejścia dla płazów uwzględnione w projekcie.", "Decyzja z RDOŚ powinna dotrzeć do końca tygodnia."]],
-        [`f5_cb`, 14.2, "Koordynacja objazdów", "Wydział Inżynierii Ruchu", [
-          { name: "Inż. Dominik W.", shirt: "#0284c7", hair: "#1e293b", opts: { glasses: true } },
-          { name: "Spec. Lidia", shirt: "#7e22ce", hair: "#451a03", opts: { female: true, hairStyle: "ponytail" } },
-          { name: "Ref. Cezary", shirt: "#334155", hair: "#64748b", opts: { mustache: true } }
-        ], ["Objazd dla autobusów szkolnych już uzgodniony z gminą.", "Wysłaliśmy tymczasową organizację ruchu do policji.", "Znaki U-3c ustawią ekipy z Rejonu w poniedziałek."]]
-      ]
-    };
-    if (coreMeetings[L]) {
-      coreMeetings[L].forEach(([rid, tx, topic, unit, members, lines]) => {
-        spawnMeetingGroup(L, rid, tx, -0.4, 1.5, 2.6, topic, unit, members, lines);
-      });
+    if (L === 1) {
+      addConferenceTable(1, 14.2, -0.4, 1.5, 2.6);
+      spawnMeetingGroup(1, "f1_ca", 10.2, -0.4, 1.5, 2.6, "Rozmowa rekrutacyjna", "Wydział Kadr i Szkoleń", [
+        { name: "Spec. Jolanta", shirt: "#9333ea", hair: "#451a03", opts: { female: true, hairStyle: "bob", glasses: true } },
+        { name: "Kand. Filip", shirt: "#0369a1", hair: "#1e293b", opts: { shirtInner: 0xf8fafc, tie: 0x0284c7 } },
+        { name: "Kier. Bogdan", shirt: "#334155", hair: "#64748b", opts: { mustache: true } }
+      ], ["Czy zna pan procedury zamówień publicznych?", "Chętnie pokażemy nasz system obiegu dokumentów.", "Doświadczenie w drogownictwie będzie dużym atutem."]);
+      spawnMeetingGroup(1, "f1_cb", 14.2, -0.4, 1.5, 2.6, "Omówienie wniosków RODO", "Inspektor Ochrony Danych", [
+        { name: "Ref. Urszula", shirt: "#0f766e", hair: "#92400e", opts: { female: true, hairStyle: "bun", glasses: true } },
+        { name: "Spec. Arkadiusz", shirt: "#1e3a8a", hair: "#3f2008", opts: {} },
+        { name: "Prawn. Agata", shirt: "#be185d", hair: "#27170a", opts: { female: true, hairStyle: "long" } }
+      ], ["Upoważnienia do przetwarzania wymagają podpisu.", "Weryfikujemy klauzulę informacyjną na formularzu.", "Zapiszmy wynik przeglądu w rejestrze czynności."]);
+    } else if (L === 2) {
+      spawnMeetingGroup(2, "f2_ca", 10.2, -0.4, 1.5, 2.6, "Korekta faktur VAT", "Wydział Księgowości", [
+        { name: "Księg. Celina", shirt: "#be185d", hair: "#64748b", opts: { female: true, hairStyle: "bun", glasses: true } },
+        { name: "Spec. Norbert", shirt: "#1e3a8a", hair: "#1e293b", opts: { glasses: true } },
+        { name: "Ref. Ilona", shirt: "#0891b2", hair: "#451a03", opts: { female: true, hairStyle: "bob" } }
+      ], ["Brakuje numeru umowy na jednej fakturze korygującej.", "KSeF dziś odpowiada sprawnie i bez opóźnień.", "Po sprawdzeniu VAT puszczamy dalej do akceptacji."]);
+      spawnDeskWorkstation("f2_cb", 2, 14.2, -2.1, Math.PI, { name: "Spec. Joanna", shirt: "#4338ca", hair: "#451a03", unit: "Wydział Zamówień Publicznych", opts: { female: true, hairStyle: "ponytail" } });
+      spawnDeskWorkstation("f2_cb", 2, 14.2, 0.7, Math.PI, { name: "Prawn. Hubert", shirt: "#1e293b", hair: "#3f2008", unit: "Wydział Zamówień Publicznych", opts: { shirtInner: 0xf8fafc, tie: 0x6366f1 } });
+    } else if (L === 5) {
+      spawnMeetingGroup(5, "f5_ca", 10.2, -0.4, 1.5, 2.6, "Konsultacje środowiskowe", "Wydział Ochrony Środowiska", [
+        { name: "Eko. Gabriela", shirt: "#15803d", hair: "#451a03", opts: { female: true, hairStyle: "long", glasses: true } },
+        { name: "Spec. Adrian", shirt: "#0f766e", hair: "#1e293b", opts: { beard: true } },
+        { name: "Ref. Róża", shirt: "#059669", hair: "#92400e", opts: { female: true, hairStyle: "bob" } }
+      ], ["Raport oddziaływania na środowisko bez zastrzeżeń.", "Przejścia dla płazów uwzględnione w projekcie.", "Decyzja z RDOŚ powinna dotrzeć do końca tygodnia."]);
+      spawnDeskWorkstation("f5_cb", 5, 14.2, -2.1, Math.PI, { name: "Inż. Dominik W.", shirt: "#0284c7", hair: "#1e293b", unit: "Wydział Inżynierii Ruchu", opts: { glasses: true } });
+      spawnDeskWorkstation("f5_cb", 5, 14.2, 0.7, Math.PI, { name: "Spec. Lidia", shirt: "#7e22ce", hair: "#451a03", unit: "Wydział Inżynierii Ruchu", opts: { female: true, hairStyle: "ponytail" } });
     }
 
     addSolidWallX(L, -3.8, -16.2, -1.6, MAT.wallCore);
@@ -2035,6 +1993,7 @@ window.World3D = (function () {
     taskStations = {};
     npcList = [];
     meetingGroups = [];
+    lastMumbleTime = -10;
     corridorLamps = [];
     hangingLamps = [];
     exteriorTrees = [];
@@ -2295,12 +2254,13 @@ window.World3D = (function () {
       if (working) fx.gear.rotation.z += dt * 4;
     });
 
-    // Żywe spotkania w salach konferencyjnych (tylko na aktualnym piętrze i blisko gracza — zero spamu!)
+    // Żywe spotkania: brak dymków przez ściany — w tle słychać ciche "mimimi", dymek dopiero po rozmowie [F]!
     const activeHero = state.heroes.find((h) => h.id === state.selectedHeroId);
     const activeFloor = activeHero ? activeHero.floor : 5;
     meetingGroups.forEach((mg) => {
       if (activeHero && activeFloor !== mg.floor) return;
-      if (activeHero && Math.hypot(activeHero.x3d - mg.tableX, activeHero.z3d - mg.tableZ) > 13.5) return;
+      const tblDist = activeHero ? Math.hypot(activeHero.x3d - mg.tableX, activeHero.z3d - mg.tableZ) : 99;
+      if (tblDist > 13.5) return;
       mg.timer -= dt;
       if (mg.timer <= 0 && mg.participants.length > 0) {
         mg.timer = mg.interval;
@@ -2310,10 +2270,16 @@ window.World3D = (function () {
         mg.lineIdx = (mg.lineIdx + 1) % mg.lines.length;
         if (speaker && speaker.talkingToPlayerTimer <= 0) {
           speaker.talkAnimTimer = 2.6;
+          speaker.lastSpokenLine = line;
           speaker.meetingLookX = mg.tableX;
           speaker.meetingLookZ = mg.tableZ;
-          showNPCSpeech3D(speaker, line);
-          // Lekkie kiwnięcie głową jednego ze słuchaczy
+          // Dźwięk "mimimi mimimi" skalowany odległością (bez dymku nad głową dopóki gracz sam nie zagada!)
+          if (tblDist < 9.5 && timeSec - lastMumbleTime > 1.85 && window.SFX && window.SFX.mumble) {
+            lastMumbleTime = timeSec;
+            const vol = Math.max(0.012, (1 - tblDist / 9.5) * 0.068);
+            const pitch = (speaker.female ? 1.28 : 0.84) + (Math.random() - 0.5) * 0.08;
+            window.SFX.mumble(vol, pitch);
+          }
           const listener = mg.participants[mg.speakerIdx % mg.participants.length];
           if (listener && listener !== speaker && listener.talkAnimTimer <= 0) {
             listener.meetingLookX = speaker.curX;

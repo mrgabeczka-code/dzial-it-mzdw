@@ -129,15 +129,38 @@ window.WorldAssets = (function () {
           }
         }
       }),
-      keyboard: makeCanvasTex(256, 96, (ctx, w, h) => {
+      keyboard: makeCanvasTex(512, 192, (ctx, w, h) => {
         ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, w, h);
-        for (let r = 0; r < 5; r++) {
-          for (let c = 0; c < 14; c++) {
-            ctx.fillStyle = r === 0 && c === 0 ? "#dc2626" : "#334155";
-            ctx.fillRect(6 + c * 17, 6 + r * 17, 14, 13);
+        const drawKey = (x, y, kw, kh, lbl, fill = "#334155") => {
+          ctx.fillStyle = fill; ctx.fillRect(x, y, kw, kh);
+          ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2; ctx.strokeRect(x, y, kw, kh);
+          if (lbl) {
+            ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 11px Segoe UI";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(lbl, x + kw / 2, y + kh / 2);
           }
-        }
-        ctx.fillStyle = "#475569"; ctx.fillRect(68, 74, 86, 13);
+        };
+        drawKey(12, 12, 30, 22, "ESC", "#dc2626");
+        for (let i = 0; i < 12; i++) drawKey(56 + i * 28, 12, 24, 22, `F${i + 1}`);
+        ["1234567890-=", "QWERTYUIOP[]", "ASDFGHJKL;'", "ZXCVBNM,./"].forEach((r, ri) => {
+          const ox = 12 + ri * 14;
+          for (let ci = 0; ci < r.length; ci++) drawKey(ox + ci * 29, 44 + ri * 28, 25, 24, r[ci]);
+        });
+        drawKey(12, 156, 42, 24, "Ctrl"); drawKey(58, 156, 36, 24, "Win"); drawKey(98, 156, 36, 24, "Alt");
+        drawKey(138, 156, 158, 24, "SPACE"); drawKey(300, 156, 36, 24, "Alt"); drawKey(340, 156, 42, 24, "Ctrl");
+        for (let ry = 0; ry < 4; ry++) for (let cx = 0; cx < 3; cx++) drawKey(408 + cx * 30, 44 + ry * 28, 26, 24, `${(ry * 3 + cx + 1) % 10}`);
+        drawKey(408, 156, 56, 24, "0"); drawKey(468, 156, 26, 24, ".");
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath(); ctx.arc(430, 22, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(452, 22, 4, 0, Math.PI * 2); ctx.fill();
+      }),
+      pcMesh: makeCanvasTex(128, 256, (ctx, w, h) => {
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#1e293b"; ctx.fillRect(10, 12, w - 20, 44);
+        ctx.fillStyle = "#38bdf8"; ctx.fillRect(18, 24, 34, 6);
+        ctx.fillStyle = "#22c55e"; ctx.beginPath(); ctx.arc(96, 27, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#334155";
+        for (let y = 72; y < h - 20; y += 9) ctx.fillRect(16, y, w - 32, 4);
       }),
       screenZabbix: makeCanvasTex(384, 240, (ctx, w, h) => {
         ctx.fillStyle = "#0b1120"; ctx.fillRect(0, 0, w, h);
@@ -1461,6 +1484,186 @@ window.WorldAssets = (function () {
     return { group: g, anim: { sw, on: true }, w: 0.34, d: 0.12 };
   }
 
+  function buildErgonomicChairV2(headrest = true) {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    // Podstawa 5-ramienna + kółka
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5;
+      const spoke = new THREE.Group(); spoke.rotation.y = a;
+      addM(spoke, new THREE.BoxGeometry(0.04, 0.028, 0.29), MAT.chrome, 0, 0.08, 0.145);
+      addM(spoke, new THREE.CylinderGeometry(0.028, 0.028, 0.022, 8), MAT.rubber, 0, 0.028, 0.28, 0, 0, Math.PI / 2);
+      g.add(spoke);
+    }
+    // Siłownik gazowy + siedzisko (góra siedziska ≈ 0.45m pod kolana postaci V2!)
+    addM(g, new THREE.CylinderGeometry(0.024, 0.032, 0.34, 10), MAT.darkMetal, 0, 0.25, 0);
+    addM(g, new THREE.BoxGeometry(0.49, 0.068, 0.46), MAT.meshFabric, 0, 0.42, 0.02);
+    addM(g, new THREE.BoxGeometry(0.49, 0.046, 0.08), MAT.meshFabric, 0, 0.415, 0.24, 0.3, 0, 0);
+    // Podłokietniki T
+    [-0.26, 0.26].forEach((ax) => {
+      addM(g, new THREE.BoxGeometry(0.03, 0.2, 0.038), MAT.darkMetal, ax, 0.53, 0.01);
+      addM(g, new THREE.BoxGeometry(0.068, 0.026, 0.22), MAT.plasticDark, ax, 0.635, 0.03);
+    });
+    // Oparcie siatkowe + opcjonalny zagłówek
+    addM(g, new THREE.BoxGeometry(0.046, 0.2, 0.044), MAT.chrome, 0, 0.5, -0.2, -0.28, 0, 0);
+    addM(g, new THREE.BoxGeometry(0.45, 0.52, 0.05), MAT.meshFabric, 0, 0.76, -0.225, -0.08, 0, 0);
+    addM(g, new THREE.BoxGeometry(0.47, 0.04, 0.058), MAT.darkMetal, 0, 1.02, -0.245);
+    if (headrest) {
+      addM(g, new THREE.BoxGeometry(0.036, 0.11, 0.036), MAT.chrome, 0, 1.075, -0.24);
+      addM(g, new THREE.BoxGeometry(0.26, 0.1, 0.055), MAT.meshFabric, 0, 1.14, -0.215, 0.1, 0, 0);
+    }
+    return g;
+  }
+
+  function addDeskPeripherals(parent, yTop, opts = {}) {
+    const { MAT, TEX } = initShared();
+    let screenMesh = null;
+    const screenTex = opts.screenTex || TEX.screenExcel;
+    const mkMon = (px, pz, w, h, tex, ry, onArm) => {
+      const mg = new THREE.Group(); mg.position.set(px, yTop, pz); mg.rotation.y = ry;
+      if (!onArm) {
+        addM(mg, new THREE.BoxGeometry(0.22, 0.014, 0.18), MAT.darkMetal, 0, 0.007, 0.02);
+        addM(mg, new THREE.BoxGeometry(0.05, 0.26, 0.028), MAT.darkMetal, 0, 0.14, 0.06, 0.14, 0, 0);
+      }
+      addM(mg, new THREE.BoxGeometry(w + 0.022, h + 0.024, 0.026), MAT.plasticDark, 0, 0.32, 0);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+      // Ekran skierowany w -Z (do pracownika siedzącego po stronie -Z!)
+      scr.position.set(0, 0.32, -0.015); scr.rotation.y = Math.PI; mg.add(scr);
+      addM(mg, new THREE.BoxGeometry(0.014, 0.005, 0.005), new THREE.MeshBasicMaterial({ color: 0x22c55e }), -w / 2 + 0.03, 0.32 - h / 2 - 0.005, -0.015);
+      parent.add(mg);
+      return scr;
+    };
+
+    if (opts.dualMonitor) {
+      addM(parent, new THREE.BoxGeometry(0.11, 0.026, 0.09), MAT.darkMetal, 0, yTop + 0.013, 0.28);
+      addM(parent, new THREE.CylinderGeometry(0.02, 0.02, 0.38, 10), MAT.darkMetal, 0, yTop + 0.2, 0.28);
+      addM(parent, new THREE.BoxGeometry(0.7, 0.028, 0.032), MAT.darkMetal, 0, yTop + 0.34, 0.24);
+      screenMesh = mkMon(-0.28, 0.2, 0.52, 0.3, TEX.screenZabbix, 0.2, true);
+      mkMon(0.28, 0.2, 0.52, 0.3, TEX.screenAD, -0.2, true);
+    } else if (!opts.noMonitor) {
+      screenMesh = mkMon(0, 0.22, 0.62, 0.35, screenTex, 0, false);
+    }
+
+    if (!opts.noPeripherals) {
+      // Klawiatura 3D z teksturą klawiszy (nachylona do pracownika w -Z)
+      const kb = new THREE.Group(); kb.position.set(0.04, yTop, -0.14);
+      addM(kb, new THREE.BoxGeometry(0.45, 0.022, 0.165), MAT.plasticDark, 0, 0.012, 0, -0.08, 0, 0);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.15), new THREE.MeshBasicMaterial({ map: TEX.keyboard }));
+      face.rotation.x = -Math.PI / 2 - 0.08; face.rotation.z = Math.PI;
+      face.position.set(0, 0.025, 0); kb.add(face);
+      parent.add(kb);
+
+      // Podkładka + ergonomiczna myszka (prawa ręka pracownika patrzącego w +Z = -X!)
+      addM(parent, new THREE.BoxGeometry(0.22, 0.004, 0.24), MAT.rubber, -0.34, yTop + 0.002, -0.14);
+      const ms = new THREE.Group(); ms.position.set(-0.34, yTop + 0.004, -0.14);
+      const mBody = addM(ms, new THREE.SphereGeometry(0.04, 16, 12), MAT.plasticDark, 0, 0.016, 0);
+      mBody.scale.set(0.9, 0.54, 1.48);
+      addM(ms, new THREE.BoxGeometry(0.003, 0.004, 0.05), MAT.rubber, 0, 0.036, 0.024);
+      addM(ms, new THREE.CylinderGeometry(0.008, 0.008, 0.008, 12), MAT.steel, 0, 0.038, 0.022, 0, 0, Math.PI / 2);
+      addM(ms, new THREE.BoxGeometry(0.006, 0.003, 0.014), new THREE.MeshBasicMaterial({ color: 0xef4444 }), 0, 0.03, -0.034);
+      parent.add(ms);
+    }
+
+    if (!opts.noPhone) {
+      // Telefon VoIP (lewa strona pracownika = +X; w Gabinecie Dyrektora -X bo tam leży Ultrabook!)
+      const phX = opts.phoneSide === "right" ? -0.62 : 0.62;
+      const ph = new THREE.Group(); ph.position.set(phX, yTop, 0.14); ph.rotation.y = opts.phoneSide === "right" ? -0.35 : 0.35;
+      addM(ph, new THREE.BoxGeometry(0.2, 0.062, 0.18), MAT.plasticDark, 0, 0.031, 0, -0.2, 0, 0);
+      addM(ph, new THREE.PlaneGeometry(0.1, 0.05), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), -0.026, 0.065, 0.04, -Math.PI / 2 - 0.2, 0, 0);
+      addM(ph, new THREE.BoxGeometry(0.05, 0.036, 0.2), MAT.plasticDark, 0.068, 0.07, 0, -0.2, 0, 0);
+      parent.add(ph);
+    }
+    return screenMesh;
+  }
+
+  function buildOfficeDeskV2(opts = {}) {
+    const { MAT, TEX } = initShared();
+    const g = new THREE.Group();
+    const yTop = 0.8;
+    // Blat dębowy (górna powierzchnia dokładnie 0.80m pod laptopy i listwy!)
+    addM(g, new THREE.BoxGeometry(1.75, 0.045, 0.84), MAT.oak, 0, yTop - 0.0225, 0);
+    // Przelotka kablowa
+    addM(g, new THREE.CylinderGeometry(0.035, 0.035, 0.048, 12), MAT.darkMetal, -0.62, yTop - 0.02, 0.26);
+    // Stelaż stalowy T + stopki
+    [-0.75, 0.75].forEach((lx) => {
+      addM(g, new THREE.BoxGeometry(0.056, 0.74, 0.056), MAT.darkMetal, lx, 0.385, 0);
+      addM(g, new THREE.BoxGeometry(0.068, 0.038, 0.72), MAT.darkMetal, lx, 0.025, 0);
+      addM(g, new THREE.CylinderGeometry(0.024, 0.024, 0.015, 8), MAT.rubber, lx, 0.0075, -0.29);
+      addM(g, new THREE.CylinderGeometry(0.024, 0.024, 0.015, 8), MAT.rubber, lx, 0.0075, 0.29);
+    });
+    // Blenda maskująca
+    addM(g, new THREE.BoxGeometry(1.44, 0.36, 0.022), MAT.plasticLight, 0, 0.54, 0.28);
+    // Jednostka PC Midi-Tower pod biurkiem (+X)
+    const pc = new THREE.Group(); pc.position.set(0.56, 0, 0.05);
+    addM(pc, new THREE.BoxGeometry(0.2, 0.44, 0.42), MAT.plasticDark, 0, 0.24, 0);
+    const mf = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.42), new THREE.MeshStandardMaterial({ map: TEX.pcMesh, roughness: 0.5 }));
+    mf.position.set(0, 0.24, -0.212); mf.rotation.y = Math.PI; pc.add(mf);
+    [-0.07, 0.07].forEach((fx) => [-0.15, 0.15].forEach((fz) => addM(pc, new THREE.CylinderGeometry(0.018, 0.018, 0.02, 8), MAT.rubber, fx, 0.01, fz)));
+    g.add(pc);
+    // Mały kontenerek szufladowy po drugiej stronie (-X)
+    if (!opts.noDrawer) {
+      addM(g, new THREE.BoxGeometry(0.38, 0.56, 0.52), MAT.ral7035, -0.5, 0.3, -0.04);
+      for (let s = 0; s < 3; s++) {
+        addM(g, new THREE.BoxGeometry(0.35, 0.155, 0.02), MAT.whiteMatte, -0.5, 0.13 + s * 0.175, -0.306);
+        addM(g, new THREE.BoxGeometry(0.13, 0.015, 0.022), MAT.chrome, -0.5, 0.14 + s * 0.175, -0.324);
+      }
+    }
+    const screenMesh = addDeskPeripherals(g, yTop, opts);
+    // Ergonomiczny fotel obrotowy skierowany w +Z (do monitora!)
+    const chair = buildErgonomicChairV2(!opts.compactChair);
+    chair.position.set(0, 0, -0.7);
+    g.add(chair);
+    return { group: g, screenMesh, w: 1.75, d: 0.85 };
+  }
+
+  function buildExecutiveDeskV2() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    const yTop = 0.8;
+    // Blat orzechowy + skórzana podkładka + boczne panele
+    addM(g, new THREE.BoxGeometry(2.05, 0.052, 0.9), MAT.walnut, 0, yTop - 0.026, 0);
+    addM(g, new THREE.BoxGeometry(0.82, 0.008, 0.44), MAT.leatherBlack, 0, yTop + 0.004, -0.1);
+    addM(g, new THREE.BoxGeometry(0.06, 0.75, 0.82), MAT.walnut, -0.96, 0.375, 0);
+    addM(g, new THREE.BoxGeometry(0.06, 0.75, 0.82), MAT.walnut, 0.96, 0.375, 0);
+    addM(g, new THREE.BoxGeometry(1.88, 0.62, 0.036), MAT.walnut, 0, 0.4, 0.36);
+    // Lampka biurkowa
+    addM(g, new THREE.CylinderGeometry(0.08, 0.09, 0.022, 12), MAT.darkMetal, -0.76, yTop + 0.011, 0.18);
+    addM(g, new THREE.BoxGeometry(0.022, 0.34, 0.022), MAT.darkMetal, -0.76, yTop + 0.17, 0.2, -0.22, 0, 0);
+    addM(g, new THREE.ConeGeometry(0.1, 0.13, 12), MAT.darkMetal, -0.68, yTop + 0.35, 0.14, 0, 0, -0.45);
+    addM(g, new THREE.SphereGeometry(0.04, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }), -0.66, yTop + 0.3, 0.14);
+    // Mosiężna tabliczka + tacka na dokumenty
+    addM(g, new THREE.BoxGeometry(0.24, 0.06, 0.045), new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.32, metalness: 0.35 }), -0.44, yTop + 0.03, 0.32, 0.35, 0, 0);
+    addM(g, new THREE.BoxGeometry(0.23, 0.045, 0.3), MAT.plasticDark, 0.78, yTop + 0.022, 0.2);
+    addM(g, new THREE.BoxGeometry(0.2, 0.022, 0.27), MAT.whiteMatte, 0.78, yTop + 0.046, 0.2);
+    // Monitor, klawiatura 3D, myszka, VoIP (po stronie -X żeby nie dotykać Ultrabooka na +0.55!)
+    const screenMesh = addDeskPeripherals(g, yTop, { phoneSide: "right" });
+    const chair = buildErgonomicChairV2(true);
+    chair.position.set(0, 0, -0.72);
+    g.add(chair);
+    return { group: g, screenMesh, w: 2.05, d: 0.9 };
+  }
+
+  function buildConferenceTableV2(w = 3.2, d = 1.35) {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    const vertical = d > w;
+    addM(g, new THREE.BoxGeometry(w, 0.056, d), MAT.whiteMatte, 0, 0.75, 0);
+    // Pas mediaportów w kolorze orzecha
+    addM(g, new THREE.BoxGeometry(vertical ? 0.2 : w * 0.65, 0.012, vertical ? d * 0.65 : 0.2), MAT.walnut, 0, 0.784, 0);
+    const span = vertical ? d * 0.34 : w * 0.34;
+    [-span, span].forEach((off) => {
+      if (vertical) {
+        addM(g, new THREE.BoxGeometry(w * 0.58, 0.72, 0.12), MAT.darkMetal, 0, 0.36, off);
+        addM(g, new THREE.BoxGeometry(w * 0.74, 0.036, 0.38), MAT.darkMetal, 0, 0.018, off);
+      } else {
+        addM(g, new THREE.BoxGeometry(0.12, 0.72, d * 0.58), MAT.darkMetal, off, 0.36, 0);
+        addM(g, new THREE.BoxGeometry(0.38, 0.036, d * 0.74), MAT.darkMetal, off, 0.018, 0);
+      }
+    });
+    addM(g, new THREE.BoxGeometry(vertical ? 0.07 : span * 2, 0.056, vertical ? span * 2 : 0.07), MAT.steel, 0, 0.5, 0);
+    return { group: g, w, d };
+  }
+
   return {
     initShared,
     makeCanvasTex,
@@ -1497,6 +1700,10 @@ window.WorldAssets = (function () {
     buildWallClock,
     buildFramedArt,
     buildSpinChair,
-    buildPowerStrip
+    buildPowerStrip,
+    buildErgonomicChairV2,
+    buildOfficeDeskV2,
+    buildExecutiveDeskV2,
+    buildConferenceTableV2
   };
 })();

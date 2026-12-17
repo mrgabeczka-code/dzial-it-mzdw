@@ -119,6 +119,37 @@ class SoundEngine {
     });
   }
 
+  mumble(volume = 0.05, pitchMul = 1.0) {
+    // Cichy, humorystyczny odgłos rozmowy w tle ("mimimi mimimi") — bez wymuszania autoplay!
+    if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    const syllables = 4 + Math.floor(Math.random() * 3);
+    const baseFreq = (210 + Math.random() * 55) * pitchMul;
+    for (let i = 0; i < syllables; i++) {
+      const t = now + i * (0.095 + Math.random() * 0.035);
+      const dur = 0.065 + Math.random() * 0.03;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = i % 2 === 0 ? "triangle" : "sawtooth";
+      const f0 = baseFreq * (0.88 + Math.random() * 0.34);
+      const f1 = f0 * (i === syllables - 1 ? 0.8 : 1.08);
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.linearRampToValueAtTime(f1, t + dur);
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(850 * Math.min(1.4, pitchMul), t);
+      filter.Q.setValueAtTime(3.2, t);
+      gain.gain.setValueAtTime(0.0005, t);
+      gain.gain.linearRampToValueAtTime(volume, t + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.015);
+    }
+  }
+
   play(name) {
     if (typeof this[name] === "function") this[name]();
   }
