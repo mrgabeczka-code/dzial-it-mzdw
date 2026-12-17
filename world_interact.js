@@ -445,24 +445,45 @@ window.WorldInteract = (function () {
       if (playOk && SFX.success) SFX.success();
       else if (SFX.click) SFX.click();
     }
+    obj.dirtyTimer = Math.max(obj.pulseDur || 0, 1.8);
     if (addLog && logMsg) addLog(logMsg, logKind);
     if (showSpeech && speech) showSpeech(hero.id, speech);
     return { ok: true, obj, logMsg };
   }
 
-  function update(dt, timeSec, state) {
+  let _lastClockSec = -1;
+  let _lastClockMin = -1;
+  function update(dt, timeSec, state, activeFloor = -1) {
+    const curSec = Math.floor(timeSec);
+    const curMin = Math.floor(state ? state.gameMinutes : 450);
+    const clockChanged = (curSec !== _lastClockSec || curMin !== _lastClockMin);
+    if (clockChanged) { _lastClockSec = curSec; _lastClockMin = curMin; }
+
     for (let i = 0; i < items.length; i++) {
       const obj = items[i];
-      const a = obj.anim;
       if (obj.cooldown > 0) obj.cooldown = Math.max(0, obj.cooldown - dt);
       if (obj.pulse > 0) obj.pulse = Math.max(0, obj.pulse - dt);
-      const pNorm = obj.pulse > 0 ? 1 - obj.pulse / obj.pulseDur : 0; // 0 -> 1 podczas trwania pulsu
-      const pulseArc = obj.pulse > 0 ? Math.sin(pNorm * Math.PI) : 0;
+      if (obj.dirtyTimer > 0) obj.dirtyTimer = Math.max(0, obj.dirtyTimer - dt);
 
-      if (obj.spinVel > 0.02) {
+      // Pomiń obiekty z niewidocznych pięter (zero zbędnych operacji macierzowych!)
+      const flVis = activeFloor === -1 || obj.floor === activeFloor || (activeFloor <= 1 && obj.floor <= 1);
+      if (!flVis) continue;
+
+      const spinning = obj.spinVel > 0.02;
+      if (spinning) {
         obj.spinAngle += obj.spinVel * dt;
         obj.spinVel *= Math.exp(-2.1 * dt);
       }
+      // Uśpij statyczne, bezczynne obiekty (nie dotykaj transformacji 3D w każdej klatce!)
+      const isAlways = obj.kind === "plant";
+      const isClock = obj.kind === "clock";
+      if (!isAlways && !(isClock && clockChanged) && obj.pulse <= 0 && !(obj.dirtyTimer > 0) && !spinning) {
+        continue;
+      }
+
+      const a = obj.anim;
+      const pNorm = obj.pulse > 0 ? 1 - obj.pulse / obj.pulseDur : 0; // 0 -> 1 podczas trwania pulsu
+      const pulseArc = obj.pulse > 0 ? Math.sin(pNorm * Math.PI) : 0;
 
       switch (obj.kind) {
         case "cabinet_rodo":
