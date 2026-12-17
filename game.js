@@ -390,14 +390,68 @@
     return h.floor === 0 ? "PARTER" : `P${h.floor}`;
   }
 
+  const BAZA_PHONE_POS = { x: -21.12, z: 9.34, floor: 5 };
+  const COFFEE_SPOTS = {
+    maciek:  { x: -22.2, z: 7.05 },
+    mirek:   { x: -21.4, z: 6.55 },
+    jacek:   { x: -20.4, z: 6.55 },
+    daniel:  { x: -19.6, z: 7.05 },
+    maciek2: { x: -20.9, z: 8.0 }
+  };
+
+  function _gatherTeamForCoffee() {
+    if (state._coffeeSavedPos) return;
+    state._coffeeSavedPos = state.heroes.map((hr) => ({
+      id: hr.id, floor: hr.floor, y3d: hr.y3d, x3d: hr.x3d, z3d: hr.z3d,
+      rotY: hr.rotY, roomId: hr.roomId, aiPhase: hr.aiPhase,
+      targetRoomId: hr.targetRoomId, isSmoking: hr.isSmoking, smokeTimer: hr.smokeTimer
+    }));
+    state.heroes.forEach((hr) => {
+      const sp = COFFEE_SPOTS[hr.id] || { x: -21.0, z: 7.2 };
+      cancelHeroElevatorRequests(hr.id);
+      hr.assignedElevIdx = null;
+      hr.waypoints = [];
+      hr.targetRoomId = null;
+      hr.isSmoking = false;
+      hr.afk = false;
+      hr.isMoving = false;
+      hr.aiPhase = "idle";
+      hr.floor = 5;
+      hr.y3d = 5 * FLOOR_H;
+      hr.x3d = sp.x;
+      hr.z3d = sp.z;
+      hr.roomId = "f5_baza";
+      hr.rotY = Math.atan2(-20.9 - sp.x, 7.2 - sp.z);
+    });
+  }
+
+  function _disperseTeamAfterCoffee() {
+    if (!state._coffeeSavedPos) return;
+    const saved = state._coffeeSavedPos;
+    state._coffeeSavedPos = null;
+    saved.forEach((s) => {
+      if (s.id === state.selectedHeroId) return; // aktywny gracz zostaje w 501
+      const hr = state.heroes.find((x) => x.id === s.id);
+      if (!hr) return;
+      hr.floor = s.floor;
+      hr.y3d = s.y3d;
+      hr.x3d = s.x3d;
+      hr.z3d = s.z3d;
+      hr.rotY = s.rotY;
+      hr.roomId = s.roomId;
+      hr.aiPhase = "idle";
+      hr.targetRoomId = null;
+      hr.isSmoking = s.isSmoking;
+      hr.smokeTimer = s.smokeTimer;
+    });
+    addLog("Po przerwie na kawę cała ekipa wróciła na swoje stanowiska.", "info", "Baza IT");
+  }
+
   function getQuestsForHero(heroId) {
     if (!state.storyMode || !S) return [];
     const main = getActiveMainQuest();
     const sides = getAvailableSideQuests();
-    return [main, ...sides].filter((q) => q && (
-      (q.recommended && q.recommended.includes(heroId)) ||
-      (!q.forbidHeroId && q.type === "main" && q.id === main?.id)
-    ));
+    return [main, ...sides].filter((q) => q && Array.isArray(q.recommended) && q.recommended.includes(heroId));
   }
 
   function renderGTAWheel() {
@@ -505,6 +559,10 @@
       ? `🔄 Przełącz na [${altIdx}] ${altHero ? altHero.name : "innego"} — nie możesz gadać sam ze sobą`
       : (isHere ? "📍 Jesteś na miejscu — naciśnij [G]" : `🚶 ${q.locationHint || getQuestPlaceLabel(q.roomId)}`);
     const rewPills = _formatRewardPills(q.reward, null).map((p) => `<span class="quest-rew-pill">${escapeHtml(p.text)}</span>`).join("");
+    const recArr = Array.isArray(q.recommended) ? q.recommended : [];
+    const roleTag = recArr.length === 1
+      ? `🎯 Tylko ${heroNameById[recArr[0]] || recArr[0]}`
+      : (recArr.length > 1 ? `👥 ${recArr.map((id) => heroNameById[id] || id).join(" / ")}` : "");
     const pillLabel = isMain ? (q.moodTag || "Cel główny") : "Błahe • Opcjonalne";
     const btnLabel = selfLock
       ? `🔒 Przełącz postać (nie ${q.npcName})`
@@ -517,6 +575,7 @@
     card.innerHTML = `
       <div class="quest-kicker-row">
         <span class="quest-type-pill">${escapeHtml(pillLabel)}</span>
+        ${roleTag ? `<span class="scene-room-pill" style="color:#fde68a;">${escapeHtml(roleTag)}</span>` : ""}
         <button type="button" class="quest-track-btn ${isTracked ? "active" : ""}" data-trackq="${q.id}" title="Śledź to zadanie na mapie 3D">${isTracked ? "🎯 Śledzone" : "📍 Śledź"}</button>
         <span class="scene-room-pill">${rInfo ? `${rInfo.icon} ${rInfo.num} · ${floorShort}` : "Centrala"}</span>
       </div>
@@ -718,18 +777,10 @@
     if (hQuests.length === 0) {
       const emp = document.createElement("div");
       emp.className = "book-empty";
-      emp.innerHTML = `Aktualnie brak przypisanych zadań dla <b>${escapeHtml(h.name)}</b>.<br>Sprawdź zakładkę <b>📖 Fabuła</b> albo przełącz się na kolegę.`;
+      emp.innerHTML = `Aktualnie brak zadań dla roli <b>${escapeHtml(h.name)}</b>.<br>Sprawdź zakładkę <b>📖 Fabuła</b> albo przełącz się na kolegę.`;
       bookPageRight.appendChild(emp);
     } else {
       hQuests.forEach((q) => bookPageRight.appendChild(buildQuestCardElement(q, q.type === "main")));
-    }
-    const otherSides = getAvailableSideQuests().filter((sq) => !hQuests.includes(sq));
-    if (otherSides.length > 0) {
-      const div = document.createElement("div");
-      div.className = "quest-side-divider";
-      div.textContent = "Pozostałe wątki poboczne";
-      bookPageRight.appendChild(div);
-      otherSides.forEach((sq) => bookPageRight.appendChild(buildQuestCardElement(sq, false)));
     }
   }
 
@@ -752,6 +803,7 @@
     if (!state.bookOpen || !bookModal) return;
     state.bookOpen = false;
     state.paused = false;
+    keysPressed.clear();
     bookModal.classList.add("hidden");
     _clearFreezeBackdrop();
     syncMusicMuffle();
@@ -1015,6 +1067,7 @@
     if (!q) return null;
     const r = roomMap[q.roomId];
     if (!r) return null;
+    if (q.id === "q3_phone") return BAZA_PHONE_POS;
     if (q.roomId === "f0_palarnia") return { x: 12.5, z: 22.8, floor: 0 };
     if (q.roomId === "f0_recepcja") return { x: 0.2, z: 8.5, floor: 0 };
     if (q.roomId === "f1_recepcja_kinga") return { x: 0.0, z: -5.2, floor: 1 };
@@ -1037,9 +1090,11 @@
     }
     const rInfo = roomMap[q.roomId];
     const floorLbl = tgt.floor === 0 ? "Parter" : `${tgt.floor}p`;
-    const destLbl = rInfo
-      ? (rInfo.outdoor ? "Palarnia" : (rInfo.id === "f1_recepcja_kinga" ? "Recepcja · 1p" : `${rInfo.num} · ${floorLbl}`))
-      : floorLbl;
+    const destLbl = q.id === "q3_phone"
+      ? "Telefon · 501"
+      : (rInfo
+        ? (rInfo.outdoor ? "Palarnia" : (rInfo.id === "f1_recepcja_kinga" ? "Recepcja · 1p" : `${rInfo.num} · ${floorLbl}`))
+        : floorLbl);
     const isHere = isActiveHeroAtQuestRoom(q);
     const selfLock = isSelfTalkQuest(q);
     const sentHero = q.allowSend ? state.heroes.find((x) => x.targetSideQuestId === q.id) : null;
@@ -1241,6 +1296,7 @@
 
     function finishDialogue(choice) {
       _stopDlgTypewriter();
+      keysPressed.clear();
       dialogueModal.classList.add("hidden");
       state.dialogueOpen = false;
       state.paused = false;
@@ -1387,6 +1443,10 @@
       return;
     }
 
+    if (q.id === "side_kawa_jacek") {
+      _disperseTeamAfterCoffee();
+    }
+
     if (q.id === "q1_briefing") {
       showStoryToast("ODBLOKOWANO POSTAĆ!", "Daniel [4] jest już dostępny w kole [Tab]");
       addLog("Daniel [4] dołączył do aktywnej ekipy — możesz się na niego przełączać!", "good", "Zespół");
@@ -1501,6 +1561,9 @@
     coffeePrompt.classList.add("hidden");
     swagOverlay.classList.add("hidden");
     if (storyToast) storyToast.classList.add("hidden");
+    if (trackerHud) trackerHud.classList.add("hidden");
+    const nfbCs = document.getElementById("npc-focus-badge");
+    if (nfbCs) nfbCs.classList.add("hidden");
     const ctrlHint = document.getElementById("controls-hint");
     if (ctrlHint) ctrlHint.classList.add("hidden");
     const cross = document.getElementById("fpp-crosshair");
@@ -1564,6 +1627,9 @@
     if (!q) return false;
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
     if (!h) return false;
+    if (q.id === "q3_phone") {
+      return h.floor === BAZA_PHONE_POS.floor && Math.hypot(h.x3d - BAZA_PHONE_POS.x, h.z3d - BAZA_PHONE_POS.z) < 2.25;
+    }
     if (q.roomId === "f0_palarnia") {
       return h.floor === 0 && Math.hypot(h.x3d - 12.5, h.z3d - 22.8) < 5.5;
     }
@@ -1590,6 +1656,17 @@
       const altTxt = alt ? `np. [${D.HEROES.findIndex((d) => d.id === alt.id) + 1}] ${alt.name}` : "innego bohatera";
       showStoryToast("NIE ROZMAWIAJ SAM ZE SOBĄ", `Przełącz się na ${altTxt}`);
       addLog(`Nie możesz rozmawiać sam ze sobą (${q.npcName}) — przełącz się na ${altTxt}.`, "bad", "Postać");
+      return;
+    }
+
+    if (Array.isArray(q.recommended) && q.recommended.length > 0 && !q.recommended.includes(state.selectedHeroId)) {
+      const allowedNames = q.recommended.map((id) => {
+        const idx = D.HEROES.findIndex((d) => d.id === id);
+        return idx >= 0 ? `[${idx + 1}] ${D.HEROES[idx].name}` : (heroNameById[id] || id);
+      }).join(" / ");
+      SFX.error();
+      showStoryToast("TO ZADANIE INNEJ ROLI", `Wykonuje: ${allowedNames}`);
+      addLog(`To zadanie jest przypisane do: ${allowedNames}.`, "bad", "Rola");
       return;
     }
 
@@ -1632,6 +1709,21 @@
         }
       );
     };
+
+    if (q.id === "side_kawa_jacek") {
+      _gatherTeamForCoffee();
+      const openCoffeeDlg = () => {
+        openDialogue(q.dialogueId, (choiceRes) => {
+          completeStoryQuest(q, choiceRes);
+        });
+      };
+      if (CS && CS.cs_coffee_break) {
+        playCutscene("cs_coffee_break", openCoffeeDlg);
+      } else {
+        openCoffeeDlg();
+      }
+      return;
+    }
 
     if (q.kind === "dialogue") {
       openDialogue(q.dialogueId, (choiceRes) => {
@@ -2836,26 +2928,8 @@
     if (keysPressed.has("KeyD") || keysPressed.has("ArrowRight")) moveRight += 1;
     if (keysPressed.has("KeyA") || keysPressed.has("ArrowLeft")) moveRight -= 1;
 
-    if (h.busyTimer > 0) {
-      h.isMoving = false;
-      updateInteractionUI(h);
-      return;
-    }
-
     if (moveFwd !== 0 || moveRight !== 0) {
-      if (getHeroLockReason(h.id)) {
-      h.isMoving = false;
-      h.aiPhase = "idle";
-      h.waypoints = [];
-      if (h.id === "mirek") {
-        h.isSmoking = true;
-        h.smokeTimer = Math.max(h.smokeTimer || 0, 10);
-        h.afk = false;
-      }
-      return;
-    }
-
-    if (h.isSmoking) {
+      if (h.isSmoking) {
         h.isSmoking = false;
         h.smokeTimer = 0;
         swagOverlay.classList.add("hidden");
@@ -2881,7 +2955,8 @@
       vz /= len;
 
       const smokeMult = h.smokeEffectTimer > 0 ? h.smokeSpeedMult : 1.0;
-      const speed = (4.8 + h.stats.speed * 0.03) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult;
+      const boxMult = h.busyTimer > 0 ? 0.62 : 1.0;
+      const speed = (4.8 + h.stats.speed * 0.03) * (h.buffTimer > 0 ? 1.8 : 1.0) * smokeMult * boxMult;
       const nx = h.x3d + vx * speed * dt;
       const nz = h.z3d + vz * speed * dt;
 
@@ -3571,6 +3646,8 @@
       _captureFreezeBackdrop();
       MG.start("kinga_chat", {}, (res) => {
         state.paused = false;
+        state.dialogueOpen = false;
+        keysPressed.clear();
         _clearFreezeBackdrop();
         state.kingaTalkCooldown = 28;
         if (res.hit) {
@@ -3592,8 +3669,9 @@
           SFX.error();
           h.busyTimer = 12;
           h.busyReason = "Niesie 4 pudła papieru";
+          showStoryToast("📦 4 PUDŁA PAPIERU (12s)", "Możesz chodzić dalej — lekkie spowolnienie");
           W3D.showSpeech3D(h.id, "4 pudła papieru na górę? Ehh...");
-          addLog(`📦 PUDŁO U KINGI: ${res.message} (${h.name} zajęty przez 12s!)`, "bad");
+          addLog(`📦 PUDŁO U KINGI: ${res.message} (${h.name} niesie pudła przez 12s — spowolnienie!)`, "bad");
         }
       });
       return;
@@ -3754,14 +3832,18 @@
 
     const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
     if (state.storyMode && S) {
-      const qHere = curRoom ? [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => q.roomId === curRoom.id) : null;
+      const qHere = curRoom ? [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => q.roomId === curRoom.id && isActiveHeroAtQuestRoom(q)) : null;
       if (qHere) {
-        const placeLabel = getGeneralRoomLabel(curRoom);
-        if (isSelfTalkQuest(qHere)) {
-          const alt = state.heroes.find((x) => x.id !== qHere.forbidHeroId);
+        const placeLabel = qHere.id === "q3_phone" ? "Telefon na biurku" : getGeneralRoomLabel(curRoom);
+        const roleMismatch = Array.isArray(qHere.recommended) && qHere.recommended.length > 0 && !qHere.recommended.includes(h.id);
+        if (isSelfTalkQuest(qHere) || roleMismatch) {
+          const altId = isSelfTalkQuest(qHere)
+            ? (state.heroes.find((x) => x.id !== qHere.forbidHeroId && !getHeroLockReason(x.id)) || {}).id
+            : (qHere.recommended.find((id) => !getHeroLockReason(id)) || qHere.recommended[0]);
+          const alt = state.heroes.find((x) => x.id === altId);
           const altIdx = alt ? D.HEROES.findIndex((d) => d.id === alt.id) + 1 : 1;
           interactPrompt.classList.remove("hidden");
-          interactTitle.textContent = `${placeLabel} • Przełącz postać`;
+          interactTitle.textContent = roleMismatch ? `${placeLabel} • Inna rola` : `${placeLabel} • Przełącz postać`;
           interactActions.innerHTML = `<button class="interact-btn" id="btn-switch-alt">🔄 Przełącz na [${altIdx}] ${escapeHtml(alt ? alt.name : "innego")}</button>`;
           document.getElementById("btn-switch-alt").onclick = () => { if (alt) switchActiveHero(alt.id); };
         } else {
@@ -3936,8 +4018,10 @@
     }
     if (h.busyTimer > 0) {
       h.busyTimer = Math.max(0, h.busyTimer - dt);
-      h.isMoving = false;
-      return;
+      if (h.id !== state.selectedHeroId) {
+        h.isMoving = false;
+        return;
+      }
     }
 
     if (getHeroLockReason(h.id)) {
@@ -4925,8 +5009,11 @@
     document.getElementById("btn-cancel-minigame").addEventListener("click", () => {
       MG.close();
       state.paused = false;
+      state.dialogueOpen = false;
+      keysPressed.clear();
       _clearFreezeBackdrop();
     });
+    window.addEventListener("blur", () => keysPressed.clear());
 
     btnTalkHero.addEventListener("click", triggerNPCInteraction);
     btnDrinkCoffee.addEventListener("click", drinkCoffee);

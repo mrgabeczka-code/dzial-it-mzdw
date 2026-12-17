@@ -164,6 +164,38 @@ window.MZDW_CUTSCENES = {
     ]
   },
 
+  cs_coffee_break: {
+    id: "cs_coffee_break",
+    tag: "PRZERWA EKIPY • POKÓJ 501",
+    title: "Kawa i pudełko Jacka",
+    shots: [
+      {
+        duration: 4.0,
+        floor: 5,
+        floors: [5],
+        fromPos: [-18.2, 2.0, 6.45],
+        toPos: [-19.0, 1.82, 7.15],
+        fromLook: [-21.0, 1.25, 7.25],
+        toLook: [-21.0, 1.22, 7.2],
+        speaker: "Jacek",
+        color: "#10b981",
+        text: "Dobra ekipa, pięć minut przerwy! Podzieliłem się kurczakiem z ryżem i świeżą kawą — wszyscy razem w Bazie IT."
+      },
+      {
+        duration: 3.6,
+        floor: 5,
+        floors: [5],
+        fromPos: [-23.4, 1.75, 7.8],
+        toPos: [-22.6, 1.62, 7.3],
+        fromLook: [-20.4, 1.25, 6.9],
+        toLook: [-20.6, 1.25, 7.0],
+        speaker: "Daniel",
+        color: "#f59e0b",
+        text: "Chwilka oddechu przed resztą dnia. A potem wracamy każdy na swoje piętro!"
+      }
+    ]
+  },
+
   cs_outro: {
     id: "cs_outro",
     tag: "15:30 • KONIEC ZMIANY",

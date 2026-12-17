@@ -3316,6 +3316,9 @@ window.World3D = (function () {
   }
 
   function triggerGTASwitch(hero) {
+    camState.prevFloor = lastActiveState && lastActiveState.heroes
+      ? ((lastActiveState.heroes.find((h) => h.id === lastActiveState.selectedHeroId) || hero).floor)
+      : hero.floor;
     camState.switching = true;
     camState.switchPhase = "up";
     camState.switchTimer = 0;
@@ -3371,14 +3374,17 @@ window.World3D = (function () {
     // archGroup (wszystkie ściany, podłogi, sufity, okna, schody) ZAWSZE visible = true!
     const _ah = state.heroes.find((h) => h.id === state.selectedHeroId);
     const _af = _ah ? _ah.floor : 5;
-    const _showAll = !!camState.switching;
+    const _sw = !!camState.switching;
+    const _pf = camState.prevFloor !== undefined ? camState.prevFloor : _af;
     const _outdoors = !!_ah && _ah.floor === 0 && (_ah.z3d > 11.2 || _ah.z3d < -11.2);
     for (let fl = 0; fl < NUM_FLOORS; fl++) {
       if (interiorGroups[fl]) {
         if (cutsceneCam) {
           interiorGroups[fl].visible = cutsceneCam.floors.includes(fl);
+        } else if (_sw) {
+          interiorGroups[fl].visible = fl === _af || fl === _pf;
         } else {
-          interiorGroups[fl].visible = _showAll || fl === _af || (_outdoors && fl === 1);
+          interiorGroups[fl].visible = fl === _af || (_outdoors && fl === 1);
         }
       }
     }
@@ -3396,6 +3402,7 @@ window.World3D = (function () {
 
     // Szybka ścieżka dla cut-scenki 3D: pomija 116 NPC-ów, raycasty po 407 ścianach i logikę rozgrywki!
     if (cutsceneCam) {
+      if (_domRefs.fb) _domRefs.fb.classList.add("hidden");
       if (_domRefs.nfb) _domRefs.nfb.classList.add("hidden");
       if (fppRig) fppRig.visible = false;
       for (let ni = 0; ni < npcList.length; ni++) {
@@ -3430,12 +3437,12 @@ window.World3D = (function () {
       b.scale.setScalar(0.9 + Math.sin(timeSec * spd + bi * 1.3) * (xmasMode === 1 ? 0.24 : 0.14));
       if (xmasMode === 2) b.material.color.setHex(bi % 2 === 0 ? 0xfde047 : 0xfbbf24);
     });
-    if (window.WorldInteract) window.WorldInteract.update(dt, timeSec, state, _showAll ? -1 : _af);
+    if (window.WorldInteract) window.WorldInteract.update(dt, timeSec, state, _af);
     if (interiorGroups[0] && interiorGroups[0].visible) hangingLamps.forEach((l) => {
       l.pivot.rotation.z = Math.sin(timeSec * 0.85 + l.phase) * 0.025;
       l.pivot.rotation.x = Math.cos(timeSec * 0.65 + l.phase) * 0.018;
     });
-    if (_outdoors || _af === 0 || _showAll) exteriorTrees.forEach((t) => {
+    if (_outdoors || _af === 0 || (_sw && _pf === 0)) exteriorTrees.forEach((t) => {
       t.pivot.rotation.z = Math.sin(timeSec * 1.15 + t.phase) * 0.045;
       t.pivot.rotation.x = Math.cos(timeSec * 0.8 + t.phase) * 0.03;
     });
@@ -3637,7 +3644,8 @@ window.World3D = (function () {
       if (npc.facePlayerTimer > 0) npc.facePlayerTimer = Math.max(0, npc.facePlayerTimer - dt);
 
       const npcFloor = Math.round(npc.y / FLOOR_H);
-      const visibleFloor = camState.switching || npcFloor === activeFloor || (activeFloor === 0 && npc.roomId === "f1_recepcja_kinga");
+      const visibleFloor = npcFloor === activeFloor || (camState.switching && npcFloor === (camState.prevFloor ?? activeFloor)) || (activeFloor === 0 && npc.roomId === "f1_recepcja_kinga");
+      if (camState.switching && npc.group) { npc.group.visible = visibleFloor; return; }
       npc.group.visible = visibleFloor;
       if (!visibleFloor) return;
 
@@ -4437,7 +4445,7 @@ window.World3D = (function () {
       }
 
       if (fppApproach.active) {
-        if (fppApproach.heroId !== activeHero.id || activeHero.isMoving || fppApproach.timer <= 0 || camState.switching || taskCamActive || mirekSwagCam) {
+        if (state.dialogueOpen || state.cutsceneOpen || fppApproach.heroId !== activeHero.id || activeHero.isMoving || fppApproach.timer <= 0 || camState.switching || taskCamActive || mirekSwagCam) {
           fppApproach.active = false;
         } else {
           fppApproach.timer -= dt;
@@ -4489,18 +4497,20 @@ window.World3D = (function () {
       const eyeLook = _v3.copy(eyePos).add(lookDir);
 
       if (camState.switching) {
+        if (_domRefs.fb) _domRefs.fb.classList.add("hidden");
         camState.switchTimer += dt;
+        const _swY = Math.max(activeHero.y3d, (camState.prevFloor ?? activeHero.floor) * FLOOR_H) + 7.5;
         if (camState.switchPhase === "up") {
-          camState.currentPos.lerp(_v4.set(camState.currentPos.x, 34, 24), Math.min(1, dt * 8));
-          if (camState.switchTimer > 0.2) { camState.switchPhase = "pan"; camState.switchTimer = 0; }
+          camState.currentPos.lerp(_v4.set(camState.currentPos.x, _swY, camState.currentPos.z + 6), Math.min(1, dt * 11));
+          if (camState.switchTimer > 0.14) { camState.switchPhase = "pan"; camState.switchTimer = 0; }
         } else if (camState.switchPhase === "pan") {
-          camState.currentPos.lerp(_v4.set(eyePos.x, 34, 24), Math.min(1, dt * 9));
-          camState.currentLook.lerp(eyePos, Math.min(1, dt * 9));
-          if (camState.switchTimer > 0.22) { camState.switchPhase = "down"; camState.switchTimer = 0; }
+          camState.currentPos.lerp(_v4.set(eyePos.x, _swY, eyePos.z + 6), Math.min(1, dt * 12));
+          camState.currentLook.lerp(eyePos, Math.min(1, dt * 12));
+          if (camState.switchTimer > 0.16) { camState.switchPhase = "down"; camState.switchTimer = 0; }
         } else {
-          camState.currentPos.lerp(eyePos, Math.min(1, dt * 11));
-          camState.currentLook.lerp(eyeLook, Math.min(1, dt * 11));
-          if (camState.switchTimer > 0.24) camState.switching = false;
+          camState.currentPos.lerp(eyePos, Math.min(1, dt * 15));
+          camState.currentLook.lerp(eyeLook, Math.min(1, dt * 15));
+          if (camState.switchTimer > 0.16) camState.switching = false;
         }
       } else {
         camState.currentPos.copy(eyePos);
