@@ -1406,7 +1406,7 @@ window.World3D = (function () {
       { fl: 5, id: "k5", roomId: "f5_kuchnia", cx: -6.5, westWall: -8.06, eastWall: -4.93, tblX: -7.20, eastObjX: -5.24, binX: -5.18, plantX: -5.32, art: arts[2], chairCol: 0x0f766e },
       { fl: 2, id: "k2", roomId: "f2_kuchnia", cx: -10.2, westWall: -12.06, eastWall: -8.35, tblX: -11.20, eastObjX: -8.66, binX: -8.58, plantX: -8.85, art: arts[3], chairCol: 0xca8a04 }
     ].forEach((k) => {
-      placeInt(`${k.id}_sink`, "kitchen_sink", k.fl, k.cx, -3.32, 0, `Blat ze zlewem (${k.fl === 5 ? 523 : 223})`, WA.buildKitchenCounterAndSink(), { radius: 2.25 });
+      placeInt(`${k.id}_sink`, "kitchen_sink", k.fl, k.cx, -3.32, 0, `Blat ze zlewem (${k.fl === 5 ? 523 : 223})`, WA.buildKitchenCounterAndSink(), { radius: 1.32 });
       // Wiszące szafki kuchenne: 3 NIEZALEŻNIE otwierane drzwiczki (lewe kubki, środek talerze, prawa kawa/herbata)!
       const wcabBuilt = WA.buildKitchenWallCabinets();
       if (wcabBuilt && wcabBuilt.group) {
@@ -1425,14 +1425,14 @@ window.World3D = (function () {
             x: k.cx + dc.dx, y: k.fl * FLOOR_H + 1.84, z: -3.30, yOff: 1.48,
             label: dc.lbl, group: wcabBuilt.group,
             anim: { door: dc.door, openAngle: dc.ang },
-            radius: 2.35
+            radius: 1.28
           });
         });
       }
-      placeInt(`${k.id}_coffee`, "kitchen_coffee", k.fl, k.cx + 0.52, -3.32, 0, "Ekspres do kawy", WA.buildKitchenCoffeeStation(), { yOff: 0.895, noCol: true, radius: 2.2 });
-      placeInt(`${k.id}_fridge`, "fridge", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Lodówka (Socjalny)", WA.buildMiniFridge(), { radius: 2.15 });
-      placeInt(`${k.id}_micro`, "microwave", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Mikrofalówka (Socjalny)", WA.buildMicrowave(), { yOff: 0.84, noCol: true, radius: 2.15 });
-      placeInt(`${k.id}_bins`, "bins", k.fl, k.binX, -0.72, -Math.PI / 2, "Segregacja odpadów", WA.buildRecyclingBins(), { radius: 2.1 });
+      placeInt(`${k.id}_coffee`, "kitchen_coffee", k.fl, k.cx + 0.52, -3.32, 0, "Ekspres do kawy", WA.buildKitchenCoffeeStation(), { yOff: 0.895, noCol: true, radius: 1.32 });
+      placeInt(`${k.id}_fridge`, "fridge", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Lodówka (Socjalny)", WA.buildMiniFridge(), { radius: 1.38 });
+      placeInt(`${k.id}_micro`, "microwave", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Mikrofalówka (Socjalny)", WA.buildMicrowave(), { yOff: 0.84, noCol: true, radius: 1.38 });
+      placeInt(`${k.id}_bins`, "bins", k.fl, k.binX, -0.72, -Math.PI / 2, "Segregacja odpadów", WA.buildRecyclingBins(), { radius: 1.38 });
       placeInt(`${k.id}_clk`, "clock", k.fl, k.eastWall, 1.45, -Math.PI / 2, "Zegar kuchenny", WA.buildWallClock(), { yOff: 2.35, noCol: true });
       placeInt(`${k.id}_pl`, "plant", k.fl, k.plantX, 1.92, 0, k.fl === 5 ? "Monstera (Kuchnia)" : "Palma Areka (Kuchnia)", WA.buildPlant(k.fl === 5 ? "monstera" : "palm"));
       placeInt(`${k.id}_art`, "artwork", k.fl, k.westWall, 0.15, Math.PI / 2, k.art.title, WA.buildFramedArt(k.art, 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: k.fl === 5 ? "DW 634" : "Obwodnice", title: k.art.title, info: k.art.info } });

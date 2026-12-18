@@ -127,7 +127,7 @@ window.WorldInteract = (function () {
       const dist = Math.hypot(dxH, dzH);
       const isWallHigh = it.kind === "artwork" || it.kind === "clock";
       const isKitchen = it.kind === "kitchen_cab_door" || it.kind === "kitchen_sink" || it.kind === "kitchen_coffee";
-      const limit = Math.min((isWallHigh || isKitchen) ? Math.max(maxDist, 2.35) : maxDist, Math.max(it.radius, isKitchen ? 2.25 : 1.95));
+      const limit = isKitchen ? Math.min(maxDist, it.radius || 1.30) : Math.min(isWallHigh ? Math.max(maxDist, 1.85) : maxDist, it.radius || 1.95);
       if (dist > limit) continue;
       // Brak ściany / zamkniętych drzwi między graczem a obiektem!
       if (losFn && !losFn(hero.x3d, hero.z3d, it.x, it.z)) continue;
