@@ -524,19 +524,22 @@ window.World3D = (function () {
     return new THREE.CanvasTexture(c);
   }
 
-  function makeNameSprite(name, color) {
+  function makeNameSprite(name, color, unit = "") {
     const c = document.createElement("canvas");
-    c.width = 320; c.height = 64;
+    c.width = 384; c.height = 84;
     const ctx = c.getContext("2d");
     ctx.clearRect(0, 0, c.width, c.height);
+    const sub = (unit || "").trim();
     ctx.font = "600 22px Segoe UI, system-ui, sans-serif";
-    const textW = Math.min(240, ctx.measureText(name).width);
-    const pillW = Math.max(104, textW + 52);
-    const pillH = 38;
+    const nameW = Math.min(280, ctx.measureText(name).width);
+    ctx.font = "500 14px Segoe UI, system-ui, sans-serif";
+    const subW = sub ? Math.min(300, ctx.measureText(sub).width) : 0;
+    const pillW = Math.max(126, Math.max(nameW, subW) + 52);
+    const pillH = sub ? 58 : 38;
     const x = (c.width - pillW) / 2;
     const y = (c.height - pillH) / 2;
-    const r = pillH / 2;
-    // Nowoczesna, półprzezroczysta pigułka (bez grubej ramki!) jak w grach AAA
+    const r = sub ? 18 : pillH / 2;
+    // Nowoczesna, półprzezroczysta pigułka nad głową z nazwą oraz rolą/działem
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.lineTo(x + pillW - r, y);
@@ -548,23 +551,30 @@ window.World3D = (function () {
     ctx.lineTo(x, y + r);
     ctx.quadraticCurveTo(x, y, x + r, y);
     ctx.closePath();
-    ctx.fillStyle = "rgba(15, 23, 42, 0.62)";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
     ctx.fill();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
     // Drobna kolorowa kropka roli/działu
+    const topY = sub ? y + 19 : y + pillH / 2;
     ctx.beginPath();
-    ctx.arc(x + 20, y + pillH / 2, 5.5, 0, Math.PI * 2);
+    ctx.arc(x + 20, topY, 5.2, 0, Math.PI * 2);
     ctx.fillStyle = color || "#38bdf8";
     ctx.fill();
     // Czytelny podpis z delikatnym cieniem
     ctx.fillStyle = "#f8fafc";
     ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
     ctx.shadowBlur = 3;
+    ctx.font = "600 22px Segoe UI, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(name, x + 34, y + pillH / 2 + 0.5, 236);
+    ctx.fillText(name, x + 34, topY + 0.5, 286);
+    if (sub) {
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "500 14px Segoe UI, system-ui, sans-serif";
+      ctx.fillText(sub, x + 34, y + 42, 304);
+    }
     const mat = new THREE.SpriteMaterial({
       map: new THREE.CanvasTexture(c),
       transparent: true,
@@ -573,8 +583,9 @@ window.World3D = (function () {
       opacity: 0.9
     });
     const spr = new THREE.Sprite(mat);
-    spr.scale.set(1.06, 0.21, 1);
-    spr.userData.baseScale = [1.06, 0.21];
+    const bsW = 1.18, bsH = 0.258;
+    spr.scale.set(bsW, bsH, 1);
+    spr.userData.baseScale = [bsW, bsH];
     spr.userData.badgeColor = color || "#38bdf8";
     return spr;
   }
@@ -1672,7 +1683,7 @@ window.World3D = (function () {
       npc.rightKnee.rotation.x = Math.PI / 2;
     }
     const badgeCol = opts.badgeColor || "#94a3b8";
-    const lbl = makeNameSprite(name, badgeCol);
+    const lbl = makeNameSprite(name, badgeCol, opts.unit || "");
     lbl.position.set(0, 1.98 * (npc.heightScale || 1), 0);
     npc.group.add(lbl);
     protect(npc.group);
@@ -3161,7 +3172,7 @@ window.World3D = (function () {
     heroMeshes = {};
     data.HEROES.forEach((h) => {
       const rig = createCharacterMesh(h);
-      const labelSprite = makeNameSprite(h.name, h.color);
+      const labelSprite = makeNameSprite(h.name, h.color, h.role || "Dział IT — MZDW");
       labelSprite.position.set(0, 2.04 * rig.heightScale, 0);
       rig.group.add(labelSprite);
       scene.add(rig.group);
@@ -4281,19 +4292,7 @@ window.World3D = (function () {
 
     _beaconIds.forEach((rid) => {
       const b = ticketBeacons[rid];
-      const t = state.tickets.find((tk) => tk.roomId === rid);
-      if (t) {
-        const urgent = t.timeLeft / t.maxTime < 0.3;
-        b.visible = true;
-        b.userData.crystal.rotation.y += dt * (urgent ? 4.2 : 2.4);
-        b.userData.core.rotation.y -= dt * (urgent ? 3.2 : 1.8);
-        b.userData.halo.rotation.y = b.userData.crystal.rotation.y;
-        b.userData.ring.rotation.z = timeSec * (urgent ? 3.0 : 1.5);
-        b.userData.ring.rotation.x = Math.PI * 0.4 + Math.sin(timeSec * 2.0) * 0.14;
-        b.position.y = (b.userData.baseY || b.position.y) + Math.sin(timeSec * (urgent ? 6 : 3.2)) * 0.055;
-        b.scale.setScalar(1 + Math.sin(timeSec * (urgent ? 8 : 3.6)) * (urgent ? 0.14 : 0.06));
-        _tintQuestDiamond(b, urgent ? 0xef4444 : 0xf59e0b, urgent ? 0xfecaca : 0xfef08a);
-      } else b.visible = false;
+      if (b) b.visible = false;
     });
 
     _arrowIds.forEach((rid) => {
@@ -5195,17 +5194,10 @@ window.World3D = (function () {
       if (hm.labelSprite && h.id !== state.selectedHeroId) {
         const hDist = activeHero ? Math.hypot(h.x3d - activeHero.x3d, h.z3d - activeHero.z3d) : 0;
         const sameFl = !activeHero || h.floor === activeHero.floor;
-        const hOp = !sameFl || hDist > 13.5 ? 0 : (hDist < 9.0 ? 0.95 : ((13.5 - hDist) / 4.5) * 0.85);
+        const losH = sameFl && activeHero && hDist < 7.2 ? hasLineOfSight(activeFloor, activeHero.x3d, activeHero.z3d, h.x3d, h.z3d) : false;
+        const hOp = !losH || hDist > 7.2 ? 0 : (hDist < 3.6 ? 0.94 : ((7.2 - hDist) / 3.6) * 0.78);
         hm.labelSprite.visible = hOp > 0.04;
         if (hm.labelSprite.visible) hm.labelSprite.material.opacity = damp(hm.labelSprite.material.opacity, hOp, 10, dt);
-        if (sameFl && activeHero && hDist < 5.5 && hasLineOfSight(activeFloor, activeHero.x3d, activeHero.z3d, h.x3d, h.z3d)) {
-          const vx = h.x3d - camPx, vy = (h.y3d + 1.3) - camPy, vz = h.z3d - camPz;
-          const ld = (vx * camFwdX + vy * camFwdY + vz * camFwdZ) / (Math.hypot(vx, vy, vz) || 1);
-          if (ld > 0.945 && ld > focusScore) {
-            focusScore = ld;
-            focusTarget = { name: h.name, unit: h.role || "Dział IT — MZDW", color: h.color || "#38bdf8" };
-          }
-        }
       }
 
       // Realistyczna, swobodna animacja palenia Mirka (bez tańca — naturalne zaciągnięcie, wydech, strząsanie popiołu i luźne ruchy!)
@@ -5650,7 +5642,7 @@ window.World3D = (function () {
         if (usedDiamondKeys.has(key)) continue;
         dx = hr.x3d;
         dz = hr.z3d;
-        dy = hm.group.position.y + 2.38 * (hm.heightScale || 1);
+        dy = hm.group.position.y + 2.42 * (hm.heightScale || 1);
         show = true;
       } else if (qt.kind === "npc") {
         const tokens = (qt.npcName || "").toLowerCase().split(/[\s.,/]+/).filter((w) => w.length >= 3 && w !== "pan" && w !== "pani" && w !== "spec" && w !== "kier" && w !== "koord");
@@ -5667,7 +5659,7 @@ window.World3D = (function () {
         if (usedDiamondKeys.has(key)) continue;
         dx = npc.curX;
         dz = npc.curZ;
-        dy = npc.group.position.y + 2.38 * (npc.heightScale || 1);
+        dy = npc.group.position.y + 2.42 * (npc.heightScale || 1);
         show = true;
       } else if (qt.kind === "pos") {
         if (qt.floor !== activeFloor) continue;
@@ -5698,21 +5690,9 @@ window.World3D = (function () {
       questDiamonds[qi].visible = false;
     }
 
-    // Aktualizacja dyskretnego HUD-owego tooltipa postaci pod celownikiem (styl AAA)
+    // Dolny tooltip pod celownikiem ukryty — pełny opis (imię + rola/dział) wyświetla się wyłącznie nad głową!
     const fbEl = _domRefs.fb;
-    if (fbEl) {
-      if (focusTarget && !state.dialogueOpen && !mirekSwagCam && !taskCamActive && !camState.switching) {
-        fbEl.classList.remove("hidden");
-        const nEl = _domRefs.nfbName;
-        const uEl = _domRefs.nfbUnit;
-        const dEl = _domRefs.nfbDot;
-        if (nEl && nEl.textContent !== focusTarget.name) nEl.textContent = focusTarget.name;
-        if (uEl && uEl.textContent !== focusTarget.unit) uEl.textContent = focusTarget.unit;
-        if (dEl) { dEl.style.background = focusTarget.color; dEl.style.color = focusTarget.color; }
-      } else {
-        fbEl.classList.add("hidden");
-      }
-    }
+    if (fbEl) fbEl.classList.add("hidden");
 
     if (activeHero) {
       // Dynamiczny lekki FOV boost podczas sprintu (kawa / Bieg z Tonerem)
