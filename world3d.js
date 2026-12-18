@@ -1619,8 +1619,9 @@ window.World3D = (function () {
   }
 
   function applySitPose(rig, yBase, dt = 0.016) {
-    // yBase - 0.34: uda leżą równo na poduszce fotela, a łokcie są 1cm NAD blatem biurka (0.80m)!
+    // yBase - 0.34: uda leżą równo na poduszce fotela, a cofnięcie body.z = -0.075 sadza plecy głęboko przy oparciu!
     rig.group.position.y = damp(rig.group.position.y, yBase - 0.34, 10, dt);
+    if (rig.body) rig.body.position.z = damp(rig.body.position.z, -0.075, 10, dt);
     rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, -Math.PI / 2, 10, dt);
     rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, -Math.PI / 2, 10, dt);
     rig.leftKnee.rotation.x = damp(rig.leftKnee.rotation.x, Math.PI / 2, 10, dt);
@@ -1629,6 +1630,7 @@ window.World3D = (function () {
 
   function applyStandPose(rig, yBase, dt = 0.016, keepLegs = false) {
     rig.group.position.y = damp(rig.group.position.y, yBase, 12, dt);
+    if (rig.body) rig.body.position.z = damp(rig.body.position.z, 0, 12, dt);
     if (!keepLegs) {
       rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, 0, 12, dt);
       rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, 0, 12, dt);
@@ -1662,6 +1664,7 @@ window.World3D = (function () {
     const isSeated = opts.seated !== false;
     if (isSeated) {
       npc.group.position.y = y - 0.34;
+      if (npc.body) npc.body.position.z = -0.075;
       npc.leftLeg.rotation.x = -Math.PI / 2;
       npc.rightLeg.rotation.x = -Math.PI / 2;
       npc.leftKnee.rotation.x = Math.PI / 2;
@@ -4868,7 +4871,7 @@ window.World3D = (function () {
           npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.25, 8, dt);
           npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
         }
-      } else if (npc.talkAnimTimer > 0) {
+      } else if (npc.talkAnimTimer > 0 || npc.talkingToPlayerTimer > 0) {
         // Animacja rozmowy / gestykulacji — siedzący NPC (biurko, konferencja, krzesło w kuchni!) ZOSTAJĄ na krześle!
         const seatedTalk = (npc.isSeatedNPC && !heroTakingSeat) || !!npc.isSeatedNow;
         const baseSeatYaw = npc.isSeatedNow ? (npc.faceYawTarget !== undefined ? npc.faceYawTarget : npc.seatRotY) : npc.seatRotY;
@@ -5057,7 +5060,8 @@ window.World3D = (function () {
           }
         }
       } else {
-        applyStandPose(npc, npc.y, dt);
+        if (npc.isSeatedNow) applySitPose(npc, npc.y, dt);
+        else applyStandPose(npc, npc.y, dt);
         const breath = Math.sin(timeSec * 1.65 + ni * 0.9);
         const sway = Math.sin(timeSec * 0.65 + ni * 1.7);
         npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + breath * 0.01, 8, dt);
@@ -5907,7 +5911,7 @@ window.World3D = (function () {
     getNearestInteractive: (h, maxDist = 2.05) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
     triggerNPCWave: (npc, px = null, pz = null) => {
       if (!npc) return;
-      npc.talkAnimTimer = 2.6;
+      npc.talkAnimTimer = 3.2;
       npc.talkingToPlayerTimer = 3.2;
       npc.facePlayerTimer = 5.5;
       npc.glanceTimer = 1.0;
