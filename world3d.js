@@ -1017,6 +1017,17 @@ window.World3D = (function () {
       const cd = Math.abs(Math.sin(ry || 0)) * built.w + Math.abs(Math.cos(ry || 0)) * built.d;
       addFurnCollider(floor, x, z, Math.max(0.25, cw * 0.92), Math.max(0.25, cd * 0.92));
     }
+    if (kind === "cafe_chair") {
+      registerSeat({
+        id: `seat_${id}`,
+        floor, x, z, rotY: ry || 0,
+        standX: opts.standX !== undefined ? opts.standX : x + Math.cos(ry || 0) * 0.72,
+        standZ: opts.standZ !== undefined ? opts.standZ : z - Math.sin(ry || 0) * 0.72,
+        roomId: opts.roomId || getRoomAt(x, z, floor),
+        isDesk: false, isConf: false, label
+      });
+      return null;
+    }
     if (window.WorldInteract) {
       const reg = window.WorldInteract.register({
         id, kind, floor, x, z, yOff: opts.yOff || 0, label, group: built.group, anim: built.anim,
@@ -1396,7 +1407,28 @@ window.World3D = (function () {
       { fl: 2, id: "k2", roomId: "f2_kuchnia", cx: -10.2, westWall: -12.06, eastWall: -8.35, tblX: -11.20, eastObjX: -8.66, binX: -8.58, plantX: -8.85, art: arts[3], chairCol: 0xca8a04 }
     ].forEach((k) => {
       placeInt(`${k.id}_sink`, "kitchen_sink", k.fl, k.cx, -3.32, 0, `Blat ze zlewem (${k.fl === 5 ? 523 : 223})`, WA.buildKitchenCounterAndSink());
-      placeInt(`${k.id}_wcab`, "kitchen_wall_cab", k.fl, k.cx, -3.48, 0, "Szafki kuchenne wiszące", WA.buildKitchenWallCabinets(), { yOff: 1.48, noCol: true, radius: 2.25 });
+      // Wiszące szafki kuchenne: 3 NIEZALEŻNIE otwierane drzwiczki (lewe kubki, środek talerze, prawa kawa/herbata)!
+      const wcabBuilt = WA.buildKitchenWallCabinets();
+      if (wcabBuilt && wcabBuilt.group) {
+        wcabBuilt.group.position.set(k.cx, k.fl * FLOOR_H + 1.48, -3.48);
+        if (wcabBuilt.anim.doorL) protect(wcabBuilt.anim.doorL);
+        if (wcabBuilt.anim.doorM) protect(wcabBuilt.anim.doorM);
+        if (wcabBuilt.anim.doorR) protect(wcabBuilt.anim.doorR);
+        addInt(k.fl, wcabBuilt.group);
+        [
+          { suf: "l", dx: -0.61, door: wcabBuilt.anim.doorL, ang: -Math.PI * 0.56, lbl: "Lewa szafka (kubki)" },
+          { suf: "m", dx: 0.0, door: wcabBuilt.anim.doorM, ang: -Math.PI * 0.45, lbl: "Środkowa szafka (talerze)" },
+          { suf: "r", dx: 0.61, door: wcabBuilt.anim.doorR, ang: Math.PI * 0.56, lbl: "Prawa szafka (kawa i herbata)" }
+        ].forEach((dc) => {
+          window.WorldInteract.register({
+            id: `${k.id}_wcab_${dc.suf}`, kind: "kitchen_cab_door", floor: k.fl,
+            x: k.cx + dc.dx, y: k.fl * FLOOR_H + 1.84, z: -3.30, yOff: 1.48,
+            label: dc.lbl, group: wcabBuilt.group,
+            anim: { door: dc.door, openAngle: dc.ang },
+            radius: 1.95
+          });
+        });
+      }
       placeInt(`${k.id}_coffee`, "kitchen_coffee", k.fl, k.cx + 0.52, -3.32, 0, "Ekspres do kawy", WA.buildKitchenCoffeeStation(), { yOff: 0.895, noCol: true, radius: 1.85 });
       placeInt(`${k.id}_fridge`, "fridge", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Lodówka (Socjalny)", WA.buildMiniFridge());
       placeInt(`${k.id}_micro`, "microwave", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Mikrofalówka (Socjalny)", WA.buildMicrowave(), { yOff: 0.84, noCol: true });
@@ -1405,11 +1437,11 @@ window.World3D = (function () {
       placeInt(`${k.id}_pl`, "plant", k.fl, k.plantX, 1.92, 0, k.fl === 5 ? "Monstera (Kuchnia)" : "Palma Areka (Kuchnia)", WA.buildPlant(k.fl === 5 ? "monstera" : "palm"));
       placeInt(`${k.id}_art`, "artwork", k.fl, k.westWall, 0.15, Math.PI / 2, k.art.title, WA.buildFramedArt(k.art, 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: k.fl === 5 ? "DW 634" : "Obwodnice", title: k.art.title, info: k.art.info } });
 
-      // Dwa małe okrągłe stoliki kawiarniane + po 2 lekkie krzesła (rejestrowane w seatRegistry!)
+      // Dwa małe okrągłe stoliki kawiarniane + po 2 stabilne krzesła (NIEobrotowe, bez kolizji blokującej wstawanie!)
       [-0.95, 1.15].forEach((tz, ti) => {
-        placeInt(`${k.id}_tbl${ti}`, "cafe_table", k.fl, k.tblX, tz, 0, `Stolik kawiarniany #${ti + 1}`, WA.buildCafeRoundTable(), { roomId: k.roomId });
-        placeInt(`${k.id}_ch${ti}a`, "chair", k.fl, k.tblX, tz - 0.65, 0, `Krzesło kawiarniane #${ti * 2 + 1}`, WA.buildCafeChair(k.chairCol), { roomId: k.roomId });
-        placeInt(`${k.id}_ch${ti}b`, "chair", k.fl, k.tblX, tz + 0.65, Math.PI, `Krzesło kawiarniane #${ti * 2 + 2}`, WA.buildCafeChair(k.chairCol), { roomId: k.roomId });
+        placeInt(`${k.id}_tbl${ti}`, "cafe_table", k.fl, k.tblX, tz, 0, `Stolik kawiarniany #${ti + 1}`, WA.buildCafeRoundTable(), { roomId: k.roomId, radius: 1.45 });
+        placeInt(`${k.id}_ch${ti}a`, "cafe_chair", k.fl, k.tblX, tz - 0.66, 0, `Krzesło kawiarniane #${ti * 2 + 1}`, WA.buildCafeChair(k.chairCol), { roomId: k.roomId, noCol: true, standX: k.tblX + 0.85, standZ: tz - 0.66 });
+        placeInt(`${k.id}_ch${ti}b`, "cafe_chair", k.fl, k.tblX, tz + 0.66, Math.PI, `Krzesło kawiarniane #${ti * 2 + 2}`, WA.buildCafeChair(k.chairCol), { roomId: k.roomId, noCol: true, standX: k.tblX + 0.85, standZ: tz + 0.66 });
       });
     });
   }
@@ -1459,7 +1491,9 @@ window.World3D = (function () {
     const sx = x - Math.sin(rotY) * 0.7;
     const sz = z - Math.cos(rotY) * 0.7;
     const y = floor * FLOOR_H;
-    spawnRoomNPC(roomId, worker.name, worker.shirt, worker.hair, worker.skin || "#fbd3b6", sx, y, sz, sx, sz, {
+    const stX = sx + Math.cos(rotY) * 0.92;
+    const stZ = sz - Math.sin(rotY) * 0.92;
+    spawnRoomNPC(roomId, worker.name, worker.shirt, worker.hair, worker.skin || "#fbd3b6", sx, y, sz, stX, stZ, {
       ...(worker.opts || {}),
       rotY,
       seated: true,
@@ -3766,13 +3800,15 @@ window.World3D = (function () {
       plant: 0.86, water_cooler: 0.96, microwave: 0.22, fridge: 0.72,
       bins: 0.72, whiteboard: 1.42, tv_conf: 1.38, fire_ext: 0.16,
       purifier: 0.72, coat_rack: 1.22, chair: 0.65, toilet: 1.02,
-      sink: 0.94, hand_dryer: 0.05, urinal: 1.12
+      sink: 0.94, hand_dryer: 0.05, urinal: 1.12,
+      kitchen_sink: 1.0, kitchen_coffee: 0.22, kitchen_cab_door: 0.36
     };
     const dMap = {
       whiteboard: 0.88, tv_conf: 0.95, toilet: 0.95, rack: 0.76,
       pallet: 0.88, cart: 0.85, credenza: 0.76, map_a0: 0.85,
       cabinet_rodo: 0.76, sink: 0.78, fridge: 0.78, fire_ext: 0.66,
-      mfp_finisher: 0.82, lateral_4: 0.76, locker_bhp: 0.74, vitrine: 0.76
+      mfp_finisher: 0.82, lateral_4: 0.76, locker_bhp: 0.74, vitrine: 0.76,
+      kitchen_sink: 0.78, kitchen_coffee: 0.70, kitchen_cab_door: 0.86
     };
     const baseY = obj.floor * FLOOR_H + (obj.yOff || 0);
     let tx = obj.x, tz = obj.z;
@@ -3782,8 +3818,12 @@ window.World3D = (function () {
       const ry = obj.group.rotation.y || 0;
       fSx = Math.sin(ry);
       fSz = Math.cos(ry);
-      // Użyj rzeczywistej pozycji animowanego elementu (np. karton MIKROTIK na regale!)
-      const focusPart = obj.anim && (obj.anim.slideBox || obj.anim.drawer || obj.anim.toner || obj.anim.tray || obj.anim.lid);
+      // Użyj rzeczywistej pozycji animowanego elementu — dla zlewu kuchennego ZAWSZE kran (nie prawa szuflada!)
+      const focusPart = obj.kind === "kitchen_sink"
+        ? (obj.stateIdx === 2 ? (obj.anim && obj.anim.drawer) : (obj.anim && obj.anim.faucetHandle))
+        : obj.kind === "kitchen_cab_door"
+          ? null
+          : (obj.anim && (obj.anim.slideBox || obj.anim.drawer || obj.anim.toner || obj.anim.tray || obj.anim.lid));
       if (focusPart && focusPart.getWorldPosition) {
         obj.group.updateMatrixWorld(true);
         focusPart.getWorldPosition(_v4);
@@ -4456,10 +4496,29 @@ window.World3D = (function () {
         }
       }
 
-      const heroTakingSeat = npc.isPrimaryWorker && state.heroes.some((h) => (h.aiPhase === "working" && h.roomId === npc.roomId) || (h.isSitting && h.seatInfo && h.seatInfo.roomId === npc.roomId && Math.hypot(h.seatInfo.x - npc.seatX, h.seatInfo.z - npc.seatZ) < 0.55));
+      // ★ KAŻDY siedzący NPC (biurko, sala konf., stolik w kuchni!) natychmiast wstaje i ustępuje miejsca gdy gracz siada!
+      const sittingHeroHere = state.heroes.find((h) => h.isSitting && h.seatInfo && Math.hypot(h.seatInfo.x - npc.curX, h.seatInfo.z - npc.curZ) < 0.82 && Math.abs(h.y3d - npc.y) < 1.5);
+      const heroTakingSeat = state.heroes.some((h) =>
+        Math.abs(h.y3d - npc.y) < 1.5 && (
+          (npc.isPrimaryWorker && h.aiPhase === "working" && h.roomId === npc.roomId) ||
+          (h.isSitting && h.seatInfo && Math.hypot(h.seatInfo.x - npc.seatX, h.seatInfo.z - npc.seatZ) < 0.82)
+        )
+      );
+      if (npc.isCorridorWalker && npc.isSeatedNow && sittingHeroHere) {
+        npc.isSeatedNow = false;
+        npc.sipUsedChair = false;
+        if (npc.actData && npc.actData.sipStand) {
+          npc.navQueue = [npc.actData.sipStand.slice(0, 2)];
+          npc.subPhase = "to_sip";
+        }
+      }
+      // Gdy gracz siedzi dokładnie w miejscu tego NPC, nie renderuj jego głowy/okularów w kamerze gracza podczas wstawania!
+      if (sittingHeroHere && Math.hypot(sittingHeroHere.x3d - npc.curX, sittingHeroHere.z3d - npc.curZ) < 0.62) {
+        npc.group.visible = false;
+      }
       // 1) Dedykowani spacerowicze z celowym AI (kawa w pokoju socjalnym, WC + mycie rąk, rozmowy w korytarzu, podgląd tablicy/obrazu!)
-      let goalX = heroTakingSeat ? npc.standX : npc.seatX;
-      let goalZ = heroTakingSeat ? npc.standZ : npc.seatZ;
+      let goalX = heroTakingSeat ? (npc.standX !== npc.seatX || npc.standZ !== npc.seatZ ? npc.standX : (npc.seatX + Math.cos(npc.seatRotY || 0) * 0.92)) : npc.seatX;
+      let goalZ = heroTakingSeat ? (npc.standX !== npc.seatX || npc.standZ !== npc.seatZ ? npc.standZ : (npc.seatZ - Math.sin(npc.seatRotY || 0) * 0.92)) : npc.seatZ;
       let walkerPose = null;
       if (npc.isCorridorWalker) {
         const flW = npc.walkerFloor;

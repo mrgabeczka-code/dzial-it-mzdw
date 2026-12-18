@@ -1738,12 +1738,29 @@
     h.pendingSitCb = null;
     if (s) {
       const fake = { floor: h.floor, y3d: h.y3d, activeFlightBase: null, halfFloor: null };
-      if (W3D.canStandAt(s.standX, s.standZ, fake, state)) {
-        h.x3d = s.standX;
-        h.z3d = s.standZ;
-      } else if (W3D.canStandAt(s.x, s.z - 0.55, fake, state)) {
-        h.x3d = s.x;
-        h.z3d = s.z - 0.55;
+      const ry = s.rotY || 0;
+      const isFree = (tx, tz) => W3D.canStandAt(tx, tz, fake, state) && (!W3D.hitsObjectCollider || !W3D.hitsObjectCollider(h.floor, tx, tz));
+      const candidates = [
+        [s.standX, s.standZ],
+        [s.x + Math.cos(ry) * 0.72, s.z - Math.sin(ry) * 0.72],
+        [s.x - Math.cos(ry) * 0.72, s.z + Math.sin(ry) * 0.72],
+        [s.x - Math.sin(ry) * 0.68, s.z - Math.cos(ry) * 0.68],
+        [s.x - Math.sin(ry) * 0.92, s.z - Math.cos(ry) * 0.92]
+      ];
+      // Pełny pierścień awaryjny 360° (0.65m .. 1.15m) — zero możliwości zablokowania w krześle lub stole!
+      for (const r of [0.68, 0.92, 1.18]) {
+        for (let ai = 0; ai < 12; ai++) {
+          const ang = (ai / 12) * Math.PI * 2;
+          candidates.push([s.x + Math.sin(ang) * r, s.z + Math.cos(ang) * r]);
+        }
+      }
+      for (let i = 0; i < candidates.length; i++) {
+        const [cx, cz] = candidates[i];
+        if (cx !== undefined && cz !== undefined && isFree(cx, cz)) {
+          h.x3d = cx;
+          h.z3d = cz;
+          break;
+        }
       }
     }
     SFX.click();

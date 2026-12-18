@@ -2447,22 +2447,53 @@ window.WorldAssets = (function () {
     const { MAT } = initShared();
     const g = new THREE.Group();
     const shellMat = getColorMat(accentHex);
-    // Lekkie skandynawskie krzesło kawiarniane (siedzisko y=0.45, oparcie na -Z, siedzący patrzy w +Z!)
-    const legSpecs = [
-      [-0.17, -0.17, -0.08, 0.08],
-      [0.17, -0.17, -0.08, -0.08],
-      [-0.17, 0.17, 0.08, 0.08],
-      [0.17, 0.17, 0.08, -0.08]
+    const frameMat = MAT.darkMetal;
+    const up = new THREE.Vector3(0, 1, 0);
+
+    function addCylBetween(pBot, pTop, rTop, rBot, mat) {
+      const dir = new THREE.Vector3().subVectors(pTop, pBot);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, dir.length(), 10), mat);
+      mesh.position.copy(pBot).add(pTop).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(up, dir.normalize());
+      g.add(mesh);
+      return mesh;
+    }
+
+    // Solidna rama krzyżowa pod siedziskiem (zero wiszących lub wystających nóg!)
+    addM(g, new THREE.BoxGeometry(0.32, 0.024, 0.30), frameMat, 0, 0.422, 0.0);
+    const legs = [
+      [[-0.185, 0.014, -0.175], [-0.13, 0.422, -0.125]],
+      [[0.185, 0.014, -0.175], [0.13, 0.422, -0.125]],
+      [[-0.185, 0.014, 0.175], [-0.13, 0.422, 0.125]],
+      [[0.185, 0.014, 0.175], [0.13, 0.422, 0.125]]
     ];
-    legSpecs.forEach(([lx, lz, rx, rz]) => {
-      addM(g, new THREE.CylinderGeometry(0.015, 0.011, 0.46, 8), MAT.oak, lx, 0.225, lz, rx, 0, rz);
-      addM(g, new THREE.CylinderGeometry(0.013, 0.013, 0.012, 8), MAT.rubber, lx, 0.006, lz);
+    legs.forEach(([b, t]) => {
+      const pBot = new THREE.Vector3(b[0], b[1], b[2]);
+      const pTop = new THREE.Vector3(t[0], t[1], t[2]);
+      addCylBetween(pBot, pTop, 0.018, 0.013, MAT.oak);
+      // Stopka gumowa dokładnie na końcu nogi na podłodze!
+      addM(g, new THREE.CylinderGeometry(0.015, 0.016, 0.016, 10), MAT.rubber, b[0], 0.008, b[2]);
     });
-    const seatGrp = new THREE.Group();
-    addM(seatGrp, new THREE.BoxGeometry(0.42, 0.045, 0.40), shellMat, 0, 0.45, 0.0);
-    addM(seatGrp, new THREE.BoxGeometry(0.40, 0.34, 0.04), shellMat, 0, 0.635, -0.18, -0.12, 0, 0);
-    g.add(seatGrp);
-    return { group: g, anim: { seat: seatGrp }, w: 0.46, d: 0.46 };
+    // Cienkie stalowe rozpórki stabilizujące pod siedziskiem
+    addCylBetween(new THREE.Vector3(-0.155, 0.25, -0.145), new THREE.Vector3(0.155, 0.25, 0.145), 0.005, 0.005, frameMat);
+    addCylBetween(new THREE.Vector3(0.155, 0.25, -0.145), new THREE.Vector3(-0.155, 0.25, 0.145), 0.005, 0.005, frameMat);
+
+    // Wyprofilowane siedzisko z zaokrągloną krawędzią przednią + miękka poduszka
+    addM(g, new THREE.BoxGeometry(0.41, 0.036, 0.36), shellMat, 0, 0.448, -0.01);
+    addM(g, new THREE.CylinderGeometry(0.022, 0.022, 0.40, 12), shellMat, 0, 0.446, 0.17, 0, 0, Math.PI / 2);
+    addM(g, new THREE.BoxGeometry(0.36, 0.02, 0.32), MAT.cushionGray, 0, 0.47, -0.005);
+
+    // Dwa eleganckie wsporniki łączące siedzisko z wyprofilowanym łukowym oparciem (facing +Z!)
+    [-0.125, 0.125].forEach((sx) => {
+      addCylBetween(new THREE.Vector3(sx, 0.44, -0.145), new THREE.Vector3(sx, 0.72, -0.205), 0.011, 0.013, frameMat);
+    });
+    // Trzysegmentowe łukowe oparcie kubełkowe (miękko otacza plecy!)
+    addM(g, new THREE.BoxGeometry(0.24, 0.22, 0.034), shellMat, 0, 0.735, -0.195, -0.10, 0, 0);
+    addM(g, new THREE.BoxGeometry(0.11, 0.21, 0.032), shellMat, -0.155, 0.73, -0.168, -0.08, 0.38, 0);
+    addM(g, new THREE.BoxGeometry(0.11, 0.21, 0.032), shellMat, 0.155, 0.73, -0.168, -0.08, -0.38, 0);
+    addM(g, new THREE.CylinderGeometry(0.017, 0.017, 0.24, 10), shellMat, 0, 0.843, -0.206, 0, 0, Math.PI / 2);
+
+    return { group: g, anim: {}, w: 0.44, d: 0.44 };
   }
 
   return {

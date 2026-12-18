@@ -95,6 +95,7 @@ window.WorldInteract = (function () {
       case "hand_dryer": return "[E] Włącz suszarkę do rąk";
       case "urinal": return "[E] Spłucz pisuar";
       case "kitchen_wall_cab": return obj.open ? "[E] Zamknij szafki kuchenne" : "[E] Otwórz szafki kuchenne";
+      case "kitchen_cab_door": return obj.open ? `[E] Zamknij: ${obj.label}` : `[E] Otwórz: ${obj.label}`;
       case "kitchen_sink": {
         if (obj.stateIdx === 0) return "[E] Odkręć kran w zlewie";
         if (obj.stateIdx === 1) return "[E] Otwórz szafki pod zlewem";
@@ -471,6 +472,11 @@ window.WorldInteract = (function () {
         heroAnimType = obj.open ? "double_open" : "double_close"; heroAnimDur = 0.88;
         logMsg = obj.open ? "☕ Otwarto wiszące szafki kuchenne (kubki, herbata, talerze)." : "☕ Zamknięto wiszące szafki kuchenne.";
         break;
+      case "kitchen_cab_door":
+        obj.open = !obj.open;
+        heroAnimType = obj.open ? "door_open" : "door_close"; heroAnimDur = 0.78;
+        logMsg = obj.open ? `🗄️ Otwarto: ${obj.label}.` : `🗄️ Zamknięto: ${obj.label}.`;
+        break;
       case "kitchen_sink":
         obj.stateIdx = (obj.stateIdx + 1) % 3;
         obj.open = obj.stateIdx === 2;
@@ -747,6 +753,9 @@ window.WorldInteract = (function () {
           if (a.doorL) a.doorL.rotation.y = damp(a.doorL.rotation.y, obj.open ? -Math.PI * 0.56 : 0, 8, dt);
           if (a.doorM) a.doorM.rotation.y = damp(a.doorM.rotation.y, obj.open ? -Math.PI * 0.42 : 0, 8, dt);
           if (a.doorR) a.doorR.rotation.y = damp(a.doorR.rotation.y, obj.open ? Math.PI * 0.56 : 0, 8, dt);
+          break;
+        case "kitchen_cab_door":
+          if (a.door) a.door.rotation.y = damp(a.door.rotation.y, obj.open ? (a.openAngle !== undefined ? a.openAngle : -Math.PI * 0.56) : 0, 8, dt);
           break;
         case "kitchen_sink": {
           const running = obj.stateIdx === 1 || obj.pulse > 0;
