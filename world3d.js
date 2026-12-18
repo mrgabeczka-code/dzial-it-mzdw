@@ -3027,7 +3027,18 @@ window.World3D = (function () {
     }
     if (npc.cupProp) npc.cupProp.visible = false;
     npc.isSeatedNow = false;
-    npc.chatPartner = null;
+    if (npc.chatPartner) {
+      const oldP = npc.chatPartner;
+      npc.chatPartner = null;
+      if (oldP.chatPartner === npc) {
+        oldP.chatPartner = null;
+        oldP._chatSynced = false;
+        if (oldP.activity === "chat") oldP.actionTimer = Math.min(oldP.actionTimer || 0, 0.05);
+      }
+    }
+    npc._chatSynced = false;
+    npc.chatWaitTimer = 0;
+    npc.stuckTimer = 0;
     npc.actionTimer = 0;
 
     if (kind === "coffee" && acts.coffee.length) {
@@ -3049,12 +3060,14 @@ window.World3D = (function () {
       return;
     }
     if (kind === "chat" && acts.chats.length) {
-      const freePartner = sameFlWalkers.find((w) => !w.chatPartner && (w.activity === "glance" || w.activity === "idle" || (w.activity === "chat" && !w.chatPartner)) && w.talkingToPlayerTimer <= 0);
+      const freePartner = sameFlWalkers.find((w) => !w.chatPartner && !w.inRoomData && w.subPhase !== "to_brew" && w.subPhase !== "to_stall" && (w.activity === "glance" || w.activity === "idle") && w.talkingToPlayerTimer <= 0);
       const ch = acts.chats[Math.floor(Math.random() * acts.chats.length)];
-      if (freePartner && freePartner.inRoomData == null) {
+      if (freePartner) {
         npc.activity = "chat";
         npc.subPhase = "to_chat";
         npc.chatPartner = freePartner;
+        npc._chatSynced = false;
+        npc.chatWaitTimer = 8.0;
         npc.chatRole = "speak";
         npc.chatSpot = ch.a;
         npc.chatLookPt = ch.b;
@@ -3064,6 +3077,8 @@ window.World3D = (function () {
         freePartner.activity = "chat";
         freePartner.subPhase = "to_chat";
         freePartner.chatPartner = npc;
+        freePartner._chatSynced = false;
+        freePartner.chatWaitTimer = 8.0;
         freePartner.chatRole = "listen";
         freePartner.chatSpot = ch.b;
         freePartner.chatLookPt = ch.a;
@@ -3109,13 +3124,13 @@ window.World3D = (function () {
         { x: -9.68, z: -2.52, yaw: Math.PI, init: "coffee_sip" },     // Przy ekspresie w Kuchni 223!
         { x: -7.06, z: 0.17, yaw: -Math.PI / 2, init: "wash_hands" }, // Myje ręce dokładnie nad umywalką w WC P2!
         { x: 2.45, z: 4.78, yaw: Math.PI / 2, init: "chat_a" },
-        { x: 3.50, z: 4.78, yaw: -Math.PI / 2, init: "chat_b" },
+        { x: 3.60, z: 4.78, yaw: -Math.PI / 2, init: "chat_b" },
         { x: -15.5, z: 4.8, yaw: Math.PI / 2, init: "to_toilet" }
       ],
       1: [
         { x: -7.06, z: 0.17, yaw: -Math.PI / 2, init: "wash_hands" },
         { x: 2.45, z: 4.78, yaw: Math.PI / 2, init: "chat_a" },
-        { x: 3.50, z: 4.78, yaw: -Math.PI / 2, init: "chat_b" },
+        { x: 3.60, z: 4.78, yaw: -Math.PI / 2, init: "chat_b" },
         { x: -9.5, z: 4.8, yaw: Math.PI / 2, init: "glance" }
       ],
       0: [
@@ -4999,25 +5014,51 @@ window.World3D = (function () {
             }
           } else if (npc.activity === "chat") {
             const p = npc.chatPartner;
-            if (p && p.subPhase === "chatting") {
-              npc.faceYawTarget = Math.atan2(p.curX - npc.curX, p.curZ - npc.curZ);
-              npc.chatSwitchT -= dt;
-              if (npc.chatSwitchT <= 0) {
-                npc.chatRole = npc.chatRole === "speak" ? "listen" : "speak";
-                npc.chatSwitchT = 2.4 + Math.random() * 1.4;
-              }
-              walkerPose = npc.chatRole === "speak" ? "chat_speak" : "chat_listen";
-              if (npc.chatRole === "speak" && !state.dialogueOpen && activeHero && activeFloor === npcFloor && playerDist < 6.8 && timeSec - lastMumbleTime > 2.2 && window.SFX && window.SFX.mumble) {
-                lastMumbleTime = timeSec;
-                const vol = Math.max(0.015, Math.min(0.055, (1 - playerDist / 7.2) * 0.065));
-                window.SFX.mumble(vol, npc.female ? 1.24 : 0.9);
+            const validPair = !!(p && p.activity === "chat" && p.chatPartner === npc && p.walkerFloor === npcFloor);
+            if (!validPair) {
+              _assignWalkerGoal(npc, flW);
+            } else if (p.subPhase === "chatting") {
+              const pd = Math.hypot(p.curX - npc.curX, p.curZ - npc.curZ);
+              const losOk = pd <= 2.35 && hasLineOfSight(npcFloor, npc.curX, npc.curZ, p.curX, p.curZ);
+              if (!losOk) {
+                _assignWalkerGoal(npc, flW);
+              } else {
+                // Synchronizuj długość rozmowy i naprzemienne mówienie/słuchanie dla obu partnerów!
+                if (!npc._chatSynced || !p._chatSynced) {
+                  const dur = 8.5 + Math.random() * 3.0;
+                  npc.actionTimer = dur;
+                  p.actionTimer = dur;
+                  npc.chatRole = "speak";
+                  p.chatRole = "listen";
+                  npc.chatSwitchT = 2.6;
+                  p.chatSwitchT = 2.6;
+                  npc._chatSynced = true;
+                  p._chatSynced = true;
+                }
+                npc.faceYawTarget = Math.atan2(p.curX - npc.curX, p.curZ - npc.curZ);
+                npc.chatSwitchT -= dt;
+                if (npc.chatSwitchT <= 0) {
+                  npc.chatRole = npc.chatRole === "speak" ? "listen" : "speak";
+                  npc.chatSwitchT = 2.4 + Math.random() * 1.4;
+                }
+                walkerPose = npc.chatRole === "speak" ? "chat_speak" : "chat_listen";
+                if (npc.chatRole === "speak" && !state.dialogueOpen && activeHero && activeFloor === npcFloor && playerDist < 6.8 && timeSec - lastMumbleTime > 2.2 && window.SFX && window.SFX.mumble) {
+                  lastMumbleTime = timeSec;
+                  const vol = Math.max(0.015, Math.min(0.055, (1 - playerDist / 7.2) * 0.065));
+                  window.SFX.mumble(vol, npc.female ? 1.24 : 0.9);
+                }
+                if (npc.actionTimer <= 0) {
+                  _assignWalkerGoal(npc, flW);
+                }
               }
             } else {
-              walkerPose = "chat_listen";
-            }
-            if (npc.actionTimer <= 0) {
-              npc.chatPartner = null;
-              _assignWalkerGoal(npc, flW);
+              // Partner jeszcze idzie — spokojne czekanie (ZERO gadania / przytakiwania do powietrza!)
+              walkerPose = null;
+              npc.faceYawTarget = Math.atan2(p.curX - npc.curX, p.curZ - npc.curZ);
+              npc.chatWaitTimer = (npc.chatWaitTimer !== undefined ? npc.chatWaitTimer : 8.0) - dt;
+              if (npc.chatWaitTimer <= 0) {
+                _assignWalkerGoal(npc, flW);
+              }
             }
           } else {
             walkerPose = "look_board";
@@ -5112,6 +5153,7 @@ window.World3D = (function () {
         const nextX = npc.curX + (mx / mLen) * step;
         const nextZ = npc.curZ + (mz / mLen) * step;
         if (npc.isCorridorWalker && !npc.isSeatedNow) {
+          const prevX = npc.curX, prevZ = npc.curZ;
           if (canWalkerMove(npcFloor, npc.curX, npc.curZ, nextX, nextZ)) {
             npc.curX = nextX; npc.curZ = nextZ;
           } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.curX + ux * step, npc.curZ + uz * step)) {
@@ -5122,6 +5164,18 @@ window.World3D = (function () {
             npc.curZ = nextZ;
           } else {
             npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, 0, 12, dt);
+          }
+          // Anty-utknięcie: jeśli przez > 3.2s brak postępu, przeskocz waypoint lub wylosuj nowy cel!
+          const moved = Math.hypot(npc.curX - prevX, npc.curZ - prevZ);
+          if (moved < 0.004) {
+            npc.stuckTimer = (npc.stuckTimer || 0) + dt;
+            if (npc.stuckTimer > 3.2) {
+              npc.stuckTimer = 0;
+              if (npc.navQueue && npc.navQueue.length > 1) npc.navQueue.shift();
+              else _assignWalkerGoal(npc, flW);
+            }
+          } else {
+            npc.stuckTimer = 0;
           }
         } else {
           npc.curX = nextX;
