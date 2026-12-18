@@ -2997,11 +2997,14 @@
     const doorMaxDist = hasFixableTicket ? 1.15 : 1.28;
     const door = W3D.getNearestDoor(h, doorMaxDist);
     if (door) return { type: "door", door };
-    const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.18 : 1.32) : null;
+    const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.45 : 2.15) : null;
+    const seat = W3D.getNearestSeat ? W3D.getNearestSeat(h, 1.90) : null;
+    if (seat && !hasFixableTicket && (!intHit || (seat.dot !== undefined && seat.dot > intHit.dot + 0.02))) {
+      return { type: "sit", seat };
+    }
     if (intHit && (!hasFixableTicket || intHit.dot > 0.45)) {
       return { type: "interact", item: intHit };
     }
-    const seat = W3D.getNearestSeat ? W3D.getNearestSeat(h, 1.48) : null;
     if (seat && !hasFixableTicket) return { type: "sit", seat };
     if (hasFixableTicket) return { type: "fix" };
     return null;
@@ -3031,7 +3034,7 @@
       return true;
     }
     if (act.type === "interact" && window.WorldInteract) {
-      if (W3D.startInteractApproach) W3D.startInteractApproach(h, act.item.obj);
+      // Zero wymuszonego kręcenia kamerą / przestawiania gracza — akcja działa swobodnie z wygodnej odległości!
       window.WorldInteract.trigger(act.item.obj, h, {
         addLog, SFX, state,
         showSpeech: (hid, txt) => W3D.showSpeech3D(hid, txt)

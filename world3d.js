@@ -1406,7 +1406,7 @@ window.World3D = (function () {
       { fl: 5, id: "k5", roomId: "f5_kuchnia", cx: -6.5, westWall: -8.06, eastWall: -4.93, tblX: -7.20, eastObjX: -5.24, binX: -5.18, plantX: -5.32, art: arts[2], chairCol: 0x0f766e },
       { fl: 2, id: "k2", roomId: "f2_kuchnia", cx: -10.2, westWall: -12.06, eastWall: -8.35, tblX: -11.20, eastObjX: -8.66, binX: -8.58, plantX: -8.85, art: arts[3], chairCol: 0xca8a04 }
     ].forEach((k) => {
-      placeInt(`${k.id}_sink`, "kitchen_sink", k.fl, k.cx, -3.32, 0, `Blat ze zlewem (${k.fl === 5 ? 523 : 223})`, WA.buildKitchenCounterAndSink());
+      placeInt(`${k.id}_sink`, "kitchen_sink", k.fl, k.cx, -3.32, 0, `Blat ze zlewem (${k.fl === 5 ? 523 : 223})`, WA.buildKitchenCounterAndSink(), { radius: 2.25 });
       // Wiszące szafki kuchenne: 3 NIEZALEŻNIE otwierane drzwiczki (lewe kubki, środek talerze, prawa kawa/herbata)!
       const wcabBuilt = WA.buildKitchenWallCabinets();
       if (wcabBuilt && wcabBuilt.group) {
@@ -1425,14 +1425,14 @@ window.World3D = (function () {
             x: k.cx + dc.dx, y: k.fl * FLOOR_H + 1.84, z: -3.30, yOff: 1.48,
             label: dc.lbl, group: wcabBuilt.group,
             anim: { door: dc.door, openAngle: dc.ang },
-            radius: 1.95
+            radius: 2.35
           });
         });
       }
-      placeInt(`${k.id}_coffee`, "kitchen_coffee", k.fl, k.cx + 0.52, -3.32, 0, "Ekspres do kawy", WA.buildKitchenCoffeeStation(), { yOff: 0.895, noCol: true, radius: 1.85 });
-      placeInt(`${k.id}_fridge`, "fridge", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Lodówka (Socjalny)", WA.buildMiniFridge());
-      placeInt(`${k.id}_micro`, "microwave", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Mikrofalówka (Socjalny)", WA.buildMicrowave(), { yOff: 0.84, noCol: true });
-      placeInt(`${k.id}_bins`, "bins", k.fl, k.binX, -0.72, -Math.PI / 2, "Segregacja odpadów", WA.buildRecyclingBins());
+      placeInt(`${k.id}_coffee`, "kitchen_coffee", k.fl, k.cx + 0.52, -3.32, 0, "Ekspres do kawy", WA.buildKitchenCoffeeStation(), { yOff: 0.895, noCol: true, radius: 2.2 });
+      placeInt(`${k.id}_fridge`, "fridge", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Lodówka (Socjalny)", WA.buildMiniFridge(), { radius: 2.15 });
+      placeInt(`${k.id}_micro`, "microwave", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Mikrofalówka (Socjalny)", WA.buildMicrowave(), { yOff: 0.84, noCol: true, radius: 2.15 });
+      placeInt(`${k.id}_bins`, "bins", k.fl, k.binX, -0.72, -Math.PI / 2, "Segregacja odpadów", WA.buildRecyclingBins(), { radius: 2.1 });
       placeInt(`${k.id}_clk`, "clock", k.fl, k.eastWall, 1.45, -Math.PI / 2, "Zegar kuchenny", WA.buildWallClock(), { yOff: 2.35, noCol: true });
       placeInt(`${k.id}_pl`, "plant", k.fl, k.plantX, 1.92, 0, k.fl === 5 ? "Monstera (Kuchnia)" : "Palma Areka (Kuchnia)", WA.buildPlant(k.fl === 5 ? "monstera" : "palm"));
       placeInt(`${k.id}_art`, "artwork", k.fl, k.westWall, 0.15, Math.PI / 2, k.art.title, WA.buildFramedArt(k.art, 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: k.fl === 5 ? "DW 634" : "Obwodnice", title: k.art.title, info: k.art.info } });
@@ -4713,14 +4713,16 @@ window.World3D = (function () {
         npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, 0, 9, dt);
         npc.curX = damp(npc.curX, tx, 8, dt);
         npc.curZ = damp(npc.curZ, tz, 8, dt);
-        const isStandingNow = !npc.isSeatedNPC || heroTakingSeat;
-        let desiredRot = (npc.isCorridorWalker && npc.faceYawTarget !== undefined) ? npc.faceYawTarget : npc.seatRotY;
-        const shouldFacePlayer = isStandingNow && !npc.isSeatedNow && activeHero && activeFloor === npcFloor &&
+        const seatedRightNow = (npc.isSeatedNPC && !heroTakingSeat) || !!npc.isSeatedNow;
+        const isStandingNow = !seatedRightNow;
+        const seatYawFixed = npc.isSeatedNow ? (npc.faceYawTarget !== undefined ? npc.faceYawTarget : npc.seatRotY) : npc.seatRotY;
+        let desiredRot = seatedRightNow ? seatYawFixed : ((npc.isCorridorWalker && npc.faceYawTarget !== undefined) ? npc.faceYawTarget : npc.seatRotY);
+        const shouldFacePlayer = isStandingNow && activeHero && activeFloor === npcFloor &&
           (npc.facePlayerTimer > 0 || npc.talkingToPlayerTimer > 0);
         if (shouldFacePlayer) {
           desiredRot = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ);
         }
-        npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, desiredRot, shouldFacePlayer ? 6.8 : 4.2, dt);
+        npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, desiredRot, seatedRightNow ? 14 : (shouldFacePlayer ? 6.8 : 4.2), dt);
       }
       npc.group.position.x = npc.curX;
       npc.group.position.z = npc.curZ;
@@ -4867,27 +4869,39 @@ window.World3D = (function () {
           npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
         }
       } else if (npc.talkAnimTimer > 0) {
-        // Animacja rozmowy / gestykulacji podczas spotkania lub zaczepki [F]!
-        if (npc.isSeatedNPC && !heroTakingSeat) applySitPose(npc, npc.y, dt);
+        // Animacja rozmowy / gestykulacji — siedzący NPC (biurko, konferencja, krzesło w kuchni!) ZOSTAJĄ na krześle!
+        const seatedTalk = (npc.isSeatedNPC && !heroTakingSeat) || !!npc.isSeatedNow;
+        const baseSeatYaw = npc.isSeatedNow ? (npc.faceYawTarget !== undefined ? npc.faceYawTarget : npc.seatRotY) : npc.seatRotY;
+        if (seatedTalk) applySitPose(npc, npc.y, dt);
         else applyStandPose(npc, npc.y, dt);
         const wv = Math.sin(timeSec * (npc.talkingToPlayerTimer > 0 ? 9.5 : 7.0));
         npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.9 + Math.sin(timeSec * 2.6) * 0.01, 8, dt);
         npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, npc.isMeeting ? 0.1 : 0.02, 8, dt);
-        npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, npc.talkingToPlayerTimer > 0 && npc.isSeatedNPC ? 0 : Math.sin(timeSec * 1.4) * 0.04, 8, dt);
+        npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, npc.talkingToPlayerTimer > 0 && seatedTalk ? 0 : Math.sin(timeSec * 1.4) * 0.04, 8, dt);
         if (npc.talkingToPlayerTimer > 0) {
-          // Zaczepka [F] — spokojny gest dłonią + pełne zwrócenie głowy ku graczowi
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.96 + wv * 0.11, 10, dt);
-          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.22 + wv * 0.16, 10, dt);
-          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95 + Math.cos(timeSec * 6.5) * 0.08, 10, dt);
-          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.32, 10, dt);
-          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.07, 10, dt);
-          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.05, 10, dt);
+          // Zaczepka [F] — jeśli trzyma kubek z kawą, prawa dłoń trzyma go spokojnie, a gestykuluje lewa!
+          const holdsCup = !!(npc.cupProp && npc.cupProp.visible);
+          if (holdsCup) {
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.78, 10, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.14, 10, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.08, 10, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.82 + wv * 0.1, 10, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.18 - wv * 0.14, 10, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.95 + Math.cos(timeSec * 6.5) * 0.08, 10, dt);
+          } else {
+            npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.96 + wv * 0.11, 10, dt);
+            npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.22 + wv * 0.16, 10, dt);
+            npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.95 + Math.cos(timeSec * 6.5) * 0.08, 10, dt);
+            npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.32, 10, dt);
+            npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.07, 10, dt);
+            npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.05, 10, dt);
+          }
           if (activeHero) {
-            const baseYaw = npc.isSeatedNPC && !heroTakingSeat ? npc.seatRotY : npc.curRotY;
+            const baseYaw = seatedTalk ? baseSeatYaw : npc.curRotY;
             const toH = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - baseYaw;
             const wrap = Math.atan2(Math.sin(toH), Math.cos(toH));
             npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.max(-0.88, Math.min(0.88, wrap)), 10, dt);
-            if (npc.isSeatedNPC && !heroTakingSeat) {
+            if (seatedTalk) {
               npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, Math.max(-0.32, Math.min(0.32, wrap * 0.45)), 8, dt);
             }
           }
@@ -5849,28 +5863,33 @@ window.World3D = (function () {
     getAimedElevatorButton,
     pressElevatorButton,
     pushCorridorWalker,
-    getNearestSeat: (h, maxDist = 1.55) => {
+    getNearestSeat: (h, maxDist = 1.90) => {
       if (!h) return null;
       const cp = Math.cos(camState.pitch || 0);
       const fwdX = -Math.sin(camState.yaw) * cp;
+      const fwdY = Math.sin(camState.pitch || 0);
       const fwdZ = -Math.cos(camState.yaw) * cp;
-      let best = null, bestScore = 999;
+      const ox = camera ? camera.position.x : h.x3d;
+      const oy = camera ? camera.position.y : (h.y3d + 1.62);
+      const oz = camera ? camera.position.z : h.z3d;
+      let best = null, bestDot = -1, bestScore = 999;
       for (let i = 0; i < seatRegistry.length; i++) {
         const s = seatRegistry[i];
         if (s.floor !== h.floor) continue;
-        const dx = s.x - h.x3d, dz = s.z - h.z3d;
-        const d = Math.hypot(dx, dz);
+        const d = Math.hypot(s.x - h.x3d, s.z - h.z3d);
         if (d > maxDist) continue;
         if (lastActiveState && lastActiveState.heroes && lastActiveState.heroes.some((oh) => oh.id !== h.id && oh.isSitting && oh.seatInfo && oh.seatInfo.id === s.id)) continue;
         if (corridorWalkers.some((w) => w.isSeatedNow && w.walkerFloor === h.floor && Math.hypot(w.curX - s.x, w.curZ - s.z) < 0.45)) continue;
-        if (d > 0.45 && !hasLineOfSight(h.floor, h.x3d, h.z3d, s.x, s.z)) continue;
-        const len = d || 1;
-        const dot = (dx * fwdX + dz * fwdZ) / len;
-        if (d > 0.45 && dot < 0.72) continue;
-        const sc = (1 - dot) * 2.0 + d * 0.65;
-        if (sc < bestScore) { bestScore = sc; best = s; }
+        if (d > 0.5 && !hasLineOfSight(h.floor, h.x3d, h.z3d, s.x, s.z)) continue;
+        // Prawdziwy wektor 3D (oko -> środek siedziska/oparcia y+0.52), dzięki czemu patrzenie w dół na krzesło NIE psuje dot!
+        const vx = s.x - ox, vy = (s.y + 0.52) - oy, vz = s.z - oz;
+        const len3 = Math.hypot(vx, vy, vz) || 1;
+        const dot = (vx * fwdX + vy * fwdY + vz * fwdZ) / len3;
+        if (d > 0.5 && dot < 0.72) continue;
+        const sc = (1 - dot) * 3.0 + d * 0.45;
+        if (sc < bestScore) { bestScore = sc; best = s; bestDot = dot; }
       }
-      return best;
+      return best ? { ...best, dot: bestDot } : null;
     },
     getSeatForRoom: (roomId) => seatRegistry.find((s) => s.roomId === roomId && s.isDesk) || null,
     getSeatsCount: () => seatRegistry.length,
@@ -5885,7 +5904,7 @@ window.World3D = (function () {
     },
     hasLineOfSight,
     getLookDot,
-    getNearestInteractive: (h, maxDist = 1.32) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
+    getNearestInteractive: (h, maxDist = 2.05) => window.WorldInteract ? window.WorldInteract.getNearest(h, camState.yaw, maxDist, camState.pitch, camera ? camera.position : null, (fx, fz, tx, tz) => hasLineOfSight(h.floor, fx, fz, tx, tz)) : null,
     triggerNPCWave: (npc, px = null, pz = null) => {
       if (!npc) return;
       npc.talkAnimTimer = 2.6;

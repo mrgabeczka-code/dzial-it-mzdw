@@ -22,7 +22,7 @@ window.WorldInteract = (function () {
       kind: cfg.kind,
       floor: cfg.floor,
       x: cfg.x,
-      y: cfg.y !== undefined ? cfg.y : (cfg.floor * 3.6 + (cfg.yOff || 0) + (cfg.kind === "artwork" || cfg.kind === "clock" ? 0.0 : cfg.yOff >= 0.7 ? 0.16 : 0.72)),
+      y: cfg.y !== undefined ? cfg.y : (cfg.floor * 3.6 + (cfg.yOff || 0) + (cfg.kind === "artwork" || cfg.kind === "clock" ? 0.0 : cfg.kind === "kitchen_sink" ? 0.96 : cfg.yOff >= 0.7 ? 0.16 : 0.72)),
       z: cfg.z,
       label: cfg.label || cfg.kind,
       group: cfg.group,
@@ -107,7 +107,7 @@ window.WorldInteract = (function () {
     }
   }
 
-  function getNearest(hero, camYaw, maxDist = 1.32, camPitch = 0, camPos = null, losFn = null) {
+  function getNearest(hero, camYaw, maxDist = 2.05, camPitch = 0, camPos = null, losFn = null) {
     if (!hero || hero.aiPhase === "working" || hero.aiPhase === "riding_elev") return null;
     const cp = Math.cos(camPitch || 0);
     const fwdX = -Math.sin(camYaw) * cp;
@@ -126,19 +126,20 @@ window.WorldInteract = (function () {
       const dzH = it.z - hero.z3d;
       const dist = Math.hypot(dxH, dzH);
       const isWallHigh = it.kind === "artwork" || it.kind === "clock";
-      const limit = Math.min(isWallHigh ? Math.max(maxDist, 1.55) : maxDist, it.radius);
+      const isKitchen = it.kind === "kitchen_cab_door" || it.kind === "kitchen_sink" || it.kind === "kitchen_coffee";
+      const limit = Math.min((isWallHigh || isKitchen) ? Math.max(maxDist, 2.35) : maxDist, Math.max(it.radius, isKitchen ? 2.25 : 1.95));
       if (dist > limit) continue;
       // Brak ściany / zamkniętych drzwi między graczem a obiektem!
       if (losFn && !losFn(hero.x3d, hero.z3d, it.x, it.z)) continue;
-      // Musimy patrzeć konkretnie na obiekt (ciasny stożek 3D wokół celownika ~28°)!
+      // Wygodny stożek 3D wokół celownika (~38° dla kuchni i obiektów, dokładny wybór najbliższej szafki!)
       const vx = it.x - ox;
       const vy = (it.y !== undefined ? it.y : (hero.y3d + 0.72)) - oy;
       const vz = it.z - oz;
       const len3 = Math.hypot(vx, vy, vz) || 1;
       const dot3 = (vx * fwdX + vy * fwdY + vz * fwdZ) / len3;
-      const minDot = isWallHigh ? 0.88 : (dist < 0.8 ? 0.78 : 0.88);
+      const minDot = isWallHigh ? 0.84 : (it.kind === "kitchen_cab_door" ? 0.82 : (dist < 1.1 ? 0.72 : 0.78));
       if (dot3 < minDot) continue;
-      const score = (1 - dot3) * 4.5 + dist * 0.45;
+      const score = (1 - dot3) * (it.kind === "kitchen_cab_door" ? 5.2 : 4.2) + dist * 0.35;
       if (score < bestScore) {
         bestScore = score;
         best = { obj: it, dist, dot: dot3, prompt: getPromptText(it) };
