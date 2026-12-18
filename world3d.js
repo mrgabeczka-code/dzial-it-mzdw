@@ -3633,14 +3633,31 @@ window.World3D = (function () {
     if (fppSleeveR) fppSleeveR.visible = false;
 
     if (isShoving) {
-      const sp = Math.max(0, Math.min(1, 1 - camState.shoveTimer / Math.max(0.1, camState.shoveMax || 0.38)));
-      const sEnv = Math.sin(sp * Math.PI);
-      const sOut = Math.sin(Math.min(1, sp * 1.15) * Math.PI);
-      if (camState.shoveSide >= 0) {
-        _setArmPose(fppR, 0.24 - sEnv * 0.14, -0.32 + sEnv * 0.17, -0.26 - sOut * 0.28, 0.08 + sEnv * 0.22, -0.22 - sEnv * 0.38, -0.18);
-      } else {
-        _setArmPose(fppL, -0.24 + sEnv * 0.14, -0.32 + sEnv * 0.17, -0.26 - sOut * 0.28, 0.08 + sEnv * 0.22, 0.22 + sEnv * 0.38, 0.18);
-      }
+      const sp = Math.max(0, Math.min(1, 1 - camState.shoveTimer / Math.max(0.1, camState.shoveMax || 0.52)));
+      // Szybkie wysunięcie ręki, krótkie pchnięcie w bok i miękki powrót
+      const reach = sp < 0.32 ? Math.sin((sp / 0.32) * Math.PI * 0.5) : Math.cos(((sp - 0.32) / 0.68) * Math.PI * 0.5);
+      const sweep = Math.sin(Math.min(1, Math.max(0, (sp - 0.14) / 0.72)) * Math.PI);
+      const s = camState.shoveSide >= 0 ? 1 : -1;
+      const mainArm = s >= 0 ? fppR : fppL;
+      const offArm = s >= 0 ? fppL : fppR;
+      _setArmPose(
+        mainArm,
+        s * (0.20 - reach * 0.08 + sweep * 0.14),
+        -0.34 + reach * 0.19 - Math.max(0, sp - 0.6) * 0.08,
+        -0.24 - reach * 0.30,
+        0.22 + reach * 0.32,
+        -s * (0.10 + sweep * 0.18),
+        -s * (0.12 + sweep * 0.18)
+      );
+      _setArmPose(
+        offArm,
+        -s * (0.25 + reach * 0.03),
+        -0.35 + reach * 0.07,
+        -0.26 - reach * 0.07,
+        0.10,
+        s * 0.08,
+        s * 0.10
+      );
       return;
     }
 
@@ -4695,6 +4712,8 @@ window.World3D = (function () {
       if (npc.facePlayerTimer > 0) npc.facePlayerTimer = Math.max(0, npc.facePlayerTimer - dt);
       if (npc.shovedTimer > 0) npc.shovedTimer = Math.max(0, npc.shovedTimer - dt);
       if (npc.bumpBrushTimer > 0) npc.bumpBrushTimer = Math.max(0, npc.bumpBrushTimer - dt);
+      if (npc.shoveQuipCooldown > 0) npc.shoveQuipCooldown = Math.max(0, npc.shoveQuipCooldown - dt);
+      npc.passTiltTarget = 0;
 
       const npcFloor = Math.round(npc.y / FLOOR_H);
       const visibleFloor = npcFloor === activeFloor || (camState.switching && npcFloor === (camState.prevFloor ?? activeFloor)) || (activeFloor === 0 && npc.roomId === "f1_recepcja_kinga");
@@ -4942,17 +4961,17 @@ window.World3D = (function () {
             if (npc.actionTimer <= 0) _assignWalkerGoal(npc, flW);
           }
         }
-        // Aktywne ustępowanie miejsca graczowi na korytarzu + reakcja na potrącenie stojącego gracza!
-        if (!npc.isSeatedNow && activeHero && activeFloor === npcFloor && Math.abs(npc.curZ) > 4.0) {
+        // Aktywne ustępowanie miejsca graczowi wszędzie (również w holu przy windach!)
+        if (!npc.isSeatedNow && activeHero && activeFloor === npcFloor) {
           const pdx = npc.curX - activeHero.x3d;
           const pdz = npc.curZ - activeHero.z3d;
           const pd = Math.hypot(pdx, pdz);
-          if (pd > 0.01 && pd < 1.32) {
-            const sidePush = (1.32 - pd) * 1.45 * dt;
-            pushCorridorWalker(npc, (pdx / pd) * sidePush, (pdz / pd) * sidePush);
-            if (pd < 0.74 && !activeHero.isMoving && (npc.walkSpeedCur || 0) > 0.35) {
-              triggerPlayerBumped(npc.curX, npc.curZ, npc);
-            }
+          if (pd > 0.01 && pd < 1.38) {
+            const ux = pdx / pd, uz = pdz / pd;
+            const sidePush = (1.38 - pd) * 1.65 * dt;
+            // Lekki krok w bok (reguła prawej ręki) zamiast pchania tylko prosto od gracza!
+            pushCorridorWalker(npc, (ux * 0.72 - uz * 0.58) * sidePush, (uz * 0.72 + ux * 0.58) * sidePush);
+            if (pd < 1.15) npc.passTiltTarget = -Math.sign(ux * Math.cos(npc.curRotY || 0) - uz * Math.sin(npc.curRotY || 0)) || 1;
           }
         }
       }
@@ -4962,35 +4981,85 @@ window.World3D = (function () {
       const dz = tz - npc.curZ;
       const dist = Math.hypot(dx, dz);
 
-      // Płynny, naturalny ruch NPC-a (zero łuku w ścianę dla spacerowiczów!)
+      // Płynny, naturalny ruch NPC-a z omijaniem innych pracowników i bohaterów (zero przechodzenia przez siebie!)
       const isNpcWalking = dist > 0.08;
-      if (npc.shovedTimer > 0) {
-        const sp = Math.sin((npc.shovedTimer / 0.65) * Math.PI);
-        npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, (npc.shoveSideSign || 1) * 0.24 * sp, 16, dt);
-        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.09 * sp, 16, dt);
-        npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.38 * sp, 16, dt);
-        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.38 * sp, 16, dt);
-        npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, (npc.shoveSideSign || 1) * -0.28 * sp, 14, dt);
-      } else if (npc.bumpBrushTimer > 0) {
-        const bp = Math.sin((npc.bumpBrushTimer / 0.55) * Math.PI);
-        npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, -0.16 * bp, 15, dt);
-        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.68 * bp, 15, dt);
-        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.85 * bp, 15, dt);
-      }
-
       if (isNpcWalking) {
         const ux = dx / dist, uz = dz / dist;
         const maxSpd = npc.isCorridorWalker ? (npc.corridorSpeed || 1.25) : 1.38;
-        const targetSpd = Math.min(maxSpd, dist * 2.6 + 0.28);
+        let avoidX = 0, avoidZ = 0, speedScale = 1.0;
+        if (npc.isCorridorWalker && !npc.isSeatedNow) {
+          // Stały kierunek „w prawo” z perspektywy ruchu — dwaj idący naprzeciwko siebie zawsze skręcają w przeciwne strony!
+          const rX = -uz, rZ = ux;
+          for (let wi = 0; wi < corridorWalkers.length; wi++) {
+            const ot = corridorWalkers[wi];
+            if (!ot || ot === npc || ot.isSeatedNow || ot.walkerFloor !== npcFloor) continue;
+            if (npc.activity === "chat" && ot === npc.chatPartner) continue;
+            const odx = npc.curX - ot.curX;
+            const odz = npc.curZ - ot.curZ;
+            const od = Math.hypot(odx, odz);
+            if (od > 0.01 && od < 1.55) {
+              const fwdDot = ((-odx) * ux + (-odz) * uz) / od;
+              const w = (1.55 - od) / 1.55;
+              const ox = odx / od, oz = odz / od;
+              avoidX += ox * w * 1.15;
+              avoidZ += oz * w * 1.15;
+              if (fwdDot > 0.15) {
+                avoidX += rX * w * (0.95 + fwdDot * 0.9);
+                avoidZ += rZ * w * (0.95 + fwdDot * 0.9);
+                if (od < 1.15) {
+                  npc.passTiltTarget = 1;
+                  speedScale = Math.min(speedScale, fwdDot > 0.72 ? 0.58 : 0.78);
+                }
+              }
+            }
+          }
+          for (let hi = 0; hi < state.heroes.length; hi++) {
+            const hh = state.heroes[hi];
+            if (!hh || hh.floor !== npcFloor || hh.isSitting || hh.aiPhase === "riding_elev") continue;
+            const hdx = npc.curX - hh.x3d;
+            const hdz = npc.curZ - hh.z3d;
+            const hd = Math.hypot(hdx, hdz);
+            if (hd > 0.01 && hd < 1.35) {
+              const fwdDot = ((-hdx) * ux + (-hdz) * uz) / hd;
+              const w = (1.35 - hd) / 1.35;
+              avoidX += (hdx / hd) * w * 0.95;
+              avoidZ += (hdz / hd) * w * 0.95;
+              if (fwdDot > 0.1) {
+                avoidX += rX * w * 0.85;
+                avoidZ += rZ * w * 0.85;
+                if (hd < 1.05) {
+                  npc.passTiltTarget = 1;
+                  if (hh.id !== state.selectedHeroId || hh.isMoving) speedScale = Math.min(speedScale, 0.68);
+                }
+              }
+            }
+          }
+        }
+        const targetSpd = Math.min(maxSpd * speedScale, dist * 2.6 + 0.28);
         npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, targetSpd, 6.0, dt);
         const arcMag = npc.isCorridorWalker ? 0.0 : 0.18;
         const arc = Math.sin(Math.min(1, dist / 1.45) * Math.PI) * arcMag * (npc.moveArcSide || 1);
-        const mx = ux - uz * arc;
-        const mz = uz + ux * arc;
+        const mx = ux - uz * arc + avoidX;
+        const mz = uz + ux * arc + avoidZ;
         const mLen = Math.hypot(mx, mz) || 1;
         const step = Math.min(dist, npc.walkSpeedCur * dt);
-        npc.curX += (mx / mLen) * step;
-        npc.curZ += (mz / mLen) * step;
+        const nextX = npc.curX + (mx / mLen) * step;
+        const nextZ = npc.curZ + (mz / mLen) * step;
+        if (npc.isCorridorWalker && (avoidX !== 0 || avoidZ !== 0)) {
+          const fakeW = { floor: npcFloor, y3d: npc.y, activeFlightBase: null, halfFloor: null };
+          if (canStandAt(nextX, nextZ, fakeW, lastActiveState)) {
+            npc.curX = nextX; npc.curZ = nextZ;
+          } else if (canStandAt(npc.curX + ux * step, npc.curZ + uz * step, fakeW, lastActiveState)) {
+            npc.curX += ux * step; npc.curZ += uz * step;
+          } else if (canStandAt(nextX, npc.curZ, fakeW, lastActiveState)) {
+            npc.curX = nextX;
+          } else if (canStandAt(npc.curX, nextZ, fakeW, lastActiveState)) {
+            npc.curZ = nextZ;
+          }
+        } else {
+          npc.curX = nextX;
+          npc.curZ = nextZ;
+        }
         const moveYaw = Math.atan2(mx, mz);
         npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, moveYaw, 7.2, dt);
       } else {
@@ -5030,20 +5099,6 @@ window.World3D = (function () {
       }
       const playerNoticed = npc.glanceTimer > 0;
       const trackPlayer = activeHero && activeFloor === npcFloor && (inSameRoom || playerDist < 4.2);
-
-      if (npc.shovedTimer > 0) {
-        const sp = Math.sin((npc.shovedTimer / 0.65) * Math.PI);
-        npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, (npc.shoveSideSign || 1) * 0.24 * sp, 16, dt);
-        npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.09 * sp, 16, dt);
-        npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.38 * sp, 16, dt);
-        npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.38 * sp, 16, dt);
-        npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, (npc.shoveSideSign || 1) * -0.28 * sp, 14, dt);
-      } else if (npc.bumpBrushTimer > 0) {
-        const bp = Math.sin((npc.bumpBrushTimer / 0.55) * Math.PI);
-        npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, -0.16 * bp, 15, dt);
-        npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.68 * bp, 15, dt);
-        npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.85 * bp, 15, dt);
-      }
 
       if (isNpcWalking) {
         // Realistyczny krok bez podskakiwania (miednica opada przy kontakcie, kolana z opóźnieniem fazy, miękkie przejścia damp!)
@@ -5377,7 +5432,137 @@ window.World3D = (function () {
         }
         npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, headLookY, 6, dt);
       }
+
+      // ★ Post-pose overlay: reakcje mijania barkiem, przepchnięcia przez gracza i potrącenia (NIGDY nie nadpisywane!)
+      npc.passTilt = damp(npc.passTilt || 0, npc.passTiltTarget || 0, 7.5, dt);
+      if (Math.abs(npc.passTilt) > 0.02 && !npc.isSeatedNow && !npc.isSeatedNPC) {
+        npc.torsoGroup.rotation.y += npc.passTilt * 0.36;
+        npc.torsoGroup.rotation.z += npc.passTilt * 0.07;
+        npc.leftArm.rotation.z = npc.leftArm.rotation.z * 0.4 + 0.02;
+        npc.rightArm.rotation.z = npc.rightArm.rotation.z * 0.4 - 0.02;
+      }
+      if (npc.shovedTimer > 0 && !npc.isSeatedNow) {
+        const maxT = npc.shoveMax || 0.85;
+        const p = Math.max(0, Math.min(1, 1 - npc.shovedTimer / maxT));
+        const env = p < 0.2 ? Math.sin((p / 0.2) * Math.PI * 0.5) : Math.pow(Math.cos(((p - 0.2) / 0.8) * Math.PI * 0.5), 1.35);
+        const sgn = npc.shoveSideSign || 1;
+        npc.torsoGroup.rotation.z += sgn * 0.34 * env;
+        npc.torsoGroup.rotation.x -= 0.16 * env;
+        npc.torsoGroup.rotation.y -= sgn * 0.26 * env;
+        npc.torsoGroup.position.y -= 0.032 * env;
+        npc.leftArm.rotation.x -= 0.42 * env;
+        npc.rightArm.rotation.x -= 0.42 * env;
+        npc.leftArm.rotation.z += 0.52 * env;
+        npc.rightArm.rotation.z -= 0.52 * env;
+        npc.leftElbow.rotation.x -= 0.48 * env;
+        npc.rightElbow.rotation.x -= 0.48 * env;
+        npc.leftLeg.rotation.z = damp(npc.leftLeg.rotation.z || 0, sgn > 0 ? 0.12 * env : 0.04 * env, 14, dt);
+        npc.rightLeg.rotation.z = damp(npc.rightLeg.rotation.z || 0, sgn > 0 ? -0.04 * env : -0.12 * env, 14, dt);
+        if (activeHero && activeFloor === npcFloor) {
+          const toP = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.curRotY;
+          const wrapP = Math.atan2(Math.sin(toP), Math.cos(toP));
+          npc.headGroup.rotation.y = Math.max(-0.9, Math.min(0.9, wrapP)) * Math.min(1, env * 1.4);
+          npc.headGroup.rotation.z = -sgn * 0.1 * env;
+        }
+      } else if (npc.bumpBrushTimer > 0 && !npc.isSeatedNow) {
+        const maxB = npc.bumpMax || 0.72;
+        const p = Math.max(0, Math.min(1, 1 - npc.bumpBrushTimer / maxB));
+        const env = Math.sin(p * Math.PI);
+        const sgn = npc.bumpSideSign || 1;
+        npc.torsoGroup.rotation.y += sgn * 0.36 * env;
+        npc.torsoGroup.rotation.z += sgn * 0.14 * env;
+        npc.torsoGroup.rotation.x -= 0.05 * env;
+        const apologyArm = sgn >= 0 ? npc.rightArm : npc.leftArm;
+        const apologyElbow = sgn >= 0 ? npc.rightElbow : npc.leftElbow;
+        apologyArm.rotation.x = -0.82 * env + apologyArm.rotation.x * (1 - env);
+        apologyArm.rotation.z = -sgn * 0.22 * env;
+        apologyElbow.rotation.x = -1.22 * env + apologyElbow.rotation.x * (1 - env);
+        if (activeHero && activeFloor === npcFloor) {
+          const toP = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.curRotY;
+          const wrapP = Math.atan2(Math.sin(toP), Math.cos(toP));
+          npc.headGroup.rotation.y = Math.max(-0.8, Math.min(0.8, wrapP)) * env;
+        }
+      } else {
+        if (npc.leftLeg) npc.leftLeg.rotation.z = damp(npc.leftLeg.rotation.z || 0, 0, 10, dt);
+        if (npc.rightLeg) npc.rightLeg.rotation.z = damp(npc.rightLeg.rotation.z || 0, 0, 10, dt);
+        if (npc.headGroup) npc.headGroup.rotation.z = damp(npc.headGroup.rotation.z || 0, 0, 10, dt);
+      }
     });
+
+    // ★ Twarda separacja fizyczna pracowników (corridorWalkers vs corridorWalkers, vs siedzący/stojący NPC, vs bohaterowie!)
+    {
+      const activeWalkers = [];
+      for (let wi = 0; wi < corridorWalkers.length; wi++) {
+        const w = corridorWalkers[wi];
+        if (!w || w.isSeatedNow || w.walkerFloor !== activeFloor) continue;
+        activeWalkers.push(w);
+      }
+      const minWW = 0.80;
+      for (let i = 0; i < activeWalkers.length; i++) {
+        const a = activeWalkers[i];
+        for (let j = i + 1; j < activeWalkers.length; j++) {
+          const b = activeWalkers[j];
+          const dx = a.curX - b.curX;
+          const dz = a.curZ - b.curZ;
+          const d = Math.hypot(dx, dz);
+          if (d < 1.18) {
+            a.passTiltTarget = 1;
+            b.passTiltTarget = 1;
+          }
+          if (d < minWW) {
+            const nx = d > 0.005 ? dx / d : (i % 2 === 0 ? 1 : -1);
+            const nz = d > 0.005 ? dz / d : (i % 2 === 0 ? 0 : 1);
+            const tx = -nz, tz = nx;
+            const ov = minWW - d;
+            const ax0 = a.curX, az0 = a.curZ;
+            const bx0 = b.curX, bz0 = b.curZ;
+            const pax = (nx * 0.68 + tx * 0.56) * ov * 0.55;
+            const paz = (nz * 0.68 + tz * 0.56) * ov * 0.55;
+            pushCorridorWalker(a, pax, paz);
+            pushCorridorWalker(b, -pax, -paz);
+            const aMoved = Math.hypot(a.curX - ax0, a.curZ - az0);
+            const bMoved = Math.hypot(b.curX - bx0, b.curZ - bz0);
+            if (aMoved < 0.01 && bMoved < ov * 0.8) pushCorridorWalker(b, -nx * ov * 0.65, -nz * ov * 0.65);
+            else if (bMoved < 0.01 && aMoved < ov * 0.8) pushCorridorWalker(a, nx * ov * 0.65, nz * ov * 0.65);
+          }
+        }
+        for (let ni = 0; ni < npcList.length; ni++) {
+          const s = npcList[ni];
+          if (!s || s.isCorridorWalker || Math.round(s.y / FLOOR_H) !== activeFloor) continue;
+          const dx = a.curX - s.curX;
+          const dz = a.curZ - s.curZ;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.74) {
+            const nx = d > 0.005 ? dx / d : 0;
+            const nz = d > 0.005 ? dz / d : 1;
+            pushCorridorWalker(a, nx * (0.76 - d), nz * (0.76 - d));
+          }
+        }
+        for (let hi = 0; hi < state.heroes.length; hi++) {
+          const h = state.heroes[hi];
+          if (!h || h.floor !== activeFloor || h.isSitting || h.aiPhase === "riding_elev") continue;
+          const dx = a.curX - h.x3d;
+          const dz = a.curZ - h.z3d;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.82) {
+            const nx = d > 0.005 ? dx / d : 0;
+            const nz = d > 0.005 ? dz / d : 1;
+            const tx = -nz, tz = nx;
+            const push = Math.max(0.08, 0.86 - d);
+            pushCorridorWalker(a, (nx * 0.72 + tx * 0.52) * push, (nz * 0.72 + tz * 0.52) * push);
+            if (h.id === state.selectedHeroId) {
+              if (h.isMoving) {
+                triggerPlayerShove(a, nx, nz);
+              } else if ((a.walkSpeedCur || 0) > 0.22) {
+                triggerPlayerBumped(a.curX, a.curZ, a);
+              }
+            }
+          }
+        }
+        a.group.position.x = a.curX;
+        a.group.position.z = a.curZ;
+      }
+    }
 
     const mirekHero = state.heroes.find((x) => x.id === "mirek");
     const mirekSwagCam = mirekHero && mirekHero.isSmoking && state.selectedHeroId === "mirek";
@@ -5830,6 +6015,21 @@ window.World3D = (function () {
           }
         }
       }
+      if (h.shovedTimer > 0) h.shovedTimer = Math.max(0, h.shovedTimer - dt);
+      if (h.bumpBrushTimer > 0) h.bumpBrushTimer = Math.max(0, h.bumpBrushTimer - dt);
+      if (h.shovedTimer > 0 && !h.isSitting) {
+        const sp = Math.max(0, Math.min(1, 1 - h.shovedTimer / (h.shoveMax || 0.8)));
+        const env = sp < 0.22 ? Math.sin((sp / 0.22) * Math.PI * 0.5) : Math.cos(((sp - 0.22) / 0.78) * Math.PI * 0.5);
+        const sgn = h.shoveSideSign || 1;
+        hm.torsoGroup.rotation.z += sgn * 0.28 * env;
+        hm.torsoGroup.rotation.x -= 0.12 * env;
+        hm.leftArm.rotation.z += 0.42 * env;
+        hm.rightArm.rotation.z -= 0.42 * env;
+      } else if (h.bumpBrushTimer > 0 && !h.isSitting) {
+        const bp = Math.sin(Math.max(0, Math.min(1, 1 - h.bumpBrushTimer / (h.bumpMax || 0.68))) * Math.PI);
+        hm.torsoGroup.rotation.y += (h.bumpSideSign || 1) * 0.30 * bp;
+        hm.torsoGroup.rotation.z += (h.bumpSideSign || 1) * 0.10 * bp;
+      }
     });
 
     // ★ Zgrabne kręcące się diamenciki nad głowami osób z aktywnym zadaniem (złoty = główne, turkusowy = poboczne)!
@@ -6010,13 +6210,18 @@ window.World3D = (function () {
 
       let bumpPitchOff = 0, bumpRollOff = 0;
       if (camState.bumpTimer > 0) {
-        const bp = Math.sin((camState.bumpTimer / Math.max(0.1, camState.bumpMax || 0.44)) * Math.PI);
-        bumpPitchOff = (camState.bumpPitch || -0.045) * bp;
-        bumpRollOff = (camState.bumpRoll || 0.055) * bp;
+        const bpNorm = Math.max(0, Math.min(1, 1 - camState.bumpTimer / Math.max(0.1, camState.bumpMax || 0.56)));
+        const impulse = Math.sin(bpNorm * Math.PI * 2.15) * Math.exp(-bpNorm * 2.9);
+        bumpPitchOff = (camState.bumpPitch || -0.055) * impulse;
+        bumpRollOff = (camState.bumpRoll || 0.068) * impulse;
+        eyePos.y -= Math.abs(impulse) * 0.032;
       }
       if (camState.shoveTimer > 0) {
-        const sp = Math.sin((camState.shoveTimer / Math.max(0.1, camState.shoveMax || 0.38)) * Math.PI);
-        bumpRollOff += -0.024 * (camState.shoveSide || 1) * sp;
+        const spNorm = Math.max(0, Math.min(1, 1 - camState.shoveTimer / Math.max(0.1, camState.shoveMax || 0.52)));
+        const spEnv = Math.sin(spNorm * Math.PI);
+        bumpRollOff += -0.034 * (camState.shoveSide || 1) * spEnv;
+        bumpPitchOff += -0.022 * spEnv;
+        eyePos.y -= 0.018 * spEnv;
       }
 
       const lookDir = _v2.set(
@@ -6185,6 +6390,15 @@ window.World3D = (function () {
     if (b) b.pressTimer = 0.28;
   }
 
+  const SHOVE_QUIPS = [
+    "Ej, ostrożnie!",
+    "No co się pchasz?!",
+    "Sorki, ciasno tu!",
+    "Przepraszam, przechodzę!",
+    "Halo, patrz jak idziesz!",
+    "Spokojnie, zaraz puszczę!"
+  ];
+
   function triggerPlayerShove(npc, pushX, pushZ) {
     if (!npc) return;
     const h = lastActiveState && lastActiveState.heroes ? lastActiveState.heroes.find((x) => x.id === lastActiveState.selectedHeroId) : null;
@@ -6192,13 +6406,24 @@ window.World3D = (function () {
     const rightX = Math.cos(camState.yaw);
     const rightZ = -Math.sin(camState.yaw);
     const sideDot = (npc.curX - (h ? h.x3d : npc.curX)) * rightX + (npc.curZ - (h ? h.z3d : npc.curZ)) * rightZ;
-    npc.shovedTimer = 0.65;
+    const wasIdle = !(npc.shovedTimer > 0.15);
+    npc.shoveMax = 0.85;
+    npc.shovedTimer = Math.max(npc.shovedTimer || 0, 0.85);
     npc.shoveSideSign = sideDot >= 0 ? 1 : -1;
-    npc.facePlayerTimer = 1.4;
+    npc.facePlayerTimer = 1.85;
+    if (wasIdle && npc.isCorridorWalker && !(npc.shoveQuipCooldown > 0)) {
+      npc.shoveQuipCooldown = 4.2 + Math.random() * 2.5;
+      if (Math.random() < 0.65) {
+        showNPCSpeech3D(npc, SHOVE_QUIPS[Math.floor(Math.random() * SHOVE_QUIPS.length)], 1.6);
+      }
+      if (window.SFX && window.SFX.mumble) {
+        window.SFX.mumble(0.055, npc.female ? 1.28 : 0.92);
+      }
+    }
     if (camState.shoveCooldown <= 0) {
-      camState.shoveMax = 0.38;
-      camState.shoveTimer = 0.38;
-      camState.shoveCooldown = 0.45;
+      camState.shoveMax = 0.52;
+      camState.shoveTimer = 0.52;
+      camState.shoveCooldown = 0.60;
       camState.shoveSide = sideDot >= 0 ? 1 : -1;
     }
   }
@@ -6213,19 +6438,30 @@ window.World3D = (function () {
     const rightX = Math.cos(camState.yaw);
     const rightZ = -Math.sin(camState.yaw);
     const sideDot = (srcX - h.x3d) * rightX + (srcZ - h.z3d) * rightZ;
-    camState.bumpMax = 0.44;
-    camState.bumpTimer = 0.44;
-    camState.bumpCooldown = 0.72;
-    camState.bumpRoll = (sideDot >= 0 ? -1 : 1) * 0.058;
-    camState.bumpPitch = -0.048;
-    const nx = h.x3d + (dx / d) * 0.14;
-    const nz = h.z3d + (dz / d) * 0.14;
+    camState.bumpMax = 0.56;
+    camState.bumpTimer = 0.56;
+    camState.bumpCooldown = 0.85;
+    camState.bumpRoll = (sideDot >= 0 ? -1 : 1) * 0.072;
+    camState.bumpPitch = -0.058;
+    const nx = h.x3d + (dx / d) * 0.19;
+    const nz = h.z3d + (dz / d) * 0.19;
     if (canStandAt(nx, nz, h, lastActiveState)) {
       h.x3d = nx; h.z3d = nz;
     }
     if (npc) {
-      npc.bumpBrushTimer = 0.55;
-      npc.facePlayerTimer = 1.1;
+      npc.bumpMax = 0.72;
+      npc.bumpBrushTimer = 0.72;
+      npc.bumpSideSign = sideDot >= 0 ? 1 : -1;
+      npc.facePlayerTimer = 1.5;
+      if (!(npc.shoveQuipCooldown > 0)) {
+        npc.shoveQuipCooldown = 4.5 + Math.random() * 2.5;
+        if (Math.random() < 0.55) {
+          showNPCSpeech3D(npc, "Przepraszam, śpieszę się!", 1.45);
+        }
+        if (window.SFX && window.SFX.mumble) {
+          window.SFX.mumble(0.045, npc.female ? 1.25 : 0.9);
+        }
+      }
     }
   }
 

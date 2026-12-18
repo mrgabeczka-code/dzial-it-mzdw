@@ -1312,8 +1312,8 @@ body.camera-dragging #scene-container canvas {
 .cs-bar {
   background: #000000;
   pointer-events: auto;
-  padding: 14px 28px;
-  min-height: clamp(74px, 12.5vh, 118px);
+  padding: 12px 28px;
+  min-height: clamp(64px, 10.5vh, 98px);
   box-sizing: border-box;
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -1644,6 +1644,37 @@
     return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
   }
 
+  function _getCutscenePosLook(shot, k) {
+    const yOff = (shot.floor || 0) * FLOOR_H;
+    if (shot.focusHero && state.heroes) {
+      const fh = state.heroes.find((h) => h.id === shot.focusHero);
+      if (fh) {
+        const dist = (shot.focusDistFrom || 2.3) + ((shot.focusDistTo || 1.95) - (shot.focusDistFrom || 2.3)) * k;
+        const ang = (fh.rotY || 0) + (shot.focusAngle || 0.35);
+        const fx = fh.x3d + Math.sin(ang) * dist;
+        const fz = fh.z3d + Math.cos(ang) * dist;
+        return {
+          pos: [fx, fh.y3d + 1.56 - k * 0.04, fz],
+          look: [fh.x3d, fh.y3d + 1.34 + k * 0.04, fh.z3d],
+          floors: [fh.floor]
+        };
+      }
+    }
+    return {
+      pos: [
+        shot.fromPos[0] + (shot.toPos[0] - shot.fromPos[0]) * k,
+        shot.fromPos[1] + (shot.toPos[1] - shot.fromPos[1]) * k + yOff,
+        shot.fromPos[2] + (shot.toPos[2] - shot.fromPos[2]) * k
+      ],
+      look: [
+        shot.fromLook[0] + (shot.toLook[0] - shot.fromLook[0]) * k,
+        shot.fromLook[1] + (shot.toLook[1] - shot.fromLook[1]) * k + yOff,
+        shot.fromLook[2] + (shot.toLook[2] - shot.fromLook[2]) * k
+      ],
+      floors: shot.floors || [shot.floor || 0]
+    };
+  }
+
   function _applyCutsceneShot() {
     if (!_activeCutscene) return;
     const cs = _activeCutscene.data;
@@ -1658,13 +1689,12 @@
     if (csText) csText.textContent = shot.text || "";
     if (csProgressFill) csProgressFill.style.width = "0%";
     if (W3D.setCutsceneCamera) {
-      const yOff = (shot.floor || 0) * FLOOR_H;
-      W3D.setCutsceneCamera(
-        [shot.fromPos[0], shot.fromPos[1] + yOff, shot.fromPos[2]],
-        [shot.fromLook[0], shot.fromLook[1] + yOff, shot.fromLook[2]],
-        shot.floors || [shot.floor || 0],
-        { fov: shot.fov || 42, actors: shot.actors || [], speaker: shot.speaker || "" }
-      );
+      const cam = _getCutscenePosLook(shot, 0);
+      W3D.setCutsceneCamera(cam.pos, cam.look, cam.floors, {
+        fov: shot.fov || 48,
+        actors: shot.actors || [],
+        speaker: shot.speaker || ""
+      });
     }
   }
 
@@ -1728,20 +1758,10 @@
     const dur = Math.max(1.5, shot.duration || 4.5);
     const rawT = Math.min(1, _activeCutscene.timer / dur);
     const k = _easeInOut(rawT);
-    const yOff = (shot.floor || 0) * FLOOR_H;
-    const pos = [
-      shot.fromPos[0] + (shot.toPos[0] - shot.fromPos[0]) * k,
-      shot.fromPos[1] + (shot.toPos[1] - shot.fromPos[1]) * k + yOff,
-      shot.fromPos[2] + (shot.toPos[2] - shot.fromPos[2]) * k
-    ];
-    const look = [
-      shot.fromLook[0] + (shot.toLook[0] - shot.fromLook[0]) * k,
-      shot.fromLook[1] + (shot.toLook[1] - shot.fromLook[1]) * k + yOff,
-      shot.fromLook[2] + (shot.toLook[2] - shot.fromLook[2]) * k
-    ];
+    const cam = _getCutscenePosLook(shot, k);
     if (W3D.setCutsceneCamera) {
-      W3D.setCutsceneCamera(pos, look, shot.floors || [shot.floor || 0], {
-        fov: shot.fov || 42,
+      W3D.setCutsceneCamera(cam.pos, cam.look, cam.floors, {
+        fov: shot.fov || 48,
         actors: shot.actors || [],
         speaker: shot.speaker || ""
       });
@@ -2867,15 +2887,16 @@
       const dz = npc.curZ - nz;
       const d = Math.hypot(dx, dz);
       if (npc.isCorridorWalker) {
-        // Spacerowicza na korytarzu można lekko popchnąć i łatwo ominąć!
-        if (d < 0.70 && W3D.pushCorridorWalker) {
+        // Spacerowicza na korytarzu można lekko popchnąć i łatwo ominąć (ale bohaterowie AI nie mogą w niego wchodzić!)
+        if (d < 0.74 && W3D.pushCorridorWalker) {
           const ux = d > 0.01 ? dx / d : 0;
           const uz = d > 0.01 ? dz / d : 1;
-          // Lekkie odsunięcie do przodu + w bok (nigdy w ścianę — clamp w pushCorridorWalker)
-          W3D.pushCorridorWalker(npc, (ux - uz * 0.45) * 0.10, (uz + ux * 0.45) * 0.10);
+          W3D.pushCorridorWalker(npc, (ux - uz * 0.45) * 0.14, (uz + ux * 0.45) * 0.14);
           if (selfHero.id === state.selectedHeroId && selfHero.isMoving && W3D.triggerPlayerShove) {
             W3D.triggerPlayerShove(npc, ux, uz);
           }
+          const nd = Math.hypot(npc.curX - nx, npc.curZ - nz);
+          if (nd < 0.46) return true;
         }
         continue;
       }
@@ -2922,12 +2943,22 @@
             b.x3d -= nx * push;
             b.z3d -= nz * push;
           }
-          // Dwukierunkowe potrącenie, gdy AI wpada na stojącego gracza
-          if (d < 0.74 && W3D.triggerPlayerBumped) {
+          // Dwukierunkowe potrącenie, gdy AI wpada na stojącego gracza lub gracz przepycha AI bohatera
+          if (d < 0.78) {
             if (a.id === state.selectedHeroId && !a.isMoving && b.isMoving) {
-              W3D.triggerPlayerBumped(b.x3d, b.z3d, null);
+              if (W3D.triggerPlayerBumped) W3D.triggerPlayerBumped(b.x3d, b.z3d, null);
+              b.bumpMax = 0.68; b.bumpBrushTimer = 0.68; b.bumpSideSign = 1;
             } else if (b.id === state.selectedHeroId && !b.isMoving && a.isMoving) {
-              W3D.triggerPlayerBumped(a.x3d, a.z3d, null);
+              if (W3D.triggerPlayerBumped) W3D.triggerPlayerBumped(a.x3d, a.z3d, null);
+              a.bumpMax = 0.68; a.bumpBrushTimer = 0.68; a.bumpSideSign = -1;
+            } else if (a.id === state.selectedHeroId && a.isMoving) {
+              b.shoveMax = 0.80; b.shovedTimer = Math.max(b.shovedTimer || 0, 0.80); b.shoveSideSign = 1;
+              b.facePlayerTimer = 1.6;
+              if (W3D.triggerPlayerShove) W3D.triggerPlayerShove({ curX: b.x3d, curZ: b.z3d, isCorridorWalker: false }, -nx, -nz);
+            } else if (b.id === state.selectedHeroId && b.isMoving) {
+              a.shoveMax = 0.80; a.shovedTimer = Math.max(a.shovedTimer || 0, 0.80); a.shoveSideSign = -1;
+              a.facePlayerTimer = 1.6;
+              if (W3D.triggerPlayerShove) W3D.triggerPlayerShove({ curX: a.x3d, curZ: a.z3d, isCorridorWalker: false }, nx, nz);
             }
           }
         }
