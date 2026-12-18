@@ -1662,7 +1662,8 @@
       W3D.setCutsceneCamera(
         [shot.fromPos[0], shot.fromPos[1] + yOff, shot.fromPos[2]],
         [shot.fromLook[0], shot.fromLook[1] + yOff, shot.fromLook[2]],
-        shot.floors || [shot.floor || 0]
+        shot.floors || [shot.floor || 0],
+        { fov: shot.fov || 42, actors: shot.actors || [], speaker: shot.speaker || "" }
       );
     }
   }
@@ -1738,7 +1739,13 @@
       shot.fromLook[1] + (shot.toLook[1] - shot.fromLook[1]) * k + yOff,
       shot.fromLook[2] + (shot.toLook[2] - shot.fromLook[2]) * k
     ];
-    if (W3D.setCutsceneCamera) W3D.setCutsceneCamera(pos, look, shot.floors || [shot.floor || 0]);
+    if (W3D.setCutsceneCamera) {
+      W3D.setCutsceneCamera(pos, look, shot.floors || [shot.floor || 0], {
+        fov: shot.fov || 42,
+        actors: shot.actors || [],
+        speaker: shot.speaker || ""
+      });
+    }
     if (csProgressFill) csProgressFill.style.width = `${(rawT * 100).toFixed(1)}%`;
     if (rawT >= 1) advanceCutscene();
   }
@@ -2861,11 +2868,14 @@
       const d = Math.hypot(dx, dz);
       if (npc.isCorridorWalker) {
         // Spacerowicza na korytarzu można lekko popchnąć i łatwo ominąć!
-        if (d < 0.62 && W3D.pushCorridorWalker) {
+        if (d < 0.70 && W3D.pushCorridorWalker) {
           const ux = d > 0.01 ? dx / d : 0;
           const uz = d > 0.01 ? dz / d : 1;
           // Lekkie odsunięcie do przodu + w bok (nigdy w ścianę — clamp w pushCorridorWalker)
-          W3D.pushCorridorWalker(npc, (ux - uz * 0.45) * 0.09, (uz + ux * 0.45) * 0.09);
+          W3D.pushCorridorWalker(npc, (ux - uz * 0.45) * 0.10, (uz + ux * 0.45) * 0.10);
+          if (selfHero.id === state.selectedHeroId && selfHero.isMoving && W3D.triggerPlayerShove) {
+            W3D.triggerPlayerShove(npc, ux, uz);
+          }
         }
         continue;
       }
@@ -2911,6 +2921,14 @@
           } else if (canStandAt(b.x3d - nx * push, b.z3d - nz * push, b, true)) {
             b.x3d -= nx * push;
             b.z3d -= nz * push;
+          }
+          // Dwukierunkowe potrącenie, gdy AI wpada na stojącego gracza
+          if (d < 0.74 && W3D.triggerPlayerBumped) {
+            if (a.id === state.selectedHeroId && !a.isMoving && b.isMoving) {
+              W3D.triggerPlayerBumped(b.x3d, b.z3d, null);
+            } else if (b.id === state.selectedHeroId && !b.isMoving && a.isMoving) {
+              W3D.triggerPlayerBumped(a.x3d, a.z3d, null);
+            }
           }
         }
       }
