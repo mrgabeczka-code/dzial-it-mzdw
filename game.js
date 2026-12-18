@@ -1813,6 +1813,14 @@
     const d = Math.hypot(h.x3d - sp.x, h.z3d - sp.z);
     if (d >= sp.dist) return false;
     if (W3D.hasLineOfSight && d > 0.45 && !W3D.hasLineOfSight(h.floor, h.x3d, h.z3d, sp.x, sp.z)) return false;
+    // Musisz patrzeć w stronę osoby lub obiektu zadania (koniec z podpowiedzią [G], gdy stoisz tyłem!)
+    if (W3D.getLookDot) {
+      const isObjSpot = q.id === "q3_phone" || q.id === "side_archiwum" || (q.id === "q1_canon" && (state.canonStage || 0) === 1);
+      const ty = sp.floor * 3.6 + (isObjSpot ? 0.92 : 1.25);
+      const dot = W3D.getLookDot(h, sp.x, ty, sp.z);
+      const minDot = d < 0.55 ? 0.52 : 0.74;
+      if (dot < minDot) return false;
+    }
     return true;
   }
 
