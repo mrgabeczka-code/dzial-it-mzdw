@@ -2794,7 +2794,7 @@ window.World3D = (function () {
   function _getFloorActivities(fl) {
     if (fl === 5) {
       return {
-        coffee: [{ door: [-6.5, 4.8], inDoor: [-6.5, 2.75], preSpot: [-6.15, -2.1], spot: [-5.98, -2.52], yaw: Math.PI, interactId: "k5_coffee", roomId: "f5_kuchnia", sipStand: [-6.18, 0.35, -Math.PI / 2], sipChair: { approach: [-6.35, 0.50], x: -7.20, z: 0.50, yaw: 0, seatId: "seat_k5_ch1a" } }],
+        coffee: [{ door: [-6.5, 4.8], inDoor: [-6.5, 2.75], preSpot: [-6.15, -2.1], spot: [-5.98, -2.52], yaw: Math.PI, interactId: "k5_coffee", roomId: "f5_kuchnia", sipStand: [-6.18, 0.35, -Math.PI / 2], sipChair: { approach: [-6.35, 0.49], x: -7.20, z: 0.49, yaw: 0, seatId: "seat_k5_ch1a" } }],
         toilet: [{ door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_5_sink", roomId: "f5_wcr" }],
         chats: [
           { a: [2.45, 4.78], b: [3.50, 4.78] },
@@ -2810,7 +2810,7 @@ window.World3D = (function () {
     }
     if (fl === 2) {
       return {
-        coffee: [{ door: [-10.2, 4.8], inDoor: [-10.2, 2.75], preSpot: [-9.85, -2.1], spot: [-9.68, -2.52], yaw: Math.PI, interactId: "k2_coffee", roomId: "f2_kuchnia", sipStand: [-10.05, 0.35, -Math.PI / 2], sipChair: { approach: [-10.25, 0.50], x: -11.20, z: 0.50, yaw: 0, seatId: "seat_k2_ch1a" } }],
+        coffee: [{ door: [-10.2, 4.8], inDoor: [-10.2, 2.75], preSpot: [-9.85, -2.1], spot: [-9.68, -2.52], yaw: Math.PI, interactId: "k2_coffee", roomId: "f2_kuchnia", sipStand: [-10.05, 0.35, -Math.PI / 2], sipChair: { approach: [-10.25, 0.49], x: -11.20, z: 0.49, yaw: 0, seatId: "seat_k2_ch1a" } }],
         toilet: [
           { door: [-6.5, 4.8], inDoor: [-6.5, 2.75], mid: [-6.5, 0.45], stall: [-5.76, -1.55], stallYaw: Math.PI, sink: [-7.06, 0.17], sinkYaw: -Math.PI / 2, interactId: "wc_l_2_sink", roomId: "f2_wcl" },
           { door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_2_sink", roomId: "f2_wcr" }
@@ -4543,7 +4543,8 @@ window.World3D = (function () {
               goalX += segDz > 0 ? -0.24 : 0.24;
             }
           }
-          if (Math.hypot(wp[0] - npc.curX, wp[1] - npc.curZ) < 0.34) {
+          const arrDist = (npc.navQueue.length === 1 && npc.activity === "coffee" && npc.subPhase === "to_sip" && npc.sipUsedChair) ? 0.14 : 0.34;
+          if (Math.hypot(wp[0] - npc.curX, wp[1] - npc.curZ) < arrDist) {
             npc.navQueue.shift();
             // Dotarł do punktu pośredniego — przełącz fazę akcji!
             if (npc.navQueue.length === 0) {
@@ -4554,14 +4555,31 @@ window.World3D = (function () {
                   npc.faceYawTarget = npc.actData.yaw;
                   _pulseInteractObj(npc.actData.interactId, 3.2);
                 } else if (npc.subPhase === "to_sip" && npc.actData) {
-                  npc.subPhase = "sip";
-                  npc.actionTimer = 6.5 + Math.random() * 4.5;
-                  if (npc.cupProp) npc.cupProp.visible = true;
-                  if (npc.sipUsedChair && npc.actData.sipChair) {
+                  const sc = npc.actData.sipChair;
+                  const seatTakenNow = sc && (
+                    state.heroes.some((h) => h.isSitting && h.seatInfo && h.seatInfo.id === sc.seatId) ||
+                    corridorWalkers.some((w) => w !== npc && w.isSeatedNow && w.walkerFloor === flW && Math.hypot(w.curX - sc.x, w.curZ - sc.z) < 0.5)
+                  );
+                  if (npc.sipUsedChair && sc && !seatTakenNow) {
+                    npc.subPhase = "sip";
+                    npc.actionTimer = 6.5 + Math.random() * 4.5;
+                    if (npc.cupProp) npc.cupProp.visible = true;
+                    // Dokładne wyśrodkowanie na krześle — zero siadania 34cm obok!
                     npc.isSeatedNow = true;
-                    npc.faceYawTarget = npc.actData.sipChair.yaw;
-                  } else if (npc.actData.sipStand) {
-                    npc.faceYawTarget = npc.actData.sipStand[2];
+                    npc.curX = sc.x;
+                    npc.curZ = sc.z;
+                    npc.curRotY = sc.yaw;
+                    npc.faceYawTarget = sc.yaw;
+                  } else if (npc.sipUsedChair && seatTakenNow && npc.actData.sipStand) {
+                    // Ktoś zajął krzesło po drodze — przejdź płynnie na miejsce stojące!
+                    npc.sipUsedChair = false;
+                    npc.isSeatedNow = false;
+                    npc.navQueue = [[npc.actData.sipStand[0], npc.actData.sipStand[1]]];
+                  } else {
+                    npc.subPhase = "sip";
+                    npc.actionTimer = 6.5 + Math.random() * 4.5;
+                    if (npc.cupProp) npc.cupProp.visible = true;
+                    if (npc.actData.sipStand) npc.faceYawTarget = npc.actData.sipStand[2];
                   }
                 } else if (npc.subPhase === "return_hall") {
                   _assignWalkerGoal(npc, flW);
@@ -4622,6 +4640,11 @@ window.World3D = (function () {
             } else if (npc.subPhase === "sip") {
               walkerPose = "coffee_drink";
               if (npc.cupProp) npc.cupProp.visible = true;
+              if (npc.isSeatedNow && npc.actData.sipChair) {
+                goalX = npc.actData.sipChair.x;
+                goalZ = npc.actData.sipChair.z;
+                npc.faceYawTarget = npc.actData.sipChair.yaw;
+              }
               if (npc.actionTimer <= 0) {
                 if (npc.cupProp) npc.cupProp.visible = false;
                 const wasChair = npc.isSeatedNow && npc.actData.sipChair;
