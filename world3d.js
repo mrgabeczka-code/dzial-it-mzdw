@@ -2933,9 +2933,9 @@ window.World3D = (function () {
         coffee: [{ door: [-6.5, 4.8], inDoor: [-6.5, 2.75], preSpot: [-6.15, -2.1], spot: [-5.98, -2.52], yaw: Math.PI, interactId: "k5_coffee", roomId: "f5_kuchnia", sipStand: [-6.18, 0.35, -Math.PI / 2], sipChair: { approach: [-6.35, 0.49], x: -7.20, z: 0.49, yaw: 0, seatId: "seat_k5_ch1a" } }],
         toilet: [{ door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_5_sink", roomId: "f5_wcr" }],
         chats: [
-          { a: [2.45, 4.78], b: [3.50, 4.78] },
-          { a: [-6.95, 4.95], b: [-5.90, 4.95] },
-          { a: [-3.20, -4.85], b: [-2.15, -4.85] }
+          { a: [2.45, 4.78], b: [3.60, 4.78] },
+          { a: [-4.25, 4.78], b: [-3.10, 4.78] },
+          { a: [-3.20, -4.82], b: [-2.05, -4.82] }
         ],
         glances: [
           { x: -6.5, z: -4.85, yaw: Math.PI },
@@ -2952,9 +2952,9 @@ window.World3D = (function () {
           { door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_2_sink", roomId: "f2_wcr" }
         ],
         chats: [
-          { a: [2.45, 4.78], b: [3.50, 4.78] },
-          { a: [-10.85, 4.95], b: [-9.80, 4.95] },
-          { a: [-3.20, -4.85], b: [-2.15, -4.85] }
+          { a: [2.45, 4.78], b: [3.60, 4.78] },
+          { a: [-13.20, 4.78], b: [-12.05, 4.78] },
+          { a: [-3.20, -4.82], b: [-2.05, -4.82] }
         ],
         glances: [
           { x: -11.5, z: -4.85, yaw: Math.PI },
@@ -2971,9 +2971,9 @@ window.World3D = (function () {
           { door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_1_sink", roomId: "f1_wcr" }
         ],
         chats: [
-          { a: [2.45, 4.78], b: [3.50, 4.78] },
-          { a: [-9.60, 4.85], b: [-8.55, 4.85] },
-          { a: [-3.20, -4.85], b: [-2.15, -4.85] }
+          { a: [2.45, 4.78], b: [3.60, 4.78] },
+          { a: [-10.00, 4.78], b: [-8.85, 4.78] },
+          { a: [-3.20, -4.82], b: [-2.05, -4.82] }
         ],
         glances: [
           { x: -10.5, z: -4.85, yaw: Math.PI },
@@ -5024,17 +5024,18 @@ window.World3D = (function () {
             if (npc.actionTimer <= 0) _assignWalkerGoal(npc, flW);
           }
         }
-        // Aktywne ustępowanie miejsca graczowi wszędzie (również w holu przy windach!)
-        if (!npc.isSeatedNow && activeHero && activeFloor === npcFloor) {
+        // Ustępowanie miejsca idącemu graczowi — NIE popychamy ludzi, którzy stoją i rozmawiają lub korzystają ze stanowiska!
+        const npcStationaryAct = npc.subPhase === "chatting" || npc.subPhase === "brew" || npc.subPhase === "sip" ||
+          npc.subPhase === "stall" || npc.subPhase === "wash" || npc.subPhase === "glance" || npc.talkingToPlayerTimer > 0;
+        if (!npc.isSeatedNow && !npcStationaryAct && activeHero && activeHero.isMoving && activeFloor === npcFloor) {
           const pdx = npc.curX - activeHero.x3d;
           const pdz = npc.curZ - activeHero.z3d;
           const pd = Math.hypot(pdx, pdz);
-          if (pd > 0.01 && pd < 1.38) {
+          if (pd > 0.01 && pd < 1.12) {
             const ux = pdx / pd, uz = pdz / pd;
-            const sidePush = (1.38 - pd) * 1.65 * dt;
-            // Lekki krok w bok (reguła prawej ręki) zamiast pchania tylko prosto od gracza!
-            pushCorridorWalker(npc, (ux * 0.72 - uz * 0.58) * sidePush, (uz * 0.72 + ux * 0.58) * sidePush);
-            if (pd < 1.15) npc.passTiltTarget = -Math.sign(ux * Math.cos(npc.curRotY || 0) - uz * Math.sin(npc.curRotY || 0)) || 1;
+            const sidePush = (1.12 - pd) * 1.15 * dt;
+            pushCorridorWalker(npc, ux * sidePush, uz * sidePush);
+            if (pd < 1.02) npc.passTiltTarget = -Math.sign(ux * Math.cos(npc.curRotY || 0) - uz * Math.sin(npc.curRotY || 0)) || 1;
           }
         }
       }
@@ -5044,14 +5045,14 @@ window.World3D = (function () {
       const dz = tz - npc.curZ;
       const dist = Math.hypot(dx, dz);
 
-      // Płynny, naturalny ruch NPC-a z omijaniem innych pracowników i bohaterów (zero przechodzenia przez siebie!)
+      // Płynny, naturalny ruch NPC-a z omijaniem innych pracowników i twardą ochroną ścian (zero przechodzenia przez ściany!)
       const isNpcWalking = dist > 0.08;
       if (isNpcWalking) {
         const ux = dx / dist, uz = dz / dist;
         const maxSpd = npc.isCorridorWalker ? (npc.corridorSpeed || 1.25) : 1.38;
         let avoidX = 0, avoidZ = 0, speedScale = 1.0;
         if (npc.isCorridorWalker && !npc.isSeatedNow) {
-          // Stały kierunek „w prawo” z perspektywy ruchu — dwaj idący naprzeciwko siebie zawsze skręcają w przeciwne strony!
+          // Stały kierunek „w prawo” z perspektywy ruchu — dwaj idący naprzeciwko siebie mijają się bez zderzenia!
           const rX = -uz, rZ = ux;
           for (let wi = 0; wi < corridorWalkers.length; wi++) {
             const ot = corridorWalkers[wi];
@@ -5060,18 +5061,18 @@ window.World3D = (function () {
             const odx = npc.curX - ot.curX;
             const odz = npc.curZ - ot.curZ;
             const od = Math.hypot(odx, odz);
-            if (od > 0.01 && od < 1.55) {
+            if (od > 0.01 && od < 1.35) {
               const fwdDot = ((-odx) * ux + (-odz) * uz) / od;
-              const w = (1.55 - od) / 1.55;
+              const w = (1.35 - od) / 1.35;
               const ox = odx / od, oz = odz / od;
-              avoidX += ox * w * 1.15;
-              avoidZ += oz * w * 1.15;
-              if (fwdDot > 0.15) {
-                avoidX += rX * w * (0.95 + fwdDot * 0.9);
-                avoidZ += rZ * w * (0.95 + fwdDot * 0.9);
-                if (od < 1.15) {
+              avoidX += ox * w * 0.48;
+              avoidZ += oz * w * 0.48;
+              if (fwdDot > 0.18) {
+                avoidX += rX * w * (0.40 + fwdDot * 0.35);
+                avoidZ += rZ * w * (0.40 + fwdDot * 0.35);
+                if (od < 1.08) {
                   npc.passTiltTarget = 1;
-                  speedScale = Math.min(speedScale, fwdDot > 0.72 ? 0.58 : 0.78);
+                  speedScale = Math.min(speedScale, fwdDot > 0.72 ? 0.52 : 0.76);
                 }
               }
             }
@@ -5082,21 +5083,23 @@ window.World3D = (function () {
             const hdx = npc.curX - hh.x3d;
             const hdz = npc.curZ - hh.z3d;
             const hd = Math.hypot(hdx, hdz);
-            if (hd > 0.01 && hd < 1.35) {
+            if (hd > 0.01 && hd < 1.22) {
               const fwdDot = ((-hdx) * ux + (-hdz) * uz) / hd;
-              const w = (1.35 - hd) / 1.35;
-              avoidX += (hdx / hd) * w * 0.95;
-              avoidZ += (hdz / hd) * w * 0.95;
-              if (fwdDot > 0.1) {
-                avoidX += rX * w * 0.85;
-                avoidZ += rZ * w * 0.85;
-                if (hd < 1.05) {
+              const w = (1.22 - hd) / 1.22;
+              avoidX += (hdx / hd) * w * 0.42;
+              avoidZ += (hdz / hd) * w * 0.42;
+              if (fwdDot > 0.15) {
+                avoidX += rX * w * 0.38;
+                avoidZ += rZ * w * 0.38;
+                if (hd < 1.0) {
                   npc.passTiltTarget = 1;
-                  if (hh.id !== state.selectedHeroId || hh.isMoving) speedScale = Math.min(speedScale, 0.68);
+                  if (hh.id !== state.selectedHeroId || hh.isMoving) speedScale = Math.min(speedScale, 0.62);
                 }
               }
             }
           }
+          const aLen = Math.hypot(avoidX, avoidZ);
+          if (aLen > 0.48) { avoidX = (avoidX / aLen) * 0.48; avoidZ = (avoidZ / aLen) * 0.48; }
         }
         const targetSpd = Math.min(maxSpd * speedScale, dist * 2.6 + 0.28);
         npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, targetSpd, 6.0, dt);
@@ -5108,16 +5111,17 @@ window.World3D = (function () {
         const step = Math.min(dist, npc.walkSpeedCur * dt);
         const nextX = npc.curX + (mx / mLen) * step;
         const nextZ = npc.curZ + (mz / mLen) * step;
-        if (npc.isCorridorWalker && (avoidX !== 0 || avoidZ !== 0)) {
-          const fakeW = { floor: npcFloor, y3d: npc.y, activeFlightBase: null, halfFloor: null };
-          if (canStandAt(nextX, nextZ, fakeW, lastActiveState)) {
+        if (npc.isCorridorWalker && !npc.isSeatedNow) {
+          if (canWalkerMove(npcFloor, npc.curX, npc.curZ, nextX, nextZ)) {
             npc.curX = nextX; npc.curZ = nextZ;
-          } else if (canStandAt(npc.curX + ux * step, npc.curZ + uz * step, fakeW, lastActiveState)) {
+          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.curX + ux * step, npc.curZ + uz * step)) {
             npc.curX += ux * step; npc.curZ += uz * step;
-          } else if (canStandAt(nextX, npc.curZ, fakeW, lastActiveState)) {
+          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, nextX, npc.curZ)) {
             npc.curX = nextX;
-          } else if (canStandAt(npc.curX, nextZ, fakeW, lastActiveState)) {
+          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.curX, nextZ)) {
             npc.curZ = nextZ;
+          } else {
+            npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, 0, 12, dt);
           }
         } else {
           npc.curX = nextX;
@@ -5127,8 +5131,16 @@ window.World3D = (function () {
         npc.curRotY = dampAngle(npc.curRotY !== undefined ? npc.curRotY : npc.seatRotY, moveYaw, 7.2, dt);
       } else {
         npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, 0, 9, dt);
-        npc.curX = damp(npc.curX, tx, 8, dt);
-        npc.curZ = damp(npc.curZ, tz, 8, dt);
+        if (npc.isCorridorWalker && !npc.isSeatedNow) {
+          const dxT = damp(npc.curX, tx, 8, dt);
+          const dzT = damp(npc.curZ, tz, 8, dt);
+          if (canWalkerMove(npcFloor, npc.curX, npc.curZ, dxT, dzT)) {
+            npc.curX = dxT; npc.curZ = dzT;
+          }
+        } else {
+          npc.curX = damp(npc.curX, tx, 8, dt);
+          npc.curZ = damp(npc.curZ, tz, 8, dt);
+        }
         const seatedRightNow = (npc.isSeatedNPC && !heroTakingSeat) || !!npc.isSeatedNow;
         const isStandingNow = !seatedRightNow;
         const seatYawFixed = npc.isSeatedNow ? (npc.faceYawTarget !== undefined ? npc.faceYawTarget : npc.seatRotY) : npc.seatRotY;
@@ -5562,41 +5574,83 @@ window.World3D = (function () {
       if (hasOv) applyPoseOverlay(npc, ov);
     });
 
-    // ★ Twarda separacja fizyczna pracowników (corridorWalkers vs corridorWalkers, vs siedzący/stojący NPC, vs bohaterowie!)
+    // ★ Twarda separacja fizyczna pracowników:
+    //   - stojący / rozmawiający NIGDY się nie popychają bez ruchu nóg!
+    //   - gdy jeden stoi a drugi idzie, omija TYLKO idący!
+    //   - każdy ruch przechodzi przez canWalkerMove (twarda ochrona przed ścianami!)
     {
+      const _isStationaryWalker = (w) =>
+        w.subPhase === "chatting" || w.subPhase === "brew" || w.subPhase === "sip" ||
+        w.subPhase === "stall" || w.subPhase === "wash" || w.subPhase === "glance" ||
+        w.talkingToPlayerTimer > 0 || (w.walkSpeedCur || 0) < 0.14;
       const activeWalkers = [];
       for (let wi = 0; wi < corridorWalkers.length; wi++) {
         const w = corridorWalkers[wi];
         if (!w || w.isSeatedNow || w.walkerFloor !== activeFloor) continue;
+        // Auto-uwolnienie jeśli jakikolwiek spacerowicz znalazł się za blisko ściany (< 0.30m)
+        const flW = _wallsByFloor[activeFloor];
+        if (flW) {
+          for (let wi2 = 0; wi2 < flW.length; wi2++) {
+            const seg = flW[wi2];
+            const dW = distToSegment2D(w.curX, w.curZ, seg.x1, seg.z1, seg.x2, seg.z2);
+            if (dW < 0.30) {
+              const abx = seg.x2 - seg.x1, abz = seg.z2 - seg.z1;
+              const lSq = abx * abx + abz * abz || 1;
+              const t = Math.max(0, Math.min(1, ((w.curX - seg.x1) * abx + (w.curZ - seg.z1) * abz) / lSq));
+              const cx = seg.x1 + t * abx, cz = seg.z1 + t * abz;
+              const ox = w.curX - cx, oz = w.curZ - cz;
+              const od = Math.hypot(ox, oz) || 1;
+              const push = 0.36 - dW;
+              pushCorridorWalker(w, (ox / od) * push, (oz / od) * push);
+            }
+          }
+        }
         activeWalkers.push(w);
       }
-      const minWW = 0.80;
+      const minWW = 0.72;
       for (let i = 0; i < activeWalkers.length; i++) {
         const a = activeWalkers[i];
+        const aStat = _isStationaryWalker(a);
         for (let j = i + 1; j < activeWalkers.length; j++) {
           const b = activeWalkers[j];
+          const bStat = _isStationaryWalker(b);
           const dx = a.curX - b.curX;
           const dz = a.curZ - b.curZ;
           const d = Math.hypot(dx, dz);
-          if (d < 1.18) {
-            a.passTiltTarget = 1;
-            b.passTiltTarget = 1;
+          const isChatPair = a.activity === "chat" && a.chatPartner === b;
+          // Dwaj stojący / rozmawiający ludzie NIE popychają się i nie dostają przechyłu mijania!
+          if (aStat && bStat) {
+            if (d < (isChatPair ? 0.62 : 0.60)) {
+              const nx = d > 0.005 ? dx / d : (i % 2 === 0 ? 1 : -1);
+              const nz = d > 0.005 ? dz / d : 0;
+              const ov = ((isChatPair ? 0.64 : 0.62) - d) * 0.45;
+              pushCorridorWalker(a, nx * ov, nz * ov);
+              pushCorridorWalker(b, -nx * ov, -nz * ov);
+            }
+            continue;
+          }
+          if (d < 1.10) {
+            if (!aStat) a.passTiltTarget = 1;
+            if (!bStat) b.passTiltTarget = 1;
           }
           if (d < minWW) {
             const nx = d > 0.005 ? dx / d : (i % 2 === 0 ? 1 : -1);
             const nz = d > 0.005 ? dz / d : (i % 2 === 0 ? 0 : 1);
-            const tx = -nz, tz = nx;
-            const ov = minWW - d;
-            const ax0 = a.curX, az0 = a.curZ;
-            const bx0 = b.curX, bz0 = b.curZ;
-            const pax = (nx * 0.68 + tx * 0.56) * ov * 0.55;
-            const paz = (nz * 0.68 + tz * 0.56) * ov * 0.55;
-            pushCorridorWalker(a, pax, paz);
-            pushCorridorWalker(b, -pax, -paz);
-            const aMoved = Math.hypot(a.curX - ax0, a.curZ - az0);
-            const bMoved = Math.hypot(b.curX - bx0, b.curZ - bz0);
-            if (aMoved < 0.01 && bMoved < ov * 0.8) pushCorridorWalker(b, -nx * ov * 0.65, -nz * ov * 0.65);
-            else if (bMoved < 0.01 && aMoved < ov * 0.8) pushCorridorWalker(a, nx * ov * 0.65, nz * ov * 0.65);
+            const ov = (minWW - d);
+            if (!aStat && bStat) {
+              pushCorridorWalker(a, nx * ov * 0.78, nz * ov * 0.78);
+            } else if (aStat && !bStat) {
+              pushCorridorWalker(b, -nx * ov * 0.78, -nz * ov * 0.78);
+            } else {
+              const ax0 = a.curX, az0 = a.curZ;
+              const bx0 = b.curX, bz0 = b.curZ;
+              pushCorridorWalker(a, nx * ov * 0.48, nz * ov * 0.48);
+              pushCorridorWalker(b, -nx * ov * 0.48, -nz * ov * 0.48);
+              const aMoved = Math.hypot(a.curX - ax0, a.curZ - az0);
+              const bMoved = Math.hypot(b.curX - bx0, b.curZ - bz0);
+              if (aMoved < 0.01 && bMoved < ov * 0.7) pushCorridorWalker(b, -nx * ov * 0.55, -nz * ov * 0.55);
+              else if (bMoved < 0.01 && aMoved < ov * 0.7) pushCorridorWalker(a, nx * ov * 0.55, nz * ov * 0.55);
+            }
           }
         }
         for (let ni = 0; ni < npcList.length; ni++) {
@@ -5605,10 +5659,10 @@ window.World3D = (function () {
           const dx = a.curX - s.curX;
           const dz = a.curZ - s.curZ;
           const d = Math.hypot(dx, dz);
-          if (d < 0.74) {
+          if (d < 0.70) {
             const nx = d > 0.005 ? dx / d : 0;
             const nz = d > 0.005 ? dz / d : 1;
-            pushCorridorWalker(a, nx * (0.76 - d), nz * (0.76 - d));
+            pushCorridorWalker(a, nx * (0.72 - d), nz * (0.72 - d));
           }
         }
         for (let hi = 0; hi < state.heroes.length; hi++) {
@@ -5617,16 +5671,18 @@ window.World3D = (function () {
           const dx = a.curX - h.x3d;
           const dz = a.curZ - h.z3d;
           const d = Math.hypot(dx, dz);
-          if (d < 0.82) {
+          if (d < 0.78) {
             const nx = d > 0.005 ? dx / d : 0;
             const nz = d > 0.005 ? dz / d : 1;
-            const tx = -nz, tz = nx;
-            const push = Math.max(0.08, 0.86 - d);
-            pushCorridorWalker(a, (nx * 0.72 + tx * 0.52) * push, (nz * 0.72 + tz * 0.52) * push);
+            const push = Math.max(0.06, 0.80 - d);
+            // Stojącego i rozmawiającego NPC-a odsuwa dopiero idący gracz/bohater
+            if (!aStat || h.isMoving) {
+              pushCorridorWalker(a, nx * push, nz * push);
+            }
             if (h.id === state.selectedHeroId) {
               if (h.isMoving) {
                 triggerPlayerShove(a, nx, nz);
-              } else if ((a.walkSpeedCur || 0) > 0.22) {
+              } else if (!aStat && (a.walkSpeedCur || 0) > 0.22) {
                 triggerPlayerBumped(a.curX, a.curZ, a);
               }
             }
@@ -6546,19 +6602,37 @@ window.World3D = (function () {
     }
   }
 
+  function canWalkerMove(fl, fromX, fromZ, toX, toZ) {
+    const fake = { floor: fl, y3d: fl * FLOOR_H, activeFlightBase: null, halfFloor: null };
+    if (!canStandAt(toX, toZ, fake, lastActiveState)) return false;
+    const flWalls = _wallsByFloor[fl];
+    if (flWalls) {
+      for (let i = 0; i < flWalls.length; i++) {
+        const w = flWalls[i];
+        if (segIntersect2D(fromX, fromZ, toX, toZ, w.x1, w.z1, w.x2, w.z2)) return false;
+        const dNew = distToSegment2D(toX, toZ, w.x1, w.z1, w.x2, w.z2);
+        if (dNew < 0.34) {
+          const dOld = distToSegment2D(fromX, fromZ, w.x1, w.z1, w.x2, w.z2);
+          // Jeśli już był zbyt blisko ściany, pozwól się OD niej oddalić, ale nie wchodzić głębiej!
+          if (dNew <= dOld + 0.001) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function pushCorridorWalker(npc, dx, dz) {
     if (!npc || !npc.isCorridorWalker) return;
     const fl = Math.round(npc.y / FLOOR_H);
     const nx = npc.curX + dx;
     const nz = npc.curZ + dz;
-    // Bezpieczne granice korytarza: można go popchnąć na bok, ale NIGDY w ścianę!
-    const fake = { floor: fl, y3d: npc.y, activeFlightBase: null, halfFloor: null };
-    if (canStandAt(nx, nz, fake, lastActiveState)) {
+    // Bezpieczne granice korytarza + twarda kontrola _wallsByFloor: NIGDY nie wpychaj w ścianę!
+    if (canWalkerMove(fl, npc.curX, npc.curZ, nx, nz)) {
       npc.curX = nx;
       npc.curZ = nz;
-    } else if (canStandAt(nx, npc.curZ, fake, lastActiveState)) {
+    } else if (canWalkerMove(fl, npc.curX, npc.curZ, nx, npc.curZ)) {
       npc.curX = nx;
-    } else if (canStandAt(npc.curX, nz, fake, lastActiveState)) {
+    } else if (canWalkerMove(fl, npc.curX, npc.curZ, npc.curX, nz)) {
       npc.curZ = nz;
     }
   }
