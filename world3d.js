@@ -24,6 +24,7 @@ window.World3D = (function () {
   let elevators = [];
   let serverLeds = [];
   let ticketBeacons = {};
+  let questDiamonds = [];
   let goldArrows = {};
   let roomDoors = {};
   let repairFx = {};
@@ -2277,8 +2278,61 @@ window.World3D = (function () {
     }
   }
 
+  function buildQuestDiamond(mainColor = 0xfbbf24, innerColor = 0xfef9c3) {
+    const grp = new THREE.Group();
+    const crystalMat = new THREE.MeshPhongMaterial({
+      color: mainColor,
+      emissive: mainColor,
+      emissiveIntensity: 0.42,
+      specular: 0xffffff,
+      shininess: 160,
+      flatShading: true
+    });
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.088, 0), crystalMat);
+    crystal.scale.set(0.76, 1.44, 0.76);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: innerColor,
+      transparent: true,
+      opacity: 0.88
+    });
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), coreMat);
+    core.scale.set(0.74, 1.38, 0.74);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: mainColor,
+      transparent: true,
+      opacity: 0.86
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.011, 8, 24), ringMat);
+    ring.rotation.x = Math.PI * 0.42;
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: mainColor,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false
+    });
+    const halo = new THREE.Mesh(new THREE.OctahedronGeometry(0.118, 0), haloMat);
+    halo.scale.set(0.78, 1.48, 0.78);
+    grp.add(crystal, core, ring, halo);
+    grp.userData = { crystal, crystalMat, core, coreMat, ring, ringMat, halo, haloMat, baseColor: mainColor, innerColor };
+    return grp;
+  }
+
+  function _tintQuestDiamond(d, mainColor, innerColor) {
+    const ud = d && d.userData;
+    if (!ud || !ud.crystalMat) return;
+    if (ud.curColor === mainColor) return;
+    ud.curColor = mainColor;
+    ud.crystalMat.color.setHex(mainColor);
+    ud.crystalMat.emissive.setHex(mainColor);
+    ud.haloMat.color.setHex(mainColor);
+    if (innerColor !== undefined) {
+      ud.coreMat.color.setHex(innerColor);
+      ud.ringMat.color.setHex(mainColor);
+    }
+  }
+
   function addRoomMarkers(roomId, mx, y, mz) {
-    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    const beacon = buildQuestDiamond(0xf59e0b, 0xfef08a);
     beacon.position.set(mx, y + 1.88, mz);
     beacon.userData.baseY = y + 1.88;
     beacon.visible = false;
@@ -3868,6 +3922,7 @@ window.World3D = (function () {
     ];
     serverLeds = [];
     ticketBeacons = {};
+    questDiamonds = [];
     goldArrows = {};
     roomDoors = {};
     repairFx = {};
@@ -3928,6 +3983,13 @@ window.World3D = (function () {
       if (_doorsByFloor[rd.floor]) _doorsByFloor[rd.floor].push(rd);
     }
     _beaconIds = Object.keys(ticketBeacons);
+    for (let qi = 0; qi < 10; qi++) {
+      const qd = buildQuestDiamond(0xfbbf24, 0xfef9c3);
+      qd.visible = false;
+      protect(qd);
+      scene.add(qd);
+      questDiamonds.push(qd);
+    }
     _arrowIds = Object.keys(goldArrows);
     _screenIds = Object.keys(roomScreens);
     _fxIds = Object.keys(repairFx);
@@ -4223,10 +4285,14 @@ window.World3D = (function () {
       if (t) {
         const urgent = t.timeLeft / t.maxTime < 0.3;
         b.visible = true;
-        b.rotation.y += dt * (urgent ? 4.2 : 2.4);
-        b.position.y = (b.userData.baseY || b.position.y) + Math.sin(timeSec * (urgent ? 6 : 3.2)) * 0.07;
-        b.scale.setScalar(1 + Math.sin(timeSec * (urgent ? 8 : 3.6)) * (urgent ? 0.14 : 0.08));
-        b.material.color.setHex(urgent ? 0xef4444 : 0xf59e0b);
+        b.userData.crystal.rotation.y += dt * (urgent ? 4.2 : 2.4);
+        b.userData.core.rotation.y -= dt * (urgent ? 3.2 : 1.8);
+        b.userData.halo.rotation.y = b.userData.crystal.rotation.y;
+        b.userData.ring.rotation.z = timeSec * (urgent ? 3.0 : 1.5);
+        b.userData.ring.rotation.x = Math.PI * 0.4 + Math.sin(timeSec * 2.0) * 0.14;
+        b.position.y = (b.userData.baseY || b.position.y) + Math.sin(timeSec * (urgent ? 6 : 3.2)) * 0.055;
+        b.scale.setScalar(1 + Math.sin(timeSec * (urgent ? 8 : 3.6)) * (urgent ? 0.14 : 0.06));
+        _tintQuestDiamond(b, urgent ? 0xef4444 : 0xf59e0b, urgent ? 0xfecaca : 0xfef08a);
       } else b.visible = false;
     });
 
@@ -5566,6 +5632,71 @@ window.World3D = (function () {
         }
       }
     });
+
+    // ★ Zgrabne kręcące się diamenciki nad głowami osób z aktywnym zadaniem (złoty = główne, turkusowy = poboczne)!
+    const qTargets = (state.storyMode && Array.isArray(state.questMarkerTargets)) ? state.questMarkerTargets : [];
+    const usedDiamondKeys = new Set();
+    let qdIdx = 0;
+    for (let qi = 0; qi < qTargets.length && qdIdx < questDiamonds.length; qi++) {
+      const qt = qTargets[qi];
+      let dx = 0, dy = 0, dz = 0, show = false, key = "";
+      if (qt.kind === "hero") {
+        if (qt.heroId === state.selectedHeroId) continue;
+        const hr = state.heroes.find((x) => x.id === qt.heroId);
+        const hm = heroMeshes[qt.heroId];
+        if (!hr || !hm || !hm.group.visible) continue;
+        if (hr.floor !== activeFloor && !camState.switching) continue;
+        key = `hero:${qt.heroId}`;
+        if (usedDiamondKeys.has(key)) continue;
+        dx = hr.x3d;
+        dz = hr.z3d;
+        dy = hm.group.position.y + 2.38 * (hm.heightScale || 1);
+        show = true;
+      } else if (qt.kind === "npc") {
+        const tokens = (qt.npcName || "").toLowerCase().split(/[\s.,/]+/).filter((w) => w.length >= 3 && w !== "pan" && w !== "pani" && w !== "spec" && w !== "kier" && w !== "koord");
+        const npc = npcList.find((n) => {
+          if (qt.roomId && n.roomId !== qt.roomId) return false;
+          const nm = (n.name || "").toLowerCase();
+          return tokens.length ? tokens.some((tk) => nm.includes(tk)) : nm.includes((qt.npcName || "").toLowerCase());
+        }) || npcList.find((n) => {
+          const nm = (n.name || "").toLowerCase();
+          return tokens.length > 0 && tokens.some((tk) => nm.includes(tk));
+        });
+        if (!npc || !npc.group.visible) continue;
+        key = `npc:${npc.name}:${npc.roomId || ""}`;
+        if (usedDiamondKeys.has(key)) continue;
+        dx = npc.curX;
+        dz = npc.curZ;
+        dy = npc.group.position.y + 2.38 * (npc.heightScale || 1);
+        show = true;
+      } else if (qt.kind === "pos") {
+        if (qt.floor !== activeFloor) continue;
+        key = `pos:${qt.id}`;
+        if (usedDiamondKeys.has(key)) continue;
+        dx = qt.x;
+        dz = qt.z;
+        dy = qt.floor * FLOOR_H + (qt.yOff || 1.6);
+        show = true;
+      }
+      if (!show) continue;
+      usedDiamondKeys.add(key);
+      const qd = questDiamonds[qdIdx++];
+      qd.visible = true;
+      const isMain = qt.isMain !== false;
+      _tintQuestDiamond(qd, isMain ? 0xf59e0b : 0x06b6d4, isMain ? 0xfef3c7 : 0xcffafe);
+      const bob = Math.sin(timeSec * 3.1 + qdIdx * 0.9) * 0.048;
+      qd.position.set(dx, dy + bob, dz);
+      qd.userData.crystal.rotation.y = timeSec * (isMain ? 2.1 : 1.7) + qdIdx;
+      qd.userData.core.rotation.y = -timeSec * 1.4;
+      qd.userData.halo.rotation.y = qd.userData.crystal.rotation.y;
+      qd.userData.ring.rotation.z = timeSec * 1.5 + qdIdx;
+      qd.userData.ring.rotation.x = Math.PI * 0.4 + Math.sin(timeSec * 1.7 + qdIdx) * 0.14;
+      const pulse = 1 + Math.sin(timeSec * 3.6 + qdIdx) * (isMain ? 0.07 : 0.05);
+      qd.scale.setScalar(pulse);
+    }
+    for (let qi = qdIdx; qi < questDiamonds.length; qi++) {
+      questDiamonds[qi].visible = false;
+    }
 
     // Aktualizacja dyskretnego HUD-owego tooltipa postaci pod celownikiem (styl AAA)
     const fbEl = _domRefs.fb;

@@ -1152,7 +1152,43 @@
     return { wx: tgt.x, wz: tgt.z, total: Math.hypot(tgt.x - h.x3d, tgt.z - h.z3d) };
   }
 
+  function _buildQuestMarkerEntry(q, isMain) {
+    if (!q) return null;
+    if (q.id === "q1_briefing") return { id: q.id, isMain, kind: "hero", heroId: "daniel" };
+    if (q.id === "q2_mirek") return { id: q.id, isMain, kind: "hero", heroId: "mirek" };
+    if (q.id === "q3_proxmox" || q.id === "q3_ups_choice" || q.id === "side_kawa_jacek") {
+      return { id: q.id, isMain, kind: "hero", heroId: "jacek" };
+    }
+    if (q.id === "q1_canon") {
+      if ((state.canonStage || 0) === 0) return { id: q.id, isMain, kind: "npc", roomId: "f5_ploter", npcName: "Geodeta Piotr" };
+      return { id: q.id, isMain, kind: "pos", x: -13.225, z: 9.75, floor: 5, yOff: 1.98 };
+    }
+    if (q.id === "q3_phone") return { id: q.id, isMain, kind: "pos", x: BAZA_PHONE_POS.x, z: BAZA_PHONE_POS.z, floor: 5, yOff: 1.38 };
+    if (q.id === "side_archiwum") return { id: q.id, isMain, kind: "pos", x: 3.55, z: -7.25, floor: 0, yOff: 1.48 };
+    if (q.id === "side_jacek_pbs") return { id: q.id, isMain, kind: "pos", x: -12.2, z: -1.6, floor: 5, yOff: 2.35 };
+    if (q.npcName) return { id: q.id, isMain, kind: "npc", roomId: q.roomId, npcName: q.npcName };
+    return null;
+  }
+
+  function syncQuestMarkerTargets() {
+    if (!state.storyMode || !state.running) {
+      state.questMarkerTargets = [];
+      return;
+    }
+    const list = [];
+    const main = getActiveMainQuest();
+    const me = _buildQuestMarkerEntry(main, true);
+    if (me) list.push(me);
+    const sides = getAvailableSideQuests();
+    for (let i = 0; i < sides.length; i++) {
+      const se = _buildQuestMarkerEntry(sides[i], false);
+      if (se) list.push(se);
+    }
+    state.questMarkerTargets = list;
+  }
+
   function updateTrackerHUD() {
+    syncQuestMarkerTargets();
     if (!trackerHud) return;
     if (!state.storyMode || !state.running || state.dialogueOpen || state.cutsceneOpen || state.bookOpen || MG.active) {
       trackerHud.classList.add("hidden");
@@ -5095,6 +5131,7 @@
     state.canonStage = 0;
     state.activeMainQuestId = S ? S.QUESTS[0].id : null;
     state.trackedQuestId = S ? S.QUESTS[0].id : null;
+    state.questMarkerTargets = [];
     state.completedQuests.clear();
     state.clues.clear();
     state.flags.clear();
@@ -5123,6 +5160,7 @@
     state.crisisActive = false;
     state.crisisTimer = Math.max(45, 72 - dayIdx * 8);
     state.cheesecakeUsed = false;
+    syncQuestMarkerTargets();
     state.pendingCrisis = null;
     state.fridayRushDone = false;
     state.lastCardFloorNotified = -1;
