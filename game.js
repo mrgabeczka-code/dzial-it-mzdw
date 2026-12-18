@@ -4596,12 +4596,23 @@
   function updateMusicMood() {
     if (!SFX || !SFX.setMusicMood) return;
     if (!state.running) return;
+    const activeHero = state.heroes.find((h) => h.id === state.selectedHeroId);
     const mirek = state.heroes.find((h) => h.id === "mirek");
     const activeIsMirek = state.selectedHeroId === "mirek" && mirek && mirek.isSmoking;
+    const elevMeta = (window.World3D && window.World3D.getElevatorsMeta) ? window.World3D.getElevatorsMeta() : [];
+    const elevStates = state.elevators || [];
+    const inElevCab = !!(activeHero && elevMeta.some((em, idx) => {
+      const es = elevStates[idx];
+      const riding = es && es.ridingHeroId === activeHero.id && es.ridePhase !== "idle";
+      const inside = activeHero.x3d >= -4.55 && activeHero.x3d <= -1.75 && Math.abs(activeHero.z3d - em.zCenter) <= 1.48 && Math.abs(activeHero.y3d - ((es ? es.floor : 0) * 3.6)) < 1.6;
+      return riding || inside;
+    }));
     const tenseMGs = ["crisis_ransomware", "proxmox_drag", "director_shield", "tinder_ad", "patchpanel"];
     let mood = "chill";
     if (activeIsMirek) {
       mood = "swag";
+    } else if (inElevCab) {
+      mood = "elevator";
     } else if (
       state.crisisActive ||
       state.serverHealth < 50 ||

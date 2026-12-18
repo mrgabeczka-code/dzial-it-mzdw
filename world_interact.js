@@ -45,7 +45,7 @@ window.WorldInteract = (function () {
   }
 
   function getPromptText(obj) {
-    if (obj.cooldown > 0 && (obj.kind === "water_cooler" || obj.kind === "microwave" || obj.kind === "coffee")) {
+    if (obj.cooldown > 0 && (obj.kind === "water_cooler" || obj.kind === "microwave" || obj.kind === "kitchen_coffee")) {
       return `⏳ ${obj.label} (${Math.ceil(obj.cooldown)}s)`;
     }
     switch (obj.kind) {
@@ -94,6 +94,14 @@ window.WorldInteract = (function () {
       case "sink": return "[E] Umyj ręce (woda + mydło)";
       case "hand_dryer": return "[E] Włącz suszarkę do rąk";
       case "urinal": return "[E] Spłucz pisuar";
+      case "kitchen_wall_cab": return obj.open ? "[E] Zamknij szafki kuchenne" : "[E] Otwórz szafki kuchenne";
+      case "kitchen_sink": {
+        if (obj.stateIdx === 0) return "[E] Odkręć kran w zlewie";
+        if (obj.stateIdx === 1) return "[E] Otwórz szafki pod zlewem";
+        return "[E] Zakręć wodę i zamknij szafki";
+      }
+      case "kitchen_coffee": return "[E] Zaparz kawę z ekspresu";
+      case "cafe_table": return "[E] Popraw filiżankę na stoliku";
       default: return `[E] ${obj.label}`;
     }
   }
@@ -142,7 +150,7 @@ window.WorldInteract = (function () {
     if (!obj || !hero) return { ok: false };
     const { addLog, SFX, state, showSpeech } = api || {};
 
-    if (obj.cooldown > 0 && (obj.kind === "water_cooler" || obj.kind === "microwave")) {
+    if (obj.cooldown > 0 && (obj.kind === "water_cooler" || obj.kind === "microwave" || obj.kind === "kitchen_coffee")) {
       if (SFX && SFX.click) SFX.click();
       if (addLog) addLog(`⏳ Poczekaj chwilę (${Math.ceil(obj.cooldown)}s), zanim ponownie użyjesz: ${obj.label}.`, "info");
       return { ok: false };
@@ -458,6 +466,43 @@ window.WorldInteract = (function () {
         logMsg = `🎄 Choinka w Recepcji: tryb lampek „${["Klasyczny", "Szybkie miganie", "Złota poświata"][obj.stateIdx]}”!`;
         playOk = true;
         break;
+      case "kitchen_wall_cab":
+        obj.open = !obj.open;
+        heroAnimType = obj.open ? "double_open" : "double_close"; heroAnimDur = 0.88;
+        logMsg = obj.open ? "☕ Otwarto wiszące szafki kuchenne (kubki, herbata, talerze)." : "☕ Zamknięto wiszące szafki kuchenne.";
+        break;
+      case "kitchen_sink":
+        obj.stateIdx = (obj.stateIdx + 1) % 3;
+        obj.open = obj.stateIdx === 2;
+        if (obj.stateIdx === 1) {
+          obj.pulse = 3.2; obj.pulseDur = 3.2;
+          heroAnimType = "wash_hands"; heroAnimDur = 1.45;
+          logMsg = "🚰 Odkręcono wodę w zlewie kuchennym i opłukano ręce!";
+          if (hero) hero.energy = Math.min(100, (hero.energy || 0) + 5);
+        } else if (obj.stateIdx === 2) {
+          heroAnimType = "double_open"; heroAnimDur = 0.9;
+          logMsg = "🗄️ Otwarto szafki i szufladę ze sztućcami pod zlewem.";
+        } else {
+          obj.pulse = 0;
+          heroAnimType = "double_close"; heroAnimDur = 0.85;
+          logMsg = "🚰 Zakręcono kran i zamknięto szafki pod zlewem.";
+        }
+        break;
+      case "kitchen_coffee":
+        obj.pulse = 2.8; obj.pulseDur = 2.8;
+        obj.cooldown = 18;
+        heroAnimType = "drink_coffee"; heroAnimDur = 1.65;
+        hero.energy = Math.min(100, (hero.energy || 0) + 20);
+        if (state) state.directorStress = Math.max(0, state.directorStress - 1);
+        logMsg = `☕ ${hero.name} zaparzył świeże espresso w pokoju socjalnym (+20% Energii)!`;
+        logKind = "good"; playOk = true;
+        speech = "Świeża kawa robi robotę!";
+        break;
+      case "cafe_table":
+        obj.pulse = 0.9; obj.pulseDur = 0.9;
+        heroAnimType = "press_btn"; heroAnimDur = 0.65;
+        logMsg = "☕ Poprawiono filiżankę na okrągłym stoliku kawiarnianym.";
+        break;
     }
 
     // Skieruj bohatera przodem do obiektu (łagodny obrót) i uruchom gest!
@@ -510,7 +555,7 @@ window.WorldInteract = (function () {
         obj.spinAngle += obj.spinVel * dt;
         obj.spinVel *= Math.exp(-2.1 * dt);
       }
-      const isAlways = obj.kind === "plant";
+      const isAlways = obj.kind === "plant" || (obj.kind === "kitchen_sink" && obj.stateIdx === 1);
       const isClock = obj.kind === "clock";
       if (!isAlways && !(isClock && clockChanged) && obj.pulse <= 0 && !(obj.dirtyTimer > 0) && !spinning) {
         continue;
@@ -697,6 +742,48 @@ window.WorldInteract = (function () {
           break;
         case "urinal":
           if (a.stream) a.stream.visible = obj.pulse > 0;
+          break;
+        case "kitchen_wall_cab":
+          if (a.doorL) a.doorL.rotation.y = damp(a.doorL.rotation.y, obj.open ? -Math.PI * 0.56 : 0, 8, dt);
+          if (a.doorM) a.doorM.rotation.y = damp(a.doorM.rotation.y, obj.open ? -Math.PI * 0.42 : 0, 8, dt);
+          if (a.doorR) a.doorR.rotation.y = damp(a.doorR.rotation.y, obj.open ? Math.PI * 0.56 : 0, 8, dt);
+          break;
+        case "kitchen_sink": {
+          const running = obj.stateIdx === 1 || obj.pulse > 0;
+          const cabOpen = obj.stateIdx === 2;
+          if (a.waterStream) a.waterStream.visible = running;
+          if (a.splash) {
+            a.splash.visible = running;
+            if (running) {
+              const sp = 0.8 + ((timeSec * 4.5) % 0.6);
+              a.splash.scale.set(sp, sp, 1);
+            }
+          }
+          if (a.faucetHandle) a.faucetHandle.rotation.z = damp(a.faucetHandle.rotation.z, running ? -0.45 : 0, 10, dt);
+          if (a.doorL) a.doorL.rotation.y = damp(a.doorL.rotation.y, cabOpen ? -Math.PI * 0.52 : 0, 8, dt);
+          if (a.doorR) a.doorR.rotation.y = damp(a.doorR.rotation.y, cabOpen ? Math.PI * 0.52 : 0, 8, dt);
+          if (a.drawer) a.drawer.position.z = damp(a.drawer.position.z, a.baseZ + (cabOpen ? 0.24 : 0), 8, dt);
+          break;
+        }
+        case "kitchen_coffee": {
+          const brewing = obj.pulse > 0;
+          if (a.led) a.led.material.color.setHex(brewing ? 0xf59e0b : 0x22c55e);
+          if (a.coffeeStream) a.coffeeStream.visible = brewing && pNorm > 0.1 && pNorm < 0.78;
+          if (a.coffeeFill) a.coffeeFill.position.y = brewing ? (-0.02 + Math.min(1, pNorm / 0.78) * 0.056) : 0.036;
+          if (a.steam) {
+            a.steam.forEach((puff, si) => {
+              puff.visible = brewing && pNorm > 0.18;
+              if (puff.visible) {
+                const age = ((timeSec * 0.9 + si * 0.26) % 1);
+                puff.position.set(Math.sin(timeSec * 3.0 + si * 1.4) * 0.022, 0.13 + age * 0.28, 0.145 + Math.cos(timeSec * 2.2 + si) * 0.015);
+                puff.material.opacity = (1 - age) * 0.45;
+              }
+            });
+          }
+          break;
+        }
+        case "cafe_table":
+          if (a.cup) a.cup.rotation.y = obj.pulse > 0 ? Math.sin(pNorm * Math.PI * 2) * 0.25 : 0;
           break;
       }
     }

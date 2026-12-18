@@ -312,6 +312,31 @@ window.World3D = (function () {
     return seat;
   }
 
+  function makeRoundBadgeTexture(text, bg = "#064e3b", fg = "#f8fafc", border = "#34d399", fontPx = 76) {
+    const k = `rnd|${text}|${bg}|${fg}|${border}|${fontPx}`;
+    if (texCache[k]) return texCache[k];
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.beginPath();
+    ctx.arc(64, 64, 59, 0, Math.PI * 2);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+    ctx.fillStyle = fg;
+    ctx.font = `bold ${fontPx}px Segoe UI, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 64, 67);
+    const tex = new THREE.CanvasTexture(c);
+    texCache[k] = tex;
+    return tex;
+  }
+
   function makeSquareBadgeTexture(text, bg = "#0f172a", fg = "#f8fafc", border = "#38bdf8", fontPx = 74) {
     const k = `sq|${text}|${bg}|${fg}|${border}|${fontPx}`;
     if (texCache[k]) return texCache[k];
@@ -452,7 +477,9 @@ window.World3D = (function () {
       f0_lock_w: "Brak dostępu (Obca firma)",
       f0_lock_e: "Brak dostępu (Obca firma)",
       f5_baza: "Maciek • Mirek • Jacek • Daniel • Maciek 2",
-      f5_serwerownia: "Proxmox VE • MikroTik • UPS APC"
+      f5_serwerownia: "Proxmox VE • MikroTik • UPS APC",
+      f5_kuchnia: "Kawa • Zlew • Stoliki • Mikrofalówka",
+      f2_kuchnia: "Kawa • Zlew • Stoliki • Mikrofalówka"
     };
     Object.keys(roomDoors).forEach((id) => {
       const d = roomDoors[id];
@@ -1112,11 +1139,11 @@ window.World3D = (function () {
     placeInt("p2_205_tv", "tv_conf", 2, 24.8, 9.1, -Math.PI / 2, "TV 65\" Przetargowy", WA.buildConfTV());
     placeInt("p2_205_wb", "whiteboard", 2, 17.1, 10.8, 0.3, "Tablica przetargów", WA.buildWhiteboard());
     placeInt("p2_205_wat", "water_cooler", 2, 24.9, 6.65, 0, "Dystrybutor wody P2", WA.buildWaterCooler());
-    placeInt("p2_220_r1", "rack", 2, -14.8, -1.8, 0, "Regał magazynowy A", WA.buildWarehouseRack());
-    placeInt("p2_220_r2", "rack", 2, -12.4, -1.8, 0, "Regał magazynowy B", WA.buildWarehouseRack());
-    placeInt("p2_220_pal", "pallet", 2, -9.6, -1.4, 0, "Europaleta P2", WA.buildPalletStack());
-    placeInt("p2_220_cr", "euro_crate", 2, -9.3, 1.5, 0, "Euro-box P2", WA.buildEuroCrate());
-    placeInt("p2_220_ct", "cart", 2, -14.2, 1.6, 0, "Wózek magazynowy P2", WA.buildPlatformCart());
+    placeInt("p2_220_r1", "rack", 2, -14.2, -3.32, 0, "Regał magazynowy A", WA.buildWarehouseRack());
+    placeInt("p2_220_r2", "rack", 2, -15.72, -1.15, Math.PI / 2, "Regał magazynowy B", WA.buildWarehouseRack());
+    placeInt("p2_220_pal", "pallet", 2, -13.15, -1.65, 0, "Europaleta P2", WA.buildPalletStack());
+    placeInt("p2_220_cr", "euro_crate", 2, -12.82, 0.25, -Math.PI / 2, "Euro-box P2", WA.buildEuroCrate());
+    placeInt("p2_220_ct", "cart", 2, -15.55, 1.45, Math.PI / 2, "Wózek magazynowy P2", WA.buildPlatformCart());
     placeInt("p2_cor_art1", "artwork", 2, -11.5, -3.93, Math.PI, arts[2].title, WA.buildFramedArt(arts[2], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 634", title: arts[2].title, info: arts[2].info } });
     placeInt("p2_cor_art2", "artwork", 2, 10.5, -3.93, Math.PI, arts[1].title, WA.buildFramedArt(arts[1], 2.0, 1.25), { yOff: 1.85, noCol: true, meta: { short: "DW 627", title: arts[1].title, info: arts[1].info } });
     placeInt("p2_cor_clk", "clock", 2, -1.48, 0.0, Math.PI / 2, "Zegar P2 (Hol Wind)", WA.buildWallClock(), { yOff: 2.35, noCol: true });
@@ -1343,8 +1370,8 @@ window.World3D = (function () {
     placeInt("a5_emid_zam", "plant", 5, 19.0, 4.9, 0, "Zamiokulkas (515)", WA.buildPlant("zami"));
     placeInt("a5_emid_wb", "whiteboard", 5, 22.2, 5.15, Math.PI, "Tablica mostów/ISO", WA.buildWhiteboard());
 
-    // ★ PEŁNE WYPOSAŻENIE TOALET (WC Lewy i Prawy na P1, P2 i P5) — kabiny, umywalki z lustrem, pisuar, suszarka, kosz!
-    [1, 2, 5].forEach((fl) => {
+    // ★ PEŁNE WYPOSAŻENIE TOALET (WC Lewy: P1, P2; WC Prawy: P1, P2, P5) — na P5 zamiast lewego WC jest Kuchnia 523!
+    [1, 2].forEach((fl) => {
       // Lewa toaleta (x: -8.2..-4.8, z: -3.8..3.8, drzwi na x=-6.5, z=3.8)
       placeInt(`wc_l_${fl}_s1`, "toilet", fl, -7.24, -2.93, 0, "Kabina WC #1", WA.buildToiletStall(true));
       placeInt(`wc_l_${fl}_s2`, "toilet", fl, -5.76, -2.93, 0, "Kabina WC #2", WA.buildToiletStall(false));
@@ -1352,7 +1379,8 @@ window.World3D = (function () {
       placeInt(`wc_l_${fl}_dry`, "hand_dryer", fl, -8.08, 1.15, Math.PI / 2, "Suszarka do rąk", WA.buildHandDryer(), { yOff: 1.32, noCol: true });
       placeInt(`wc_l_${fl}_uri`, "urinal", fl, -4.92, -0.55, -Math.PI / 2, "Pisuar ceramiczny", WA.buildUrinal(), { noCol: true });
       placeInt(`wc_l_${fl}_bin`, "bins", fl, -5.22, 0.95, -Math.PI / 2, "Kosz łazienkowy", WA.buildRecyclingBins());
-
+    });
+    [1, 2, 5].forEach((fl) => {
       // Prawa toaleta (x: 4.8..8.2, z: -3.8..3.8, drzwi na x=6.5, z=3.8 — odbicie lustrzane!)
       placeInt(`wc_r_${fl}_s1`, "toilet", fl, 5.76, -2.93, 0, "Kabina WC #1", WA.buildToiletStall(false));
       placeInt(`wc_r_${fl}_s2`, "toilet", fl, 7.24, -2.93, 0, "Kabina WC #2", WA.buildToiletStall(true));
@@ -1360,6 +1388,29 @@ window.World3D = (function () {
       placeInt(`wc_r_${fl}_dry`, "hand_dryer", fl, 8.08, 1.15, -Math.PI / 2, "Suszarka do rąk", WA.buildHandDryer(), { yOff: 1.32, noCol: true });
       placeInt(`wc_r_${fl}_uri`, "urinal", fl, 4.92, -0.55, Math.PI / 2, "Pisuar ceramiczny", WA.buildUrinal(), { noCol: true });
       placeInt(`wc_r_${fl}_bin`, "bins", fl, 5.22, 0.95, Math.PI / 2, "Kosz łazienkowy", WA.buildRecyclingBins());
+    });
+
+    // ★ POKOJE SOCJALNE / ANEKSY KUCHENNE (P5: 523 obok Serwerowni, P2: 223 w podzielonym magazynie!)
+    [
+      { fl: 5, id: "k5", roomId: "f5_kuchnia", cx: -6.5, westWall: -8.06, eastWall: -4.93, tblX: -7.20, eastObjX: -5.24, binX: -5.18, plantX: -5.32, art: arts[2], chairCol: 0x0f766e },
+      { fl: 2, id: "k2", roomId: "f2_kuchnia", cx: -10.2, westWall: -12.06, eastWall: -8.35, tblX: -11.20, eastObjX: -8.66, binX: -8.58, plantX: -8.85, art: arts[3], chairCol: 0xca8a04 }
+    ].forEach((k) => {
+      placeInt(`${k.id}_sink`, "kitchen_sink", k.fl, k.cx, -3.32, 0, `Blat ze zlewem (${k.fl === 5 ? 523 : 223})`, WA.buildKitchenCounterAndSink());
+      placeInt(`${k.id}_wcab`, "kitchen_wall_cab", k.fl, k.cx, -3.48, 0, "Szafki kuchenne wiszące", WA.buildKitchenWallCabinets(), { yOff: 1.48, noCol: true, radius: 2.25 });
+      placeInt(`${k.id}_coffee`, "kitchen_coffee", k.fl, k.cx + 0.52, -3.32, 0, "Ekspres do kawy", WA.buildKitchenCoffeeStation(), { yOff: 0.895, noCol: true, radius: 1.85 });
+      placeInt(`${k.id}_fridge`, "fridge", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Lodówka (Socjalny)", WA.buildMiniFridge());
+      placeInt(`${k.id}_micro`, "microwave", k.fl, k.eastObjX, -2.18, -Math.PI / 2, "Mikrofalówka (Socjalny)", WA.buildMicrowave(), { yOff: 0.84, noCol: true });
+      placeInt(`${k.id}_bins`, "bins", k.fl, k.binX, -0.72, -Math.PI / 2, "Segregacja odpadów", WA.buildRecyclingBins());
+      placeInt(`${k.id}_clk`, "clock", k.fl, k.eastWall, 1.45, -Math.PI / 2, "Zegar kuchenny", WA.buildWallClock(), { yOff: 2.35, noCol: true });
+      placeInt(`${k.id}_pl`, "plant", k.fl, k.plantX, 1.92, 0, k.fl === 5 ? "Monstera (Kuchnia)" : "Palma Areka (Kuchnia)", WA.buildPlant(k.fl === 5 ? "monstera" : "palm"));
+      placeInt(`${k.id}_art`, "artwork", k.fl, k.westWall, 0.15, Math.PI / 2, k.art.title, WA.buildFramedArt(k.art, 1.7, 1.06), { yOff: 1.85, noCol: true, meta: { short: k.fl === 5 ? "DW 634" : "Obwodnice", title: k.art.title, info: k.art.info } });
+
+      // Dwa małe okrągłe stoliki kawiarniane + po 2 lekkie krzesła (rejestrowane w seatRegistry!)
+      [-0.95, 1.15].forEach((tz, ti) => {
+        placeInt(`${k.id}_tbl${ti}`, "cafe_table", k.fl, k.tblX, tz, 0, `Stolik kawiarniany #${ti + 1}`, WA.buildCafeRoundTable(), { roomId: k.roomId });
+        placeInt(`${k.id}_ch${ti}a`, "chair", k.fl, k.tblX, tz - 0.65, 0, `Krzesło kawiarniane #${ti * 2 + 1}`, WA.buildCafeChair(k.chairCol), { roomId: k.roomId });
+        placeInt(`${k.id}_ch${ti}b`, "chair", k.fl, k.tblX, tz + 0.65, Math.PI, `Krzesło kawiarniane #${ti * 2 + 2}`, WA.buildCafeChair(k.chairCol), { roomId: k.roomId });
+      });
     });
   }
 
@@ -2239,29 +2290,47 @@ window.World3D = (function () {
     addSolidWallZ(L, -16.2, -3.8, 3.8, MAT.wallCore);
     addSolidWallZ(L, 16.2, -3.8, 3.8, MAT.wallCore);
 
-    // Lewa duża sala wyspy: na P5 to nasza SERWEROWNIA (520)!
-    addSlab(L, -16.2, -8.2, -3.8, 3.8, MAT.floorCore);
+    // Lewa duża sala wyspy: na P5 Serwerownia (520), na P2 pół Magazyn (220) + pół Kuchnia Socjalna (223)!
+    if (L === 2) {
+      addSlab(2, -16.2, -12.2, -3.8, 3.8, MAT.floorCore);
+      addSlab(2, -12.2, -8.2, -3.8, 3.8, MAT.floorOffice);
+    } else {
+      addSlab(L, -16.2, -8.2, -3.8, 3.8, MAT.floorCore);
+    }
     addSolidWallZ(L, -8.2, -3.8, 3.8, MAT.wallCore);
     if (L === 5) {
       registerWalkBox(5, -16.2, -8.2, -3.8, 3.8, "f5_serwerownia", "520 • Serwerownia (Proxmox / MikroTik / UPS)");
       addDoorWallX("f5_serwerownia", 5, 3.8, -16.2, -8.2, -12.2, MAT.wallCore, false, 1.5, 2.25, "520 Serwerownia", true, false, "#38bdf8");
       buildServerRoomProps(5, y, -12.2, 0);
       addRoomMarkers("f5_serwerownia", -12.2, y, 4.4);
+    } else if (L === 2) {
+      // Podział dawnego magazynu 220 na pół: zachód = 220 Magazyn, wschód = 223 Pokój Socjalny / Kuchnia!
+      addSolidWallZ(2, -12.2, -3.8, 3.8, MAT.wallCore);
+      registerWalkBox(2, -16.2, -12.2, -3.8, 3.8, "f2_arch_core", "P2 • 220 Magazyn");
+      registerWalkBox(2, -12.2, -8.2, -3.8, 3.8, "f2_kuchnia", "P2 • 223 Socjalny / Kuchnia");
+      addDoorWallX("f2_arch_core", 2, 3.8, -16.2, -12.2, -14.2, MAT.wallCore, false, 1.35, 2.22, "220 Magazyn", true);
+      addDoorWallX("f2_kuchnia", 2, 3.8, -12.2, -8.2, -10.2, MAT.wallCore, false, 1.25, 2.22, "223 Kuchnia", true, false, "#10b981");
+      spawnRoomNPC("f2_arch_core", "Magazynier Zbyszek", "#334155", "#64748b", "#fbd3b6", -14.2, y, 0.9, -14.2, 0.9, { seated: false, rotY: 0, vest: true, hairStyle: "cap", capCol: 0x1e3a8a, beard: true, unit: "Wydział Gospodarczy — Magazyn", badgeColor: "#eab308" });
     } else {
       registerWalkBox(L, -16.2, -8.2, -3.8, 3.8, null, `P${L} • ${L}20 Sala Archiwum`);
       addDoorWallX(`f${L}_arch_core`, L, 3.8, -16.2, -8.2, -12.2, MAT.wallCore, false, 1.5, 2.25, `${L}20 Archiwum`, true);
       if (L === 1) {
         spawnRoomNPC(`f${L}_arch_core`, "Archiwista Jan", "#475569", "#94a3b8", "#f5cba7", -11.2, y, 0.7, -11.2, 0.7, { seated: false, rotY: Math.PI, glasses: true, mustache: true, unit: "Biuro Organizacji — Archiwum Zakładowe", badgeColor: "#f59e0b" });
-      } else if (L === 2) {
-        spawnRoomNPC(`f${L}_arch_core`, "Magazynier Zbyszek", "#334155", "#64748b", "#fbd3b6", -11.2, y, 0.8, -11.2, 0.8, { seated: false, rotY: 0, vest: true, hairStyle: "cap", capCol: 0x1e3a8a, beard: true, unit: "Wydział Gospodarczy — Magazyn", badgeColor: "#eab308" });
       }
     }
 
-    // Bloki WC / Aneks Kuchenny
-    addSlab(L, -8.2, -4.8, -3.8, 3.8, MAT.floorWC);
-    registerWalkBox(L, -8.2, -4.8, -3.8, 3.8, null, `P${L} • WC & Aneks (Lewy)`);
-    addSolidWallZ(L, -4.8, -3.8, 3.8, MAT.wallCore);
-    addDoorWallX(`f${L}_wcl`, L, 3.8, -8.2, -4.8, -6.5, MAT.wallCore, false, 1.25, 2.2, "WC / Toaleta", true);
+    // Bloki WC / Pokój Socjalny z Aneksem Kuchennym (na P5 zamiast lewego WC jest 523 Kuchnia!)
+    if (L === 5) {
+      addSlab(5, -8.2, -4.8, -3.8, 3.8, MAT.floorOffice);
+      registerWalkBox(5, -8.2, -4.8, -3.8, 3.8, "f5_kuchnia", "P5 • 523 Socjalny / Kuchnia");
+      addSolidWallZ(5, -4.8, -3.8, 3.8, MAT.wallCore);
+      addDoorWallX("f5_kuchnia", 5, 3.8, -8.2, -4.8, -6.5, MAT.wallCore, false, 1.25, 2.22, "523 Kuchnia", true, false, "#10b981");
+    } else {
+      addSlab(L, -8.2, -4.8, -3.8, 3.8, MAT.floorWC);
+      registerWalkBox(L, -8.2, -4.8, -3.8, 3.8, null, `P${L} • WC & Aneks (Lewy)`);
+      addSolidWallZ(L, -4.8, -3.8, 3.8, MAT.wallCore);
+      addDoorWallX(`f${L}_wcl`, L, 3.8, -8.2, -4.8, -6.5, MAT.wallCore, false, 1.25, 2.2, "WC / Toaleta", true);
+    }
 
     addSlab(L, 4.8, 8.2, -3.8, 3.8, MAT.floorWC);
     registerWalkBox(L, 4.8, 8.2, -3.8, 3.8, null, `P${L} • WC & Aneks (Prawy)`);
@@ -2577,23 +2646,29 @@ window.World3D = (function () {
       ev.cabButtons = [];
 
       const accessible = [0, 1, 2, 5];
+      const bezelMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
       for (let fl = 0; fl <= 6; fl++) {
         const isOpen = accessible.includes(fl);
-        const btnMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.026, 14), isOpen ? btnOnMat : btnLockMat);
-        btnMesh.rotation.x = Math.PI / 2;
         const col = fl % 2 === 0 ? -0.088 : 0.088;
         const rowY = 0.85 + Math.floor(fl / 2) * 0.185;
+        const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.055, 0.02, 24), bezelMat);
+        bezel.rotation.x = Math.PI / 2;
+        bezel.position.set(0.92 + col, rowY, 1.456);
+        const btnMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.026, 24), isOpen ? btnOnMat : btnLockMat);
+        btnMesh.rotation.x = Math.PI / 2;
         btnMesh.position.set(0.92 + col, rowY, 1.448);
         const lblMat = new THREE.MeshBasicMaterial({
-          map: makeSquareBadgeTexture(String(fl), isOpen ? "#064e3b" : "#7f1d1d", "#f8fafc", isOpen ? "#34d399" : "#f87171", 78)
+          map: makeRoundBadgeTexture(String(fl), isOpen ? "#064e3b" : "#7f1d1d", "#f8fafc", isOpen ? "#34d399" : "#f87171", 72),
+          transparent: true,
+          alphaTest: 0.35
         });
-        const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.082), lblMat);
-        lbl.position.set(0.92 + col, rowY, 1.432);
+        const lbl = new THREE.Mesh(new THREE.CircleGeometry(0.047, 24), lblMat);
+        lbl.position.set(0.92 + col, rowY, 1.433);
         lbl.rotation.y = Math.PI;
-        grp.add(btnMesh, lbl);
+        grp.add(bezel, btnMesh, lbl);
         ev.cabButtons.push({
-          fl, accessible: isOpen, mesh: btnMesh, lbl, lblMat,
-          localX: 0.92 + col, localY: rowY, localZ: 1.432, baseBtnZ: 1.448,
+          fl, accessible: isOpen, mesh: btnMesh, lbl, lblMat, bezel,
+          localX: 0.92 + col, localY: rowY, localZ: 1.433, baseBtnZ: 1.448,
           pressTimer: 0, lastTexKey: ""
         });
       }
@@ -2654,6 +2729,188 @@ window.World3D = (function () {
     });
   }
 
+  function _corridorConnectPath(fl, fx, fz, tx, tz) {
+    // Wyznacza w 100% bezkolizyjną ścieżkę między dowolnymi punktami korytarza obwodowego (P1/P2/P5) lub holu (P0)
+    if (fl === 0) return [[tx, tz]];
+    const pts = [];
+    const curRowZ = fz >= 0 ? 4.8 : -4.8;
+    const dstRowZ = tz >= 0 ? 4.8 : -4.8;
+    const connectors = [-17.2, -0.35, 17.2];
+    if (Math.abs(fz - curRowZ) > 0.35 && Math.abs(fx) > 0.9 && Math.abs(fx) < 16.5) {
+      pts.push([fx, curRowZ]);
+    }
+    if (Math.abs(curRowZ - dstRowZ) > 1.0) {
+      let bestC = connectors[0], bestCost = 1e9;
+      for (let i = 0; i < connectors.length; i++) {
+        const cx = connectors[i];
+        const cost = Math.abs(cx - fx) + Math.abs(cx - tx);
+        if (cost < bestCost) { bestCost = cost; bestC = cx; }
+      }
+      pts.push([bestC, curRowZ], [bestC, dstRowZ]);
+    }
+    if (Math.abs(tx - fx) > 0.4 || Math.abs(tz - dstRowZ) > 0.35) {
+      pts.push([tx, dstRowZ]);
+    }
+    return pts;
+  }
+
+  function _getFloorActivities(fl) {
+    if (fl === 5) {
+      return {
+        coffee: [{ door: [-6.5, 4.8], inDoor: [-6.5, 2.75], preSpot: [-6.15, -2.1], spot: [-5.98, -2.52], yaw: Math.PI, interactId: "k5_coffee", roomId: "f5_kuchnia", sipStand: [-6.18, 0.35, -Math.PI / 2], sipChair: { approach: [-6.35, 0.50], x: -7.20, z: 0.50, yaw: 0, seatId: "seat_k5_ch1a" } }],
+        toilet: [{ door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_5_sink", roomId: "f5_wcr" }],
+        chats: [
+          { a: [2.45, 4.78], b: [3.50, 4.78] },
+          { a: [-6.95, 4.95], b: [-5.90, 4.95] },
+          { a: [-3.20, -4.85], b: [-2.15, -4.85] }
+        ],
+        glances: [
+          { x: -6.5, z: -4.85, yaw: Math.PI },
+          { x: 7.5, z: -4.85, yaw: Math.PI },
+          { x: -0.45, z: 0.0, yaw: -Math.PI / 2 }
+        ]
+      };
+    }
+    if (fl === 2) {
+      return {
+        coffee: [{ door: [-10.2, 4.8], inDoor: [-10.2, 2.75], preSpot: [-9.85, -2.1], spot: [-9.68, -2.52], yaw: Math.PI, interactId: "k2_coffee", roomId: "f2_kuchnia", sipStand: [-10.05, 0.35, -Math.PI / 2], sipChair: { approach: [-10.25, 0.50], x: -11.20, z: 0.50, yaw: 0, seatId: "seat_k2_ch1a" } }],
+        toilet: [
+          { door: [-6.5, 4.8], inDoor: [-6.5, 2.75], mid: [-6.5, 0.45], stall: [-5.76, -1.55], stallYaw: Math.PI, sink: [-7.06, 0.17], sinkYaw: -Math.PI / 2, interactId: "wc_l_2_sink", roomId: "f2_wcl" },
+          { door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_2_sink", roomId: "f2_wcr" }
+        ],
+        chats: [
+          { a: [2.45, 4.78], b: [3.50, 4.78] },
+          { a: [-10.85, 4.95], b: [-9.80, 4.95] },
+          { a: [-3.20, -4.85], b: [-2.15, -4.85] }
+        ],
+        glances: [
+          { x: -11.5, z: -4.85, yaw: Math.PI },
+          { x: 10.5, z: -4.85, yaw: Math.PI },
+          { x: -0.45, z: 0.0, yaw: -Math.PI / 2 }
+        ]
+      };
+    }
+    if (fl === 1) {
+      return {
+        coffee: [],
+        toilet: [
+          { door: [-6.5, 4.8], inDoor: [-6.5, 2.75], mid: [-6.5, 0.45], stall: [-5.76, -1.55], stallYaw: Math.PI, sink: [-7.06, 0.17], sinkYaw: -Math.PI / 2, interactId: "wc_l_1_sink", roomId: "f1_wcl" },
+          { door: [6.5, 4.8], inDoor: [6.5, 2.75], mid: [6.5, 0.45], stall: [5.76, -1.55], stallYaw: Math.PI, sink: [7.06, 0.17], sinkYaw: Math.PI / 2, interactId: "wc_r_1_sink", roomId: "f1_wcr" }
+        ],
+        chats: [
+          { a: [2.45, 4.78], b: [3.50, 4.78] },
+          { a: [-9.60, 4.85], b: [-8.55, 4.85] },
+          { a: [-3.20, -4.85], b: [-2.15, -4.85] }
+        ],
+        glances: [
+          { x: -10.5, z: -4.85, yaw: Math.PI },
+          { x: 10.5, z: -4.85, yaw: Math.PI },
+          { x: -0.45, z: 0.0, yaw: -Math.PI / 2 }
+        ]
+      };
+    }
+    // Parter (0)
+    return {
+      coffee: [{ door: [1.55, 5.0], inDoor: [1.55, 5.0], preSpot: [1.55, 5.0], spot: [1.55, 4.92], yaw: Math.PI, interactId: "p0_water", roomId: "f0_recepcja", sipStand: [0.95, 6.1, -Math.PI / 2], sipChair: null }],
+      toilet: [],
+      chats: [{ a: [0.95, 6.45], b: [0.95, 7.50] }],
+      glances: [{ x: -0.45, z: 0.0, yaw: -Math.PI / 2 }]
+    };
+  }
+
+  function _pulseInteractObj(id, dur = 2.6) {
+    if (!window.WorldInteract || !window.WorldInteract.getAll) return;
+    const obj = window.WorldInteract.getAll().find((o) => o.id === id);
+    if (!obj) return;
+    obj.pulse = Math.max(obj.pulse || 0, dur);
+    obj.pulseDur = Math.max(obj.pulseDur || dur, dur);
+    obj.dirtyTimer = Math.max(obj.dirtyTimer || 0, dur + 0.5);
+  }
+
+  function _assignWalkerGoal(npc, fl, forcedType = null) {
+    const acts = _getFloorActivities(fl);
+    const sameFlWalkers = corridorWalkers.filter((w) => w !== npc && w.walkerFloor === fl);
+    const exitPts = [];
+    if (npc.inRoomData) {
+      const rd = npc.inRoomData;
+      if (rd.exitMid) exitPts.push(rd.exitMid);
+      if (rd.inDoor) exitPts.push(rd.inDoor);
+      if (rd.door) exitPts.push(rd.door);
+      npc.inRoomData = null;
+    }
+    const startPt = exitPts.length ? exitPts[exitPts.length - 1] : [npc.curX, npc.curZ];
+
+    // Wybierz celową aktywność z listy (kawa, WC, rozmowa, rzut oka na tablicę/zegar)
+    const pool = [];
+    if (acts.coffee.length) pool.push("coffee", "coffee");
+    if (acts.toilet.length) pool.push("toilet", "toilet");
+    if (acts.chats.length) pool.push("chat", "chat");
+    if (acts.glances.length) pool.push("glance");
+    if (!pool.length) pool.push("glance");
+    let kind = forcedType && pool.includes(forcedType) ? forcedType : pool[Math.floor(Math.random() * pool.length)];
+    // Nie dubluj jedynego ekspresu / WC jeśli ktoś inny właśnie tam jest (chyba że forced)
+    if (!forcedType && kind === "coffee" && sameFlWalkers.some((w) => w.activity === "coffee" && w.subPhase !== "return_hall")) {
+      kind = acts.chats.length ? "chat" : "glance";
+    }
+    if (npc.cupProp) npc.cupProp.visible = false;
+    npc.isSeatedNow = false;
+    npc.chatPartner = null;
+    npc.actionTimer = 0;
+
+    if (kind === "coffee" && acts.coffee.length) {
+      const c = acts.coffee[Math.floor(Math.random() * acts.coffee.length)];
+      npc.activity = "coffee";
+      npc.subPhase = "to_brew";
+      npc.actData = c;
+      npc.inRoomData = fl === 0 ? null : { inDoor: c.inDoor, door: c.door, exitMid: c.preSpot };
+      npc.navQueue = [...exitPts, ..._corridorConnectPath(fl, startPt[0], startPt[1], c.door[0], c.door[1]), c.door, c.inDoor, c.preSpot, c.spot].filter(Boolean);
+      return;
+    }
+    if (kind === "toilet" && acts.toilet.length) {
+      const t = acts.toilet[Math.floor(Math.random() * acts.toilet.length)];
+      npc.activity = "toilet";
+      npc.subPhase = "to_stall";
+      npc.actData = t;
+      npc.inRoomData = { inDoor: t.inDoor, door: t.door, exitMid: t.mid };
+      npc.navQueue = [...exitPts, ..._corridorConnectPath(fl, startPt[0], startPt[1], t.door[0], t.door[1]), t.door, t.inDoor, t.mid, t.stall];
+      return;
+    }
+    if (kind === "chat" && acts.chats.length) {
+      const freePartner = sameFlWalkers.find((w) => !w.chatPartner && (w.activity === "glance" || w.activity === "idle" || (w.activity === "chat" && !w.chatPartner)) && w.talkingToPlayerTimer <= 0);
+      const ch = acts.chats[Math.floor(Math.random() * acts.chats.length)];
+      if (freePartner && freePartner.inRoomData == null) {
+        npc.activity = "chat";
+        npc.subPhase = "to_chat";
+        npc.chatPartner = freePartner;
+        npc.chatRole = "speak";
+        npc.chatSpot = ch.a;
+        npc.chatLookPt = ch.b;
+        npc.chatSwitchT = 2.6;
+        npc.navQueue = [...exitPts, ..._corridorConnectPath(fl, startPt[0], startPt[1], ch.a[0], ch.a[1]), ch.a];
+
+        freePartner.activity = "chat";
+        freePartner.subPhase = "to_chat";
+        freePartner.chatPartner = npc;
+        freePartner.chatRole = "listen";
+        freePartner.chatSpot = ch.b;
+        freePartner.chatLookPt = ch.a;
+        freePartner.chatSwitchT = 2.6;
+        freePartner.actionTimer = 0;
+        freePartner.isSeatedNow = false;
+        if (freePartner.cupProp) freePartner.cupProp.visible = false;
+        freePartner.navQueue = [..._corridorConnectPath(fl, freePartner.curX, freePartner.curZ, ch.b[0], ch.b[1]), ch.b];
+        return;
+      }
+      // Brak wolnego partnera -> podejdź obejrzeć obraz / zegar lub napij się kawy!
+      kind = "glance";
+    }
+    const g = acts.glances[Math.floor(Math.random() * acts.glances.length)] || { x: -0.45, z: 4.8, yaw: 0 };
+    npc.activity = "glance";
+    npc.subPhase = "to_glance";
+    npc.actData = g;
+    npc.navQueue = [...exitPts, ..._corridorConnectPath(fl, startPt[0], startPt[1], g.x, g.z), [g.x, g.z]];
+  }
+
   function spawnCorridorWalkers() {
     const people = [
       ["Pani Magda", "#0284c7", "#451a03", { female: true, skirt: "pencil", hairStyle: "bun", glasses: true, unit: "Wydział Organizacji" }],
@@ -2665,52 +2922,114 @@ window.World3D = (function () {
       ["Spec. Julia", "#e11d48", "#451a03", { female: true, hairStyle: "long", unit: "Biuro Kontroli i Audytu" }],
       ["Kurier Darek", "#ea580c", "#334155", { hairStyle: "cap", capCol: 0x1e293b, unit: "Poczta / Kancelaria" }]
     ];
-    const floorRoutes = {
-      1: [
-        { pts: [[-17.2, 4.8], [-0.35, 4.8], [17.2, 4.8]], loop: false, start: 0 },
-        { pts: [[-17.2, -4.8], [-0.35, -4.8], [17.2, -4.8]], loop: false, start: 2 },
-        { pts: [[-8.5, 4.8], [-0.35, 4.8], [-0.35, -4.8], [8.5, -4.8]], loop: false, start: 1 },
-        { pts: [[-17.2, 4.8], [-17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 0 },
-        { pts: [[17.2, 4.8], [17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 2 }
+    // Startowe rozstawienie celowe: na P5 i P2 od razu ktoś parzy/pije kawę, ktoś myje ręce w WC, a dwie osoby gadają na korytarzu!
+    const spawnSpecs = {
+      5: [
+        { x: -5.98, z: -2.52, yaw: Math.PI, init: "coffee_sip" },     // Pije kawę / przy ekspresie w Kuchni 523!
+        { x: 7.06, z: 0.17, yaw: Math.PI / 2, init: "wash_hands" },   // Myje ręce dokładnie nad umywalką w WC P5!
+        { x: 2.45, z: 4.78, yaw: Math.PI / 2, init: "chat_a" },       // Rozmowa przy windach #1
+        { x: 3.50, z: 4.78, yaw: -Math.PI / 2, init: "chat_b" },      // Rozmowa przy windach #2
+        { x: -11.5, z: 4.8, yaw: Math.PI / 2, init: "to_coffee" },    // Idzie po kawę korytarzem!
+        { x: -3.2, z: -4.85, yaw: Math.PI / 2, init: "glance" }       // Rzuca okiem na galerię MZDW
       ],
       2: [
-        { pts: [[-17.2, 4.8], [-0.35, 4.8], [17.2, 4.8]], loop: false, start: 2 },
-        { pts: [[-17.2, -4.8], [-0.35, -4.8], [17.2, -4.8]], loop: false, start: 0 },
-        { pts: [[-9.5, -4.8], [-0.35, -4.8], [-0.35, 4.8], [9.5, 4.8]], loop: false, start: 2 },
-        { pts: [[-17.2, 4.8], [-17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 2 },
-        { pts: [[17.2, 4.8], [17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 1 }
+        { x: -9.68, z: -2.52, yaw: Math.PI, init: "coffee_sip" },     // Przy ekspresie w Kuchni 223!
+        { x: -7.06, z: 0.17, yaw: -Math.PI / 2, init: "wash_hands" }, // Myje ręce dokładnie nad umywalką w WC P2!
+        { x: 2.45, z: 4.78, yaw: Math.PI / 2, init: "chat_a" },
+        { x: 3.50, z: 4.78, yaw: -Math.PI / 2, init: "chat_b" },
+        { x: -15.5, z: 4.8, yaw: Math.PI / 2, init: "to_toilet" }
       ],
-      5: [
-        { pts: [[-17.2, 4.8], [-0.35, 4.8], [17.2, 4.8]], loop: false, start: 1 },
-        { pts: [[-17.2, -4.8], [-0.35, -4.8], [17.2, -4.8]], loop: false, start: 0 },
-        { pts: [[-10.0, 4.8], [-0.35, 4.8], [-0.35, -4.8], [10.0, -4.8]], loop: false, start: 0 },
-        { pts: [[-17.2, 4.8], [-17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 1 },
-        { pts: [[17.2, 4.8], [17.2, -4.8], [-0.35, -4.8], [-0.35, 4.8]], loop: true, start: 3 }
+      1: [
+        { x: -7.06, z: 0.17, yaw: -Math.PI / 2, init: "wash_hands" },
+        { x: 2.45, z: 4.78, yaw: Math.PI / 2, init: "chat_a" },
+        { x: 3.50, z: 4.78, yaw: -Math.PI / 2, init: "chat_b" },
+        { x: -9.5, z: 4.8, yaw: Math.PI / 2, init: "glance" }
       ],
       0: [
-        { pts: [[1.2, 5.2], [2.2, 8.8], [-0.6, 9.0], [-0.6, 5.2]], loop: true, start: 0 },
-        { pts: [[-0.35, -2.6], [-0.35, 5.4], [1.1, 5.4], [1.1, 8.8]], loop: false, start: 1 }
+        { x: 0.95, z: 6.45, yaw: 0, init: "chat_a" },
+        { x: 0.95, z: 7.50, yaw: Math.PI, init: "chat_b" },
+        { x: 1.55, z: 4.92, yaw: Math.PI, init: "coffee_sip" }
       ]
     };
     let pIdx = 0;
     [0, 1, 2, 5].forEach((fl) => {
       const y = fl * FLOOR_H;
-      const rList = floorRoutes[fl] || [];
-      rList.forEach((rt, ri) => {
+      const acts = _getFloorActivities(fl);
+      const list = spawnSpecs[fl] || [];
+      let chatA = null;
+      list.forEach((sp, ri) => {
         const pd = people[pIdx % people.length];
         pIdx++;
-        const st = rt.pts[rt.start % rt.pts.length];
         const npc = spawnRoomNPC(
-          null, pd[0], pd[1], pd[2], "#fbd3b6", st[0], y, st[1], st[0], st[1],
-          { ...pd[3], seated: false, isPrimaryWorker: false, isMeeting: false, badgeColor: "#38bdf8" }
+          null, pd[0], pd[1], pd[2], "#fbd3b6", sp.x, y, sp.z, sp.x, sp.z,
+          { ...pd[3], seated: false, rotY: sp.yaw, isPrimaryWorker: false, isMeeting: false, badgeColor: "#38bdf8" }
         );
         npc.isCorridorWalker = true;
-        npc.corridorRoute = rt.pts;
-        npc.corridorLoop = !!rt.loop;
-        npc.corridorIdx = (rt.start + (ri % 2 === 0 ? 1 : 0)) % rt.pts.length;
-        npc.corridorDir = 1;
-        npc.corridorPause = 0.2 + (ri % 3) * 0.6;
-        npc.corridorSpeed = 1.08 + (pIdx % 4) * 0.12;
+        npc.walkerFloor = fl;
+        npc.corridorSpeed = 1.05 + (pIdx % 4) * 0.1;
+        npc.navQueue = [];
+        npc.inRoomData = null;
+        npc.activity = "glance";
+        npc.subPhase = "doing";
+        npc.actionTimer = 2.0;
+        npc.isSeatedNow = false;
+        npc.chatPartner = null;
+        npc.chatRole = "listen";
+        npc.chatSwitchT = 2.5;
+        npc.faceYawTarget = sp.yaw;
+
+        if (sp.init === "coffee_sip" && acts.coffee.length) {
+          const c = acts.coffee[0];
+          npc.activity = "coffee";
+          npc.actData = c;
+          npc.inRoomData = fl === 0 ? null : { inDoor: c.inDoor, door: c.door, exitMid: c.preSpot };
+          if (c.sipChair) {
+            npc.curX = c.sipChair.x; npc.curZ = c.sipChair.z; npc.seatX = c.sipChair.x; npc.seatZ = c.sipChair.z;
+            npc.curRotY = c.sipChair.yaw; npc.faceYawTarget = c.sipChair.yaw;
+            npc.isSeatedNow = true;
+            npc.subPhase = "sip";
+            npc.actionTimer = 9.0 + ri;
+            if (npc.cupProp) npc.cupProp.visible = true;
+          } else {
+            npc.subPhase = "brew";
+            npc.actionTimer = 4.0;
+            _pulseInteractObj(c.interactId, 4.0);
+          }
+        } else if (sp.init === "wash_hands" && acts.toilet.length) {
+          const t = acts.toilet[0];
+          npc.activity = "toilet";
+          npc.subPhase = "wash";
+          npc.actData = t;
+          npc.inRoomData = { inDoor: t.inDoor, door: t.door, exitMid: t.mid };
+          npc.faceYawTarget = t.sinkYaw;
+          npc.actionTimer = 6.5;
+          _pulseInteractObj(t.interactId, 6.5);
+        } else if (sp.init === "chat_a") {
+          chatA = npc;
+          npc.activity = "chat";
+          npc.subPhase = "chatting";
+          npc.chatRole = "speak";
+          npc.actionTimer = 11.0;
+        } else if (sp.init === "chat_b" && chatA) {
+          npc.activity = "chat";
+          npc.subPhase = "chatting";
+          npc.chatRole = "listen";
+          npc.actionTimer = 11.0;
+          npc.chatPartner = chatA;
+          npc.chatLookPt = [chatA.curX, chatA.curZ];
+          chatA.chatPartner = npc;
+          chatA.chatLookPt = [npc.curX, npc.curZ];
+          chatA = null;
+        } else if (sp.init === "to_coffee") {
+          _assignWalkerGoal(npc, fl, "coffee");
+        } else if (sp.init === "to_toilet") {
+          _assignWalkerGoal(npc, fl, "toilet");
+        } else {
+          npc.activity = "glance";
+          npc.subPhase = "doing";
+          npc.faceYawTarget = sp.yaw;
+          npc.actionTimer = 3.5 + ri;
+        }
         corridorWalkers.push(npc);
       });
     });
@@ -3891,7 +4210,14 @@ window.World3D = (function () {
           if (dist < best) { best = dist; aiNear = h; }
         }
       });
-      if (aiNear && best < 2.55) {
+      // Spacerowicze / NPC-e wchodzący do WC lub kuchni też płynnie otwierają drzwi!
+      for (let wi = 0; wi < corridorWalkers.length; wi++) {
+        const w = corridorWalkers[wi];
+        if (!w || Math.abs(w.y - d.y) > 1.4) continue;
+        const dist = Math.hypot(w.curX - d.x, w.curZ - d.z);
+        if (dist < best) { best = dist; aiNear = w; }
+      }
+      if (aiNear && best < 2.25) {
         d.swingSign = d.inwardSign;
         d.aiHold = 0.85;
       } else if (d.aiHold > 0) {
@@ -3982,7 +4308,7 @@ window.World3D = (function () {
           const tk = `${cb.fl}|${bg}|${bd}|${fg}`;
           if (cb.lastTexKey !== tk) {
             cb.lastTexKey = tk;
-            cb.lblMat.map = makeSquareBadgeTexture(String(cb.fl), bg, fg, bd, 78);
+            cb.lblMat.map = makeRoundBadgeTexture(String(cb.fl), bg, fg, bd, 72);
             cb.lblMat.needsUpdate = true;
           }
         }
@@ -4131,48 +4457,172 @@ window.World3D = (function () {
       }
 
       const heroTakingSeat = npc.isPrimaryWorker && state.heroes.some((h) => (h.aiPhase === "working" && h.roomId === npc.roomId) || (h.isSitting && h.seatInfo && h.seatInfo.roomId === npc.roomId && Math.hypot(h.seatInfo.x - npc.seatX, h.seatInfo.z - npc.seatZ) < 0.55));
-      // 1) Dedykowani spacerowicze po korytarzach — chodzą wyłącznie po czystych węzłach korytarza (ZERO przechodzenia przez ściany!)
+      // 1) Dedykowani spacerowicze z celowym AI (kawa w pokoju socjalnym, WC + mycie rąk, rozmowy w korytarzu, podgląd tablicy/obrazu!)
       let goalX = heroTakingSeat ? npc.standX : npc.seatX;
       let goalZ = heroTakingSeat ? npc.standZ : npc.seatZ;
-      if (npc.isCorridorWalker && npc.corridorRoute && npc.corridorRoute.length > 1) {
+      let walkerPose = null;
+      if (npc.isCorridorWalker) {
+        const flW = npc.walkerFloor;
         if (npc.talkingToPlayerTimer > 0) {
           goalX = npc.curX;
           goalZ = npc.curZ;
-        } else if (npc.corridorPause > 0) {
-          npc.corridorPause -= dt;
-          goalX = npc.curX;
-          goalZ = npc.curZ;
-        } else {
-          const wp = npc.corridorRoute[npc.corridorIdx];
+        } else if (npc.navQueue && npc.navQueue.length > 0) {
+          const wp = npc.navQueue[0];
           goalX = wp[0];
           goalZ = wp[1];
-          // Ruch prawostronny w korytarzu, żeby mijać się swobodnie bez blokowania środka!
-          const segDx = goalX - npc.curX;
-          const segDz = goalZ - npc.curZ;
-          if (Math.abs(segDx) > Math.abs(segDz) + 0.5 && (Math.abs(wp[1] - 4.8) < 0.3 || Math.abs(wp[1] + 4.8) < 0.3)) {
-            goalZ += segDx > 0 ? 0.34 : -0.34;
-          } else if (Math.abs(segDz) > Math.abs(segDx) + 0.5 && Math.abs(wp[0] + 0.35) < 0.3) {
-            goalX += segDz > 0 ? -0.26 : 0.26;
-          }
-          if (Math.hypot(wp[0] - npc.curX, wp[1] - npc.curZ) < 0.42) {
-            npc.corridorPause = Math.random() < 0.35 ? (1.8 + Math.random() * 2.4) : 0.15;
-            if (npc.corridorLoop) {
-              npc.corridorIdx = (npc.corridorIdx + 1) % npc.corridorRoute.length;
-            } else {
-              let ni2 = npc.corridorIdx + npc.corridorDir;
-              if (ni2 >= npc.corridorRoute.length) { npc.corridorDir = -1; ni2 = npc.corridorRoute.length - 2; }
-              else if (ni2 < 0) { npc.corridorDir = 1; ni2 = 1; }
-              npc.corridorIdx = ni2;
+          // Ruch prawostronny w szerokich korytarzach (tylko poza drzwiami i pokojami!)
+          const inCorr = Math.abs(npc.curZ) > 4.1 && Math.abs(wp[1]) > 4.1;
+          if (inCorr) {
+            const segDx = goalX - npc.curX;
+            const segDz = goalZ - npc.curZ;
+            if (Math.abs(segDx) > Math.abs(segDz) + 0.5 && (Math.abs(wp[1] - 4.8) < 0.3 || Math.abs(wp[1] + 4.8) < 0.3)) {
+              goalZ += segDx > 0 ? 0.32 : -0.32;
+            } else if (Math.abs(segDz) > Math.abs(segDx) + 0.5 && Math.abs(wp[0] + 0.35) < 0.3) {
+              goalX += segDz > 0 ? -0.24 : 0.24;
             }
           }
+          if (Math.hypot(wp[0] - npc.curX, wp[1] - npc.curZ) < 0.34) {
+            npc.navQueue.shift();
+            // Dotarł do punktu pośredniego — przełącz fazę akcji!
+            if (npc.navQueue.length === 0) {
+              if (npc.activity === "coffee") {
+                if (npc.subPhase === "to_brew" && npc.actData) {
+                  npc.subPhase = "brew";
+                  npc.actionTimer = 3.2;
+                  npc.faceYawTarget = npc.actData.yaw;
+                  _pulseInteractObj(npc.actData.interactId, 3.2);
+                } else if (npc.subPhase === "to_sip" && npc.actData) {
+                  npc.subPhase = "sip";
+                  npc.actionTimer = 6.5 + Math.random() * 4.5;
+                  if (npc.cupProp) npc.cupProp.visible = true;
+                  if (npc.sipUsedChair && npc.actData.sipChair) {
+                    npc.isSeatedNow = true;
+                    npc.faceYawTarget = npc.actData.sipChair.yaw;
+                  } else if (npc.actData.sipStand) {
+                    npc.faceYawTarget = npc.actData.sipStand[2];
+                  }
+                } else if (npc.subPhase === "return_hall") {
+                  _assignWalkerGoal(npc, flW);
+                }
+              } else if (npc.activity === "toilet") {
+                if (npc.subPhase === "to_stall" && npc.actData) {
+                  npc.subPhase = "stall";
+                  npc.actionTimer = 3.5 + Math.random() * 2.5;
+                  npc.faceYawTarget = npc.actData.stallYaw;
+                } else if (npc.subPhase === "to_wash" && npc.actData) {
+                  npc.subPhase = "wash";
+                  npc.actionTimer = 3.8;
+                  npc.faceYawTarget = npc.actData.sinkYaw;
+                  _pulseInteractObj(npc.actData.interactId, 3.8);
+                } else if (npc.subPhase === "return_hall") {
+                  _assignWalkerGoal(npc, flW);
+                }
+              } else if (npc.activity === "chat") {
+                npc.subPhase = "chatting";
+                npc.actionTimer = 8.0 + Math.random() * 4.5;
+                if (npc.chatLookPt) npc.faceYawTarget = Math.atan2(npc.chatLookPt[0] - npc.curX, npc.chatLookPt[1] - npc.curZ);
+              } else {
+                npc.subPhase = "doing";
+                npc.actionTimer = 3.5 + Math.random() * 3.0;
+                npc.faceYawTarget = npc.actData ? npc.actData.yaw : npc.curRotY;
+              }
+            }
+          }
+        } else {
+          // Na miejscu — wykonuj konkretną animowaną czynność!
+          goalX = npc.curX;
+          goalZ = npc.curZ;
+          npc.actionTimer -= dt;
+          if (npc.activity === "coffee" && npc.actData) {
+            if (npc.subPhase === "brew") {
+              walkerPose = "coffee_brew";
+              npc.faceYawTarget = npc.actData.yaw;
+              if (npc.cupProp) npc.cupProp.visible = npc.actionTimer < 0.7;
+              if (npc.actionTimer <= 0) {
+                if (npc.cupProp) npc.cupProp.visible = true;
+                const sc = npc.actData.sipChair;
+                const seatTaken = sc && (
+                  state.heroes.some((h) => h.isSitting && h.seatInfo && h.seatInfo.id === sc.seatId) ||
+                  corridorWalkers.some((w) => w !== npc && w.isSeatedNow && w.walkerFloor === flW && Math.hypot(w.curX - sc.x, w.curZ - sc.z) < 0.5)
+                );
+                npc.subPhase = "to_sip";
+                if (sc && !seatTaken) {
+                  npc.sipUsedChair = true;
+                  npc.navQueue = [npc.actData.preSpot, sc.approach, [sc.x, sc.z]];
+                } else if (npc.actData.sipStand) {
+                  npc.sipUsedChair = false;
+                  npc.navQueue = [npc.actData.preSpot, [npc.actData.sipStand[0], npc.actData.sipStand[1]]];
+                } else {
+                  npc.subPhase = "sip";
+                  npc.actionTimer = 5.0;
+                }
+              }
+            } else if (npc.subPhase === "sip") {
+              walkerPose = "coffee_drink";
+              if (npc.cupProp) npc.cupProp.visible = true;
+              if (npc.actionTimer <= 0) {
+                if (npc.cupProp) npc.cupProp.visible = false;
+                const wasChair = npc.isSeatedNow && npc.actData.sipChair;
+                npc.isSeatedNow = false;
+                npc.sipUsedChair = false;
+                npc.subPhase = "return_hall";
+                npc.navQueue = wasChair
+                  ? [npc.actData.sipChair.approach, npc.actData.inDoor, npc.actData.door]
+                  : (flW === 0 ? [[0.95, 6.2]] : [npc.actData.inDoor, npc.actData.door]);
+                npc.inRoomData = null;
+              }
+            }
+          } else if (npc.activity === "toilet" && npc.actData) {
+            if (npc.subPhase === "stall") {
+              walkerPose = "toilet_wait";
+              npc.faceYawTarget = npc.actData.stallYaw;
+              if (npc.actionTimer <= 0) {
+                npc.subPhase = "to_wash";
+                npc.navQueue = [npc.actData.mid, npc.actData.sink];
+              }
+            } else if (npc.subPhase === "wash") {
+              walkerPose = "wash_hands";
+              npc.faceYawTarget = npc.actData.sinkYaw;
+              if (npc.actionTimer <= 0) {
+                npc.subPhase = "return_hall";
+                npc.navQueue = [npc.actData.mid, npc.actData.inDoor, npc.actData.door];
+                npc.inRoomData = null;
+              }
+            }
+          } else if (npc.activity === "chat") {
+            const p = npc.chatPartner;
+            if (p && p.subPhase === "chatting") {
+              npc.faceYawTarget = Math.atan2(p.curX - npc.curX, p.curZ - npc.curZ);
+              npc.chatSwitchT -= dt;
+              if (npc.chatSwitchT <= 0) {
+                npc.chatRole = npc.chatRole === "speak" ? "listen" : "speak";
+                npc.chatSwitchT = 2.4 + Math.random() * 1.4;
+              }
+              walkerPose = npc.chatRole === "speak" ? "chat_speak" : "chat_listen";
+              if (npc.chatRole === "speak" && !state.dialogueOpen && activeHero && activeFloor === npcFloor && playerDist < 6.8 && timeSec - lastMumbleTime > 2.2 && window.SFX && window.SFX.mumble) {
+                lastMumbleTime = timeSec;
+                const vol = Math.max(0.015, Math.min(0.055, (1 - playerDist / 7.2) * 0.065));
+                window.SFX.mumble(vol, npc.female ? 1.24 : 0.9);
+              }
+            } else {
+              walkerPose = "chat_listen";
+            }
+            if (npc.actionTimer <= 0) {
+              npc.chatPartner = null;
+              _assignWalkerGoal(npc, flW);
+            }
+          } else {
+            walkerPose = "look_board";
+            if (npc.actionTimer <= 0) _assignWalkerGoal(npc, flW);
+          }
         }
-        // Aktywne ustępowanie miejsca graczowi na korytarzu (płynnie w bok, z zachowaniem ścian!)
-        if (activeHero && activeFloor === npcFloor) {
+        // Aktywne ustępowanie miejsca graczowi na korytarzu (nie podczas siedzenia przy stoliku!)
+        if (!npc.isSeatedNow && activeHero && activeFloor === npcFloor && Math.abs(npc.curZ) > 4.0) {
           const pdx = npc.curX - activeHero.x3d;
           const pdz = npc.curZ - activeHero.z3d;
           const pd = Math.hypot(pdx, pdz);
-          if (pd > 0.01 && pd < 1.35) {
-            const sidePush = (1.35 - pd) * 1.45 * dt;
+          if (pd > 0.01 && pd < 1.32) {
+            const sidePush = (1.32 - pd) * 1.45 * dt;
             pushCorridorWalker(npc, (pdx / pd) * sidePush, (pdz / pd) * sidePush);
           }
         }
@@ -4205,8 +4655,8 @@ window.World3D = (function () {
         npc.curX = damp(npc.curX, tx, 8, dt);
         npc.curZ = damp(npc.curZ, tz, 8, dt);
         const isStandingNow = !npc.isSeatedNPC || heroTakingSeat;
-        let desiredRot = npc.seatRotY;
-        const shouldFacePlayer = isStandingNow && activeHero && activeFloor === npcFloor &&
+        let desiredRot = (npc.isCorridorWalker && npc.faceYawTarget !== undefined) ? npc.faceYawTarget : npc.seatRotY;
+        const shouldFacePlayer = isStandingNow && !npc.isSeatedNow && activeHero && activeFloor === npcFloor &&
           (npc.facePlayerTimer > 0 || npc.talkingToPlayerTimer > 0);
         if (shouldFacePlayer) {
           desiredRot = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ);
@@ -4259,6 +4709,104 @@ window.World3D = (function () {
         npc.torsoGroup.rotation.z = damp(npc.torsoGroup.rotation.z, Math.cos(p) * 0.02, 10, dt);
         npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.886 - Math.cos(p * 2) * 0.013 * spdRatio, 14, dt);
         npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, sA * 0.04, 8, dt);
+      } else if (walkerPose && npc.talkingToPlayerTimer <= 0) {
+        // ★ Precyzyjne animacje aktywności przechodniów (kawa, mycie rąk, rozmowa, oglądanie tablicy!)
+        const sd = npc.animSeed || (ni * 2.13);
+        const breath = Math.sin(timeSec * 1.65 + sd);
+        if (npc.isSeatedNow) applySitPose(npc, npc.y, dt);
+        else applyStandPose(npc, npc.y, dt);
+        if (walkerPose === "coffee_brew") {
+          // Zasięg ręką do panelu ekspresu i sprawdzanie filiżanki
+          const tap = Math.max(0, Math.sin(timeSec * 3.8 + sd)) * 0.08;
+          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.895 + breath * 0.008, 8, dt);
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.08, 8, dt);
+          npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, 0, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -1.04 - tap, 10, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.10, 10, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.58, 10, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.22, 8, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.08, 8, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.78, 8, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.16, 6, dt);
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, 0.04, 6, dt);
+        } else if (walkerPose === "coffee_drink") {
+          // Picie gorącej kawy z widocznego kubka (siedząc przy okrągłym stoliku lub stojąc!)
+          const sipRaw = Math.sin(timeSec * 1.15 + sd);
+          const sip = Math.max(0, sipRaw);
+          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.895 + breath * 0.008, 8, dt);
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, npc.isSeatedNow ? 0.05 : 0.02, 8, dt);
+          npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, 0, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.92 - sip * 0.44, 9, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.14 + sip * 0.14, 9, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.16 - sip * 0.56, 9, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, npc.isSeatedNow ? -0.58 : -0.18, 8, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, npc.isSeatedNow ? 0.14 : 0.08, 8, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, npc.isSeatedNow ? -1.08 : -0.55, 8, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.04 - sip * 0.16, 7, dt);
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 0.55 + sd) * 0.18, 5, dt);
+        } else if (walkerPose === "wash_hands") {
+          // Pochylenie nad umywalką i energiczne pocieranie dłoni pod bieżącą wodą!
+          const rub = Math.sin(timeSec * 10.5 + sd) * 0.14;
+          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.875 + breath * 0.008, 10, dt);
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.24, 10, dt);
+          npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, 0, 8, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.84 + rub * 0.45, 14, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.84 - rub * 0.45, 14, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, -0.22 + rub * 0.35, 14, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, 0.22 + rub * 0.35, 14, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.96 - rub * 0.4, 14, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.96 + rub * 0.4, 14, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, 0.30, 8, dt);
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, 0, 8, dt);
+        } else if (walkerPose === "chat_speak") {
+          // Żywa rozmowa na korytarzu — gesty obiema dłońmi!
+          const g1 = Math.sin(timeSec * 7.8 + sd);
+          const g2 = Math.cos(timeSec * 5.2 + sd);
+          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.895 + breath * 0.01, 8, dt);
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.04, 8, dt);
+          npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, g2 * 0.06, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.86 + g1 * 0.16, 10, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.18 + g2 * 0.12, 10, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.98 + g1 * 0.18, 10, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.58 - g1 * 0.10, 10, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.14, 10, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.04 - g2 * 0.12, 10, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, Math.sin(timeSec * 4.5 + sd) * 0.06, 8, dt);
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 2.1 + sd) * 0.08, 8, dt);
+        } else if (walkerPose === "chat_listen") {
+          // Słuchanie — zrelaksowana postawa i naturalne przytakiwanie głową!
+          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.895 + breath * 0.01, 8, dt);
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.02, 8, dt);
+          npc.torsoGroup.rotation.y = damp(npc.torsoGroup.rotation.y, 0, 8, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.45, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.45, 8, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, -0.12, 8, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, 0.12, 8, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.18, 8, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -1.18, 8, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, Math.max(0, Math.sin(timeSec * 2.3 + sd)) * 0.12, 8, dt);
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 1.1 + sd) * 0.06, 8, dt);
+        } else if (walkerPose === "look_board") {
+          // Oglądanie obrazu MZDW / sprawdzanie zegara na ścianie
+          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.895 + breath * 0.01, 8, dt);
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, -0.02, 8, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.98, 8, dt);
+          npc.leftArm.rotation.z = damp(npc.leftArm.rotation.z, 0.28, 8, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -1.85, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.10, 8, dt);
+          npc.rightArm.rotation.z = damp(npc.rightArm.rotation.z, -0.06, 8, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.35, 8, dt);
+          npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.18 + Math.sin(timeSec * 0.9 + sd) * 0.04, 6, dt);
+          npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 0.8 + sd) * 0.18, 5, dt);
+        } else {
+          // toilet_wait
+          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.895 + breath * 0.01, 8, dt);
+          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.02, 8, dt);
+          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.08, 8, dt);
+          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.08, 8, dt);
+          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.25, 8, dt);
+          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
+        }
       } else if (npc.talkAnimTimer > 0) {
         // Animacja rozmowy / gestykulacji podczas spotkania lub zaczepki [F]!
         if (npc.isSeatedNPC && !heroTakingSeat) applySitPose(npc, npc.y, dt);
@@ -5255,10 +5803,11 @@ window.World3D = (function () {
         const d = Math.hypot(dx, dz);
         if (d > maxDist) continue;
         if (lastActiveState && lastActiveState.heroes && lastActiveState.heroes.some((oh) => oh.id !== h.id && oh.isSitting && oh.seatInfo && oh.seatInfo.id === s.id)) continue;
+        if (corridorWalkers.some((w) => w.isSeatedNow && w.walkerFloor === h.floor && Math.hypot(w.curX - s.x, w.curZ - s.z) < 0.45)) continue;
         if (d > 0.45 && !hasLineOfSight(h.floor, h.x3d, h.z3d, s.x, s.z)) continue;
         const len = d || 1;
         const dot = (dx * fwdX + dz * fwdZ) / len;
-        if (d > 0.85 && dot < 0.55) continue;
+        if (d > 0.45 && dot < 0.72) continue;
         const sc = (1 - dot) * 2.0 + d * 0.65;
         if (sc < bestScore) { bestScore = sc; best = s; }
       }

@@ -87,16 +87,16 @@ class SoundEngine {
   }
 
   setMusicMood(mood, force = false) {
-    const valid = ["menu", "chill", "busy", "tense", "swag", "victory"];
+    const valid = ["menu", "chill", "busy", "tense", "swag", "elevator", "victory"];
     if (!valid.includes(mood)) return;
     if (this.musicMood === mood) return;
     const nowMs = performance.now();
-    // Histereza: zapobiega miganiu nastroju na progu stresu (alarm/swag/victory przechodzą od razu)
-    if (!force && mood !== "tense" && mood !== "swag" && mood !== "victory" && nowMs - this._lastMoodChangeAt < 1600) {
+    const prev = this.musicMood;
+    // Histereza: zapobiega miganiu nastroju na progu stresu (alarm/swag/winda/victory przechodzą od razu)
+    if (!force && mood !== "tense" && mood !== "swag" && mood !== "elevator" && prev !== "elevator" && mood !== "victory" && nowMs - this._lastMoodChangeAt < 1600) {
       this._targetMood = mood;
       return;
     }
-    const prev = this.musicMood;
     this.musicMood = mood;
     this._targetMood = mood;
     this._lastMoodChangeAt = nowMs;
@@ -130,6 +130,7 @@ class SoundEngine {
   _bpmForMood(m) {
     if (m === "tense") return 128;
     if (m === "busy") return 118;
+    if (m === "elevator") return 116; // ciepła bossa nova w windzie (styl DOORS)
     if (m === "swag") return 96;
     if (m === "menu") return 94;
     if (m === "victory") return 114;
@@ -233,6 +234,52 @@ class SoundEngine {
       const motif = [74, null, 75, null, 74, null, 70, null, 72, null, null, 70, 69, null, 66, null];
       const mn = motif[s % 16];
       if (mn) this._mNote(mn, t, 0.16, "square", 0.032, 1300);
+      return;
+    }
+
+    if (mood === "elevator") {
+      // Klasyczna muzyczka windowa bossa nova (lekka, kojąca, inspirowana stylem DOORS!)
+      // Fmaj7 -> Gm7 -> Em7 -> C9 (100% autorska melodia!)
+      const roots = [41, 43, 40, 48];
+      const fifths = [48, 50, 47, 43];
+      const chords = [
+        [53, 57, 60, 64], // Fmaj7
+        [55, 58, 62, 65], // Gm7
+        [52, 55, 59, 62], // Em7
+        [52, 58, 62, 67]  // C9
+      ];
+      const melody = [
+        72, null, 74, null, 76, 72, null, 69,
+        70, null, 72, null, 74, null, 70, null,
+        71, null, 72, 74, 76, null, 74, 71,
+        72, null, 70, null, 69, null, 67, null
+      ];
+      const root = roots[bar];
+      const fifth = fifths[bar];
+      const ch = chords[bar];
+      // Miękki bas bossa nova (root - root/fifth - fifth)
+      if (b === 0) this._mNote(root, t, 0.38, "triangle", 0.16, 480);
+      if (b === 3) this._mNote(root, t, 0.16, "triangle", 0.09, 460);
+      if (b === 4) this._mNote(fifth, t, 0.34, "triangle", 0.14, 480);
+      if (b === 7) this._mNote(fifth, t, 0.14, "triangle", 0.08, 440);
+      // Ciepłe synkopowane akordy e-piano (klawisz Rhode-sowy)
+      const compHit = (bar % 2 === 0) ? (b === 0 || b === 3 || b === 6) : (b === 2 || b === 5);
+      if (compHit) {
+        ch.forEach((n, idx) => {
+          this._mNote(n, t + idx * 0.012, 0.28, "sine", 0.048, 1750);
+        });
+      }
+      // Delikatny wibrafon / melodyka windowa
+      const mn = melody[s];
+      if (mn) {
+        this._mNote(mn, t, 0.34, "sine", 0.072, 2600);
+        this._mNote(mn + 12, t, 0.18, "triangle", 0.018, 3200);
+      }
+      // Lekka perkusja brush/shaker + drewniane clave (bossa clave!)
+      this._mNoise(t, 0.032, b % 2 === 0 ? 0.034 : 0.022, 5800, 1.8);
+      const claveHit = (bar % 2 === 0) ? (b === 0 || b === 3 || b === 6) : (b === 2 || b === 5);
+      if (claveHit) this._mNoise(t, 0.022, 0.042, 1950, 5.5);
+      if (b === 0) this._mKick(t, 0.07, 105);
       return;
     }
 

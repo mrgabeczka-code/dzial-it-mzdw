@@ -616,6 +616,17 @@ window.WorldAssets = (function () {
     const armL = makeArm(-1), armR = makeArm(1);
     torsoGroup.add(armL.shoulder, armR.shoulder);
 
+    // Opcjonalny kubek z kawą dla NPC / spacerowiczów (widoczny wyłącznie podczas picia kawy!)
+    const cupProp = new THREE.Group();
+    addM(cupProp, new THREE.CylinderGeometry(0.036, 0.031, 0.088, 10), MAT.whiteMatte, 0, 0, 0);
+    addM(cupProp, new THREE.CylinderGeometry(0.03, 0.03, 0.008, 10), getColorMat(0x3f2008), 0, 0.041, 0);
+    addM(cupProp, new THREE.TorusGeometry(0.02, 0.0055, 6, 10), MAT.whiteMatte, 0.04, 0, 0);
+    addM(cupProp, new THREE.BoxGeometry(0.052, 0.024, 0.006), getColorMat(0x0284c7), 0, 0, -0.034);
+    cupProp.position.set(0.0, -0.275, 0.046);
+    cupProp.rotation.x = Math.PI * 0.45;
+    cupProp.visible = false;
+    armR.elbow.add(cupProp);
+
     // Rzeźbiona głowa (kontr-skalowana, żeby Jacek miał naturalną głowę!)
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.555, 0);
@@ -835,7 +846,7 @@ window.WorldAssets = (function () {
 
     group.add(body);
     return {
-      group, body, torsoGroup, headGroup, eyelids, ponyGroup, carryBoxes, phoneProp, fingerProp,
+      group, body, torsoGroup, headGroup, eyelids, ponyGroup, carryBoxes, phoneProp, fingerProp, cupProp,
       leftLeg: legL.hip, rightLeg: legR.hip, leftKnee: legL.knee, rightKnee: legR.knee,
       leftArm: armL.shoulder, rightArm: armR.shoulder, leftElbow: armL.elbow, rightElbow: armR.elbow,
       heightScale: hScale, swagExtras,
@@ -2221,6 +2232,239 @@ window.WorldAssets = (function () {
     return { group: g, w: 0.78, d: 0.58 };
   }
 
+  // --------------------------------------------------------------------------
+  // ANEKS KUCHENNY / POKÓJ SOCJALNY (blat ze zlewem, szafki wiszące, ekspres, stoliki café)
+  // --------------------------------------------------------------------------
+  function buildKitchenCounterAndSink() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    const W = 1.84, D = 0.6;
+    // Cokół antracytowy
+    addM(g, new THREE.BoxGeometry(W - 0.04, 0.1, D - 0.08), MAT.ral7016, 0, 0.05, -0.03);
+    // Puste wnętrze szafki bazowej (półka na detergenty i zapas kawy)
+    const innerMat = getColorMat(0xe5e7eb);
+    addHollowBox(g, W - 0.02, 0.75, D - 0.04, 0.475, 0.026, MAT.ral7035, innerMat);
+    addM(g, new THREE.BoxGeometry(W - 0.1, 0.02, D - 0.12), MAT.whiteMatte, 0, 0.42, -0.02);
+    // Przegroda środkowa
+    addM(g, new THREE.BoxGeometry(0.024, 0.71, D - 0.08), MAT.ral7035, 0, 0.475, -0.01);
+    // Zawartość wnętrza: płyn do naczyń, gąbka, słoik kawy, zapas filtrów
+    addM(g, new THREE.CylinderGeometry(0.042, 0.048, 0.19, 10), getColorMat(0x0ea5e9), -0.52, 0.52, 0.04);
+    addM(g, new THREE.BoxGeometry(0.085, 0.045, 0.06), getColorMat(0xfacc15), -0.34, 0.45, 0.08);
+    addM(g, new THREE.CylinderGeometry(0.052, 0.052, 0.15, 12), getColorMat(0x78350f), 0.36, 0.50, 0.02);
+    addM(g, new THREE.BoxGeometry(0.16, 0.14, 0.14), MAT.cardboard, 0.58, 0.50, 0.0);
+
+    // Lewe drzwiczki (otwierane pod [E]!)
+    const doorL = new THREE.Group(); doorL.position.set(-0.90, 0.475, D / 2 - 0.015);
+    addM(doorL, new THREE.BoxGeometry(0.88, 0.72, 0.022), MAT.ral9016, 0.44, 0, 0);
+    addM(doorL, new THREE.BoxGeometry(0.18, 0.018, 0.026), MAT.chrome, 0.74, 0.24, 0.02);
+    g.add(doorL);
+
+    // Prawa górna szuflada wysuwana na sztućce + dolne drzwiczki
+    const drawer = new THREE.Group(); drawer.position.set(0.45, 0.72, D / 2 - 0.015);
+    addM(drawer, new THREE.BoxGeometry(0.88, 0.21, 0.022), MAT.ral9016, 0, 0, 0);
+    addM(drawer, new THREE.BoxGeometry(0.22, 0.018, 0.026), MAT.chrome, 0, 0.01, 0.02);
+    addM(drawer, new THREE.BoxGeometry(0.82, 0.09, 0.42), MAT.oak, 0, -0.04, -0.22);
+    addM(drawer, new THREE.BoxGeometry(0.04, 0.03, 0.30), MAT.steel, -0.18, 0.015, -0.22);
+    addM(drawer, new THREE.BoxGeometry(0.04, 0.03, 0.30), MAT.steel, -0.06, 0.015, -0.22);
+    addM(drawer, new THREE.BoxGeometry(0.04, 0.03, 0.30), MAT.steel, 0.08, 0.015, -0.22);
+    g.add(drawer);
+
+    const doorR = new THREE.Group(); doorR.position.set(0.90, 0.365, D / 2 - 0.015);
+    addM(doorR, new THREE.BoxGeometry(0.88, 0.49, 0.022), MAT.ral9016, -0.44, 0, 0);
+    addM(doorR, new THREE.BoxGeometry(0.18, 0.018, 0.026), MAT.chrome, -0.74, 0.14, 0.02);
+    g.add(doorR);
+
+    // Blat dębowy (górna powierzchnia dokładnie y = 0.895 pod ekspres / mikrofalówkę!)
+    addM(g, new THREE.BoxGeometry(W + 0.02, 0.045, D + 0.02), MAT.oak, 0, 0.8725, 0);
+    // Panel ścienny z kafelkami metro (backsplash z wyraźną fugą)
+    const tileTex = makeCanvasTex(256, 128, (ctx, w, h) => {
+      ctx.fillStyle = "#94a3b8"; ctx.fillRect(0, 0, w, h);
+      const tw = 64, th = 32;
+      for (let r = 0; r < h / th; r++) {
+        const off = (r % 2) * (tw / 2);
+        for (let c = -1; c < w / tw + 1; c++) {
+          ctx.fillStyle = (r + c) % 3 === 0 ? "#cbd5e1" : "#dbe3ed";
+          ctx.fillRect(c * tw + off + 2, r * th + 2, tw - 4, th - 4);
+        }
+      }
+    }, 2, 1);
+    const tileMat = new THREE.MeshLambertMaterial({ map: tileTex });
+    addM(g, new THREE.BoxGeometry(W + 0.02, 0.62, 0.024), tileMat, 0, 1.205, -D / 2 + 0.012);
+
+    // Zlew stalowy (lewa strona x = -0.36) + ociekacz + kran chromowany typu "łabędzia szyja"
+    addM(g, new THREE.BoxGeometry(0.84, 0.018, 0.46), MAT.steel, -0.32, 0.902, 0.02);
+    addM(g, new THREE.BoxGeometry(0.42, 0.024, 0.36), MAT.darkMetal, -0.49, 0.904, 0.02);
+    addM(g, new THREE.CylinderGeometry(0.036, 0.036, 0.012, 12), MAT.chrome, -0.49, 0.916, 0.02); // odpływ
+    for (let gi = 0; gi < 5; gi++) {
+      addM(g, new THREE.BoxGeometry(0.28, 0.006, 0.012), MAT.chrome, -0.07, 0.914, -0.11 + gi * 0.065);
+    }
+    // Bateria kuchenna z łukiem i dźwignią
+    addM(g, new THREE.CylinderGeometry(0.022, 0.026, 0.09, 10), MAT.chrome, -0.49, 0.94, -0.19);
+    const spoutCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.49, 0.98, -0.19),
+      new THREE.Vector3(-0.49, 1.18, -0.18),
+      new THREE.Vector3(-0.49, 1.22, -0.06),
+      new THREE.Vector3(-0.49, 1.12, 0.01)
+    ]);
+    addM(g, new THREE.TubeGeometry(spoutCurve, 14, 0.013, 8, false), MAT.chrome, 0, 0, 0);
+    const faucetHandle = new THREE.Group(); faucetHandle.position.set(-0.45, 0.96, -0.19);
+    addM(faucetHandle, new THREE.CylinderGeometry(0.008, 0.008, 0.09, 8), MAT.chrome, 0.035, 0.01, 0, 0, 0, Math.PI / 2 - 0.35);
+    g.add(faucetHandle);
+
+    // Dozownik płynu + strumień wody (animowany podczas [E]!)
+    addM(g, new THREE.CylinderGeometry(0.03, 0.032, 0.14, 10), getColorMat(0x14b8a6), -0.68, 0.97, -0.14);
+    addM(g, new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), MAT.chrome, -0.68, 1.06, -0.14);
+    const waterStream = addM(g, new THREE.CylinderGeometry(0.007, 0.012, 0.22, 8), MAT.glassWater, -0.49, 1.01, 0.01);
+    waterStream.visible = false;
+    const splash = addM(g, new THREE.TorusGeometry(0.045, 0.007, 6, 14), MAT.glassWater, -0.49, 0.92, 0.01, Math.PI / 2, 0, 0);
+    splash.visible = false;
+
+    return { group: g, anim: { doorL, doorR, drawer, baseZ: D / 2 - 0.015, faucetHandle, waterStream, splash }, w: W + 0.02, d: D + 0.02 };
+  }
+
+  function buildKitchenWallCabinets() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    const W = 1.84, H = 0.72, D = 0.34;
+    const innerMat = getColorMat(0xf8fafc);
+    // Pusta szafka wisząca z półką na kubki, herbatę i talerze
+    addHollowBox(g, W, H, D, H / 2, 0.022, MAT.ral9016, innerMat);
+    addM(g, new THREE.BoxGeometry(W - 0.06, 0.018, D - 0.05), MAT.whiteMatte, 0, 0.34, -0.01);
+    addM(g, new THREE.BoxGeometry(0.02, H - 0.04, D - 0.04), MAT.ral9016, -0.30, H / 2, -0.005);
+    addM(g, new THREE.BoxGeometry(0.02, H - 0.04, D - 0.04), MAT.ral9016, 0.30, H / 2, -0.005);
+
+    // Wyposażenie w środku (kubki, szklanki, puszka kawy, talerze)
+    [[ -0.72, 0.08, 0x0284c7 ], [ -0.58, 0.08, 0xf59e0b ], [ -0.45, 0.08, 0x10b981 ], [ -0.66, 0.40, 0xef4444 ], [ -0.50, 0.40, 0xf8fafc ]].forEach(([mx, my, col]) => {
+      addM(g, new THREE.CylinderGeometry(0.042, 0.036, 0.095, 10), getColorMat(col), mx, my, 0.02);
+    });
+    for (let pi = 0; pi < 4; pi++) {
+      addM(g, new THREE.CylinderGeometry(0.115, 0.095, 0.018, 14), MAT.ceramicWhite, 0.0, 0.045 + pi * 0.024, 0.0);
+    }
+    addM(g, new THREE.CylinderGeometry(0.04, 0.036, 0.11, 10), MAT.glassClear, -0.11, 0.415, 0.02);
+    addM(g, new THREE.CylinderGeometry(0.04, 0.036, 0.11, 10), MAT.glassClear, 0.05, 0.415, 0.02);
+    addM(g, new THREE.CylinderGeometry(0.06, 0.06, 0.18, 12), getColorMat(0x78350f), 0.50, 0.115, 0.02); // puszka kawy
+    addM(g, new THREE.BoxGeometry(0.15, 0.14, 0.09), getColorMat(0x16a34a), 0.68, 0.095, 0.02); // herbata
+    addM(g, new THREE.BoxGeometry(0.16, 0.12, 0.11), getColorMat(0xeab308), 0.58, 0.425, 0.0); // płatki/ciastka
+
+    // Trzy otwierane drzwiczki (lewe i prawe frontowe dębowe, środkowe mleczne szkło!)
+    const doorL = new THREE.Group(); doorL.position.set(-W / 2 + 0.01, H / 2, D / 2 + 0.01);
+    addM(doorL, new THREE.BoxGeometry(0.59, H - 0.03, 0.02), MAT.oak, 0.295, 0, 0);
+    addM(doorL, new THREE.BoxGeometry(0.14, 0.016, 0.024), MAT.chrome, 0.47, -H / 2 + 0.075, 0.018);
+    g.add(doorL);
+
+    const doorM = new THREE.Group(); doorM.position.set(-0.295, H / 2, D / 2 + 0.01);
+    addM(doorM, new THREE.BoxGeometry(0.58, 0.05, 0.02), MAT.ral9016, 0.29, H / 2 - 0.04, 0);
+    addM(doorM, new THREE.BoxGeometry(0.58, 0.05, 0.02), MAT.ral9016, 0.29, -H / 2 + 0.04, 0);
+    addM(doorM, new THREE.BoxGeometry(0.05, H - 0.08, 0.02), MAT.ral9016, 0.025, 0, 0);
+    addM(doorM, new THREE.BoxGeometry(0.05, H - 0.08, 0.02), MAT.ral9016, 0.555, 0, 0);
+    addM(doorM, new THREE.BoxGeometry(0.49, H - 0.14, 0.01), MAT.glassClear, 0.29, 0, 0);
+    addM(doorM, new THREE.BoxGeometry(0.14, 0.016, 0.024), MAT.chrome, 0.46, -H / 2 + 0.075, 0.018);
+    g.add(doorM);
+
+    const doorR = new THREE.Group(); doorR.position.set(W / 2 - 0.01, H / 2, D / 2 + 0.01);
+    addM(doorR, new THREE.BoxGeometry(0.59, H - 0.03, 0.02), MAT.oak, -0.295, 0, 0);
+    addM(doorR, new THREE.BoxGeometry(0.14, 0.016, 0.024), MAT.chrome, -0.47, -H / 2 + 0.075, 0.018);
+    g.add(doorR);
+
+    // Pasek LED podszafkowy oświetlający blat kuchenny
+    const lightStrip = addM(g, new THREE.BoxGeometry(W - 0.22, 0.016, 0.04), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }), 0, -0.008, -0.04);
+
+    return { group: g, anim: { doorL, doorM, doorR, lightStrip }, w: W, d: D };
+  }
+
+  function buildKitchenCoffeeStation() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    // Nowoczesny ekspres biurowy (stal + antracyt + zbiornik wody + panel dotykowy + dysze + tacka)
+    addM(g, new THREE.BoxGeometry(0.34, 0.035, 0.42), MAT.darkMetal, 0, 0.0175, 0.01); // podstawa z tacką
+    addM(g, new THREE.BoxGeometry(0.30, 0.006, 0.14), MAT.chrome, 0, 0.037, 0.135); // kratka ociekacza
+    addM(g, new THREE.BoxGeometry(0.34, 0.38, 0.27), MAT.ral7016, 0, 0.225, -0.065); // korpus
+    addM(g, new THREE.BoxGeometry(0.34, 0.13, 0.15), MAT.steel, 0, 0.35, 0.105); // głowica czołowa
+    addM(g, new THREE.BoxGeometry(0.08, 0.18, 0.24), MAT.glassWater, 0.175, 0.20, -0.06); // zbiornik wody
+    // Pojemnik na ziarna kawy na górze
+    addM(g, new THREE.CylinderGeometry(0.075, 0.068, 0.065, 14), getColorMat(0x27170a), -0.05, 0.435, -0.06);
+    addM(g, new THREE.CylinderGeometry(0.08, 0.08, 0.016, 14), MAT.glassClear, -0.05, 0.47, -0.06);
+    // Ekran dotykowy
+    const scrTex = makeCanvasTex(128, 80, (ctx, w, h) => {
+      ctx.fillStyle = "#0b1120"; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 3; ctx.strokeRect(2, 2, w - 4, h - 4);
+      ctx.fillStyle = "#fbbf24"; ctx.font = "bold 16px Segoe UI, sans-serif"; ctx.fillText("ESPRESSO", 18, 28);
+      ctx.fillStyle = "#4ade80"; ctx.font = "bold 13px monospace"; ctx.fillText("GOTOWY • 93°C", 12, 54);
+    });
+    addM(g, new THREE.PlaneGeometry(0.16, 0.085), new THREE.MeshBasicMaterial({ map: scrTex }), -0.02, 0.355, 0.182);
+    const led = addM(g, new THREE.BoxGeometry(0.026, 0.026, 0.012), new THREE.MeshBasicMaterial({ color: 0x22c55e }), 0.105, 0.355, 0.182);
+    // Dysza kawowa + rurka do mleka
+    addM(g, new THREE.BoxGeometry(0.075, 0.095, 0.055), MAT.chrome, 0, 0.24, 0.15);
+    addM(g, new THREE.CylinderGeometry(0.008, 0.008, 0.028, 6), MAT.chrome, -0.018, 0.185, 0.15);
+    addM(g, new THREE.CylinderGeometry(0.008, 0.008, 0.028, 6), MAT.chrome, 0.018, 0.185, 0.15);
+    // Filiżanka pod dyszą + poziom kawy + strumień + para!
+    const cup = new THREE.Group(); cup.position.set(0, 0.082, 0.145);
+    addM(cup, new THREE.CylinderGeometry(0.04, 0.033, 0.086, 12), MAT.ceramicWhite, 0, 0, 0);
+    addM(cup, new THREE.TorusGeometry(0.022, 0.005, 6, 10), MAT.ceramicWhite, 0.042, 0, 0);
+    const coffeeFill = addM(cup, new THREE.CircleGeometry(0.035, 12), getColorMat(0x3f2008), 0, -0.02, 0, -Math.PI / 2, 0, 0);
+    g.add(cup);
+    const coffeeStream = addM(g, new THREE.CylinderGeometry(0.0045, 0.0045, 0.14, 6), getColorMat(0x3f2008), 0, 0.125, 0.145);
+    coffeeStream.visible = false;
+    const steam = [];
+    for (let si = 0; si < 4; si++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.024 + si * 0.005, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.42, depthWrite: false })
+      );
+      puff.position.set(0, 0.14 + si * 0.04, 0.145);
+      puff.visible = false;
+      g.add(puff);
+      steam.push(puff);
+    }
+    return { group: g, anim: { cup, coffeeFill, coffeeStream, led, steam }, w: 0.42, d: 0.44 };
+  }
+
+  function buildCafeRoundTable() {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    // Chromowana baza krzyżowa + nóżki gumowe
+    addM(g, new THREE.BoxGeometry(0.58, 0.028, 0.055), MAT.chrome, 0, 0.024, 0);
+    addM(g, new THREE.BoxGeometry(0.055, 0.028, 0.58), MAT.chrome, 0, 0.024, 0);
+    [[-0.26, 0], [0.26, 0], [0, -0.26], [0, 0.26]].forEach(([fx, fz]) => {
+      addM(g, new THREE.CylinderGeometry(0.024, 0.024, 0.014, 10), MAT.rubber, fx, 0.007, fz);
+    });
+    // Kolumna środkowa
+    addM(g, new THREE.CylinderGeometry(0.036, 0.042, 0.70, 14), MAT.chrome, 0, 0.37, 0);
+    // Okrągły blat dębowy
+    addM(g, new THREE.CylinderGeometry(0.42, 0.42, 0.036, 26), MAT.oak, 0, 0.735, 0);
+    // Mały serwetnik + mini sukulent + filiżanka na blacie
+    addM(g, new THREE.CylinderGeometry(0.042, 0.036, 0.052, 10), MAT.terracotta, -0.1, 0.778, -0.06);
+    addM(g, new THREE.SphereGeometry(0.044, 8, 6), getColorMat(0x22c55e), -0.1, 0.818, -0.06).scale.set(1.1, 0.65, 1.1);
+    addM(g, new THREE.BoxGeometry(0.09, 0.075, 0.05), MAT.steel, 0.13, 0.79, -0.04);
+    const cup = new THREE.Group(); cup.position.set(0.05, 0.79, 0.15);
+    addM(cup, new THREE.CylinderGeometry(0.038, 0.032, 0.078, 10), MAT.ceramicWhite, 0, 0, 0);
+    addM(cup, new THREE.CircleGeometry(0.033, 10), getColorMat(0x3f2008), 0, 0.035, 0, -Math.PI / 2, 0, 0);
+    g.add(cup);
+    return { group: g, anim: { cup }, w: 0.86, d: 0.86 };
+  }
+
+  function buildCafeChair(accentHex = 0x0f766e) {
+    const { MAT } = initShared();
+    const g = new THREE.Group();
+    const shellMat = getColorMat(accentHex);
+    // Lekkie skandynawskie krzesło kawiarniane (siedzisko y=0.45, oparcie na -Z, siedzący patrzy w +Z!)
+    const legSpecs = [
+      [-0.17, -0.17, -0.08, 0.08],
+      [0.17, -0.17, -0.08, -0.08],
+      [-0.17, 0.17, 0.08, 0.08],
+      [0.17, 0.17, 0.08, -0.08]
+    ];
+    legSpecs.forEach(([lx, lz, rx, rz]) => {
+      addM(g, new THREE.CylinderGeometry(0.015, 0.011, 0.46, 8), MAT.oak, lx, 0.225, lz, rx, 0, rz);
+      addM(g, new THREE.CylinderGeometry(0.013, 0.013, 0.012, 8), MAT.rubber, lx, 0.006, lz);
+    });
+    const seatGrp = new THREE.Group();
+    addM(seatGrp, new THREE.BoxGeometry(0.42, 0.045, 0.40), shellMat, 0, 0.45, 0.0);
+    addM(seatGrp, new THREE.BoxGeometry(0.40, 0.34, 0.04), shellMat, 0, 0.635, -0.18, -0.12, 0, 0);
+    g.add(seatGrp);
+    return { group: g, anim: { seat: seatGrp }, w: 0.46, d: 0.46 };
+  }
+
   return {
     initShared,
     makeCanvasTex,
@@ -2268,6 +2512,11 @@ window.WorldAssets = (function () {
     buildHandDryer,
     buildUrinal,
     buildServerRack42U,
-    buildServerCRACUnit
+    buildServerCRACUnit,
+    buildKitchenCounterAndSink,
+    buildKitchenWallCabinets,
+    buildKitchenCoffeeStation,
+    buildCafeRoundTable,
+    buildCafeChair
   };
 })();
