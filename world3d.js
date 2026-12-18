@@ -213,6 +213,68 @@ window.World3D = (function () {
     return cur + diff * (1 - Math.exp(-rate * dt));
   }
 
+  function clearPoseOverlay(rig) {
+    const o = rig && rig._ov;
+    if (!o) return;
+    if (rig.torsoGroup) {
+      rig.torsoGroup.rotation.x -= o.tx;
+      rig.torsoGroup.rotation.y -= o.ty;
+      rig.torsoGroup.rotation.z -= o.tz;
+      rig.torsoGroup.position.y -= o.py;
+    }
+    if (rig.leftArm) {
+      rig.leftArm.rotation.x -= o.lax;
+      rig.leftArm.rotation.z -= o.laz;
+    }
+    if (rig.rightArm) {
+      rig.rightArm.rotation.x -= o.rax;
+      rig.rightArm.rotation.z -= o.raz;
+    }
+    if (rig.leftElbow) rig.leftElbow.rotation.x -= o.lex;
+    if (rig.rightElbow) rig.rightElbow.rotation.x -= o.rex;
+    if (rig.headGroup) {
+      rig.headGroup.rotation.y -= o.hy;
+      rig.headGroup.rotation.z -= o.hz;
+    }
+    rig._ov = null;
+  }
+
+  function applyPoseOverlay(rig, o) {
+    if (!rig || !o) return;
+    const applied = { tx: 0, ty: 0, tz: 0, py: 0, lax: 0, laz: 0, rax: 0, raz: 0, lex: 0, rex: 0, hy: 0, hz: 0 };
+    if (rig.torsoGroup) {
+      const x0 = rig.torsoGroup.rotation.x;
+      const y0 = rig.torsoGroup.rotation.y;
+      const z0 = rig.torsoGroup.rotation.z;
+      rig.torsoGroup.rotation.x = Math.max(-0.28, Math.min(0.35, x0 + o.tx));
+      rig.torsoGroup.rotation.y = y0 + o.ty;
+      rig.torsoGroup.rotation.z = Math.max(-0.18, Math.min(0.18, z0 + o.tz));
+      rig.torsoGroup.position.y += o.py;
+      applied.tx = rig.torsoGroup.rotation.x - x0;
+      applied.ty = rig.torsoGroup.rotation.y - y0;
+      applied.tz = rig.torsoGroup.rotation.z - z0;
+      applied.py = o.py;
+    }
+    if (rig.leftArm) {
+      rig.leftArm.rotation.x += o.lax;
+      rig.leftArm.rotation.z += o.laz;
+      applied.lax = o.lax; applied.laz = o.laz;
+    }
+    if (rig.rightArm) {
+      rig.rightArm.rotation.x += o.rax;
+      rig.rightArm.rotation.z += o.raz;
+      applied.rax = o.rax; applied.raz = o.raz;
+    }
+    if (rig.leftElbow) { rig.leftElbow.rotation.x += o.lex; applied.lex = o.lex; }
+    if (rig.rightElbow) { rig.rightElbow.rotation.x += o.rex; applied.rex = o.rex; }
+    if (rig.headGroup) {
+      rig.headGroup.rotation.y += o.hy;
+      rig.headGroup.rotation.z += o.hz;
+      applied.hy = o.hy; applied.hz = o.hz;
+    }
+    rig._ov = applied;
+  }
+
   const texCache = {};
   function makeSignTexture(text, bg = "#0f172a", fg = "#f8fafc", border = "#38bdf8", fontPx = 28) {
     const k = `${text}|${bg}|${fg}|${border}|${fontPx}`;
@@ -4719,7 +4781,8 @@ window.World3D = (function () {
       const visibleFloor = npcFloor === activeFloor || (camState.switching && npcFloor === (camState.prevFloor ?? activeFloor)) || (activeFloor === 0 && npc.roomId === "f1_recepcja_kinga");
       if (camState.switching && npc.group) { npc.group.visible = visibleFloor; return; }
       npc.group.visible = visibleFloor;
-      if (!visibleFloor) return;
+      if (!visibleFloor) { clearPoseOverlay(npc); return; }
+      clearPoseOverlay(npc);
 
       // Subtelna etykieta AA/AAA — widoczna tylko z bliska i wyraźniejsza po najechaniu celownikiem
       let playerDist = 99, lookDot = -1, npcFrontDot = -1;
@@ -5433,60 +5496,70 @@ window.World3D = (function () {
         npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, headLookY, 6, dt);
       }
 
-      // ★ Post-pose overlay: reakcje mijania barkiem, przepchnięcia przez gracza i potrącenia (NIGDY nie nadpisywane!)
+      // ★ Post-pose overlay bez kumulacji (odejmowany na początku kolejnej klatki + twardy clamp tułowia!)
       npc.passTilt = damp(npc.passTilt || 0, npc.passTiltTarget || 0, 7.5, dt);
+      const ov = { tx: 0, ty: 0, tz: 0, py: 0, lax: 0, laz: 0, rax: 0, raz: 0, lex: 0, rex: 0, hy: 0, hz: 0 };
+      let hasOv = false;
       if (Math.abs(npc.passTilt) > 0.02 && !npc.isSeatedNow && !npc.isSeatedNPC) {
-        npc.torsoGroup.rotation.y += npc.passTilt * 0.36;
-        npc.torsoGroup.rotation.z += npc.passTilt * 0.07;
-        npc.leftArm.rotation.z = npc.leftArm.rotation.z * 0.4 + 0.02;
-        npc.rightArm.rotation.z = npc.rightArm.rotation.z * 0.4 - 0.02;
+        ov.ty += npc.passTilt * 0.14;
+        ov.tz += npc.passTilt * 0.03;
+        ov.laz -= 0.03 * Math.abs(npc.passTilt);
+        ov.raz += 0.03 * Math.abs(npc.passTilt);
+        hasOv = true;
       }
       if (npc.shovedTimer > 0 && !npc.isSeatedNow) {
         const maxT = npc.shoveMax || 0.85;
         const p = Math.max(0, Math.min(1, 1 - npc.shovedTimer / maxT));
-        const env = p < 0.2 ? Math.sin((p / 0.2) * Math.PI * 0.5) : Math.pow(Math.cos(((p - 0.2) / 0.8) * Math.PI * 0.5), 1.35);
+        const env = p < 0.22 ? Math.sin((p / 0.22) * Math.PI * 0.5) : Math.pow(Math.cos(((p - 0.22) / 0.78) * Math.PI * 0.5), 1.35);
         const sgn = npc.shoveSideSign || 1;
-        npc.torsoGroup.rotation.z += sgn * 0.34 * env;
-        npc.torsoGroup.rotation.x -= 0.16 * env;
-        npc.torsoGroup.rotation.y -= sgn * 0.26 * env;
-        npc.torsoGroup.position.y -= 0.032 * env;
-        npc.leftArm.rotation.x -= 0.42 * env;
-        npc.rightArm.rotation.x -= 0.42 * env;
-        npc.leftArm.rotation.z += 0.52 * env;
-        npc.rightArm.rotation.z -= 0.52 * env;
-        npc.leftElbow.rotation.x -= 0.48 * env;
-        npc.rightElbow.rotation.x -= 0.48 * env;
-        npc.leftLeg.rotation.z = damp(npc.leftLeg.rotation.z || 0, sgn > 0 ? 0.12 * env : 0.04 * env, 14, dt);
-        npc.rightLeg.rotation.z = damp(npc.rightLeg.rotation.z || 0, sgn > 0 ? -0.04 * env : -0.12 * env, 14, dt);
+        ov.tz += sgn * 0.13 * env;
+        ov.tx -= 0.06 * env;
+        ov.ty -= sgn * 0.14 * env;
+        ov.py -= 0.012 * env;
+        ov.lax -= 0.20 * env;
+        ov.rax -= 0.20 * env;
+        ov.laz += 0.22 * env;
+        ov.raz -= 0.22 * env;
+        ov.lex -= 0.22 * env;
+        ov.rex -= 0.22 * env;
+        ov.hz -= sgn * 0.04 * env;
+        hasOv = true;
+        npc.leftLeg.rotation.z = damp(npc.leftLeg.rotation.z || 0, sgn > 0 ? 0.06 * env : 0.02 * env, 14, dt);
+        npc.rightLeg.rotation.z = damp(npc.rightLeg.rotation.z || 0, sgn > 0 ? -0.02 * env : -0.06 * env, 14, dt);
         if (activeHero && activeFloor === npcFloor) {
           const toP = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.curRotY;
           const wrapP = Math.atan2(Math.sin(toP), Math.cos(toP));
-          npc.headGroup.rotation.y = Math.max(-0.9, Math.min(0.9, wrapP)) * Math.min(1, env * 1.4);
-          npc.headGroup.rotation.z = -sgn * 0.1 * env;
+          ov.hy = Math.max(-0.55, Math.min(0.55, wrapP)) * env * 0.65;
         }
       } else if (npc.bumpBrushTimer > 0 && !npc.isSeatedNow) {
         const maxB = npc.bumpMax || 0.72;
         const p = Math.max(0, Math.min(1, 1 - npc.bumpBrushTimer / maxB));
         const env = Math.sin(p * Math.PI);
         const sgn = npc.bumpSideSign || 1;
-        npc.torsoGroup.rotation.y += sgn * 0.36 * env;
-        npc.torsoGroup.rotation.z += sgn * 0.14 * env;
-        npc.torsoGroup.rotation.x -= 0.05 * env;
-        const apologyArm = sgn >= 0 ? npc.rightArm : npc.leftArm;
-        const apologyElbow = sgn >= 0 ? npc.rightElbow : npc.leftElbow;
-        apologyArm.rotation.x = -0.82 * env + apologyArm.rotation.x * (1 - env);
-        apologyArm.rotation.z = -sgn * 0.22 * env;
-        apologyElbow.rotation.x = -1.22 * env + apologyElbow.rotation.x * (1 - env);
+        ov.ty += sgn * 0.16 * env;
+        ov.tz += sgn * 0.05 * env;
+        ov.tx -= 0.025 * env;
+        if (sgn >= 0) {
+          ov.rax -= 0.42 * env;
+          ov.raz -= 0.10 * env;
+          ov.rex -= 0.52 * env;
+        } else {
+          ov.lax -= 0.42 * env;
+          ov.laz += 0.10 * env;
+          ov.lex -= 0.52 * env;
+        }
         if (activeHero && activeFloor === npcFloor) {
           const toP = Math.atan2(activeHero.x3d - npc.curX, activeHero.z3d - npc.curZ) - npc.curRotY;
           const wrapP = Math.atan2(Math.sin(toP), Math.cos(toP));
-          npc.headGroup.rotation.y = Math.max(-0.8, Math.min(0.8, wrapP)) * env;
+          ov.hy = Math.max(-0.45, Math.min(0.45, wrapP)) * env * 0.55;
         }
+        hasOv = true;
       } else {
         if (npc.leftLeg) npc.leftLeg.rotation.z = damp(npc.leftLeg.rotation.z || 0, 0, 10, dt);
         if (npc.rightLeg) npc.rightLeg.rotation.z = damp(npc.rightLeg.rotation.z || 0, 0, 10, dt);
         if (npc.headGroup) npc.headGroup.rotation.z = damp(npc.headGroup.rotation.z || 0, 0, 10, dt);
       }
+      if (hasOv) applyPoseOverlay(npc, ov);
     });
 
     // ★ Twarda separacja fizyczna pracowników (corridorWalkers vs corridorWalkers, vs siedzący/stojący NPC, vs bohaterowie!)
@@ -5571,6 +5644,7 @@ window.World3D = (function () {
     state.heroes.forEach((h, hi) => {
       const hm = heroMeshes[h.id];
       if (!hm) return;
+      clearPoseOverlay(hm);
       hm.group.position.x = h.x3d;
       hm.group.position.z = h.z3d;
       hm.group.rotation.y = h.rotY || 0;
@@ -6021,14 +6095,21 @@ window.World3D = (function () {
         const sp = Math.max(0, Math.min(1, 1 - h.shovedTimer / (h.shoveMax || 0.8)));
         const env = sp < 0.22 ? Math.sin((sp / 0.22) * Math.PI * 0.5) : Math.cos(((sp - 0.22) / 0.78) * Math.PI * 0.5);
         const sgn = h.shoveSideSign || 1;
-        hm.torsoGroup.rotation.z += sgn * 0.28 * env;
-        hm.torsoGroup.rotation.x -= 0.12 * env;
-        hm.leftArm.rotation.z += 0.42 * env;
-        hm.rightArm.rotation.z -= 0.42 * env;
+        applyPoseOverlay(hm, {
+          tx: -0.05 * env, ty: -sgn * 0.12 * env, tz: sgn * 0.12 * env, py: -0.01 * env,
+          lax: -0.14 * env, laz: 0.18 * env, rax: -0.14 * env, raz: -0.18 * env,
+          lex: -0.14 * env, rex: -0.14 * env, hy: 0, hz: -sgn * 0.03 * env
+        });
       } else if (h.bumpBrushTimer > 0 && !h.isSitting) {
         const bp = Math.sin(Math.max(0, Math.min(1, 1 - h.bumpBrushTimer / (h.bumpMax || 0.68))) * Math.PI);
-        hm.torsoGroup.rotation.y += (h.bumpSideSign || 1) * 0.30 * bp;
-        hm.torsoGroup.rotation.z += (h.bumpSideSign || 1) * 0.10 * bp;
+        const sgn = h.bumpSideSign || 1;
+        applyPoseOverlay(hm, {
+          tx: -0.025 * bp, ty: sgn * 0.14 * bp, tz: sgn * 0.05 * bp, py: 0,
+          lax: sgn < 0 ? -0.35 * bp : 0, laz: sgn < 0 ? 0.08 * bp : 0,
+          rax: sgn >= 0 ? -0.35 * bp : 0, raz: sgn >= 0 ? -0.08 * bp : 0,
+          lex: sgn < 0 ? -0.4 * bp : 0, rex: sgn >= 0 ? -0.4 * bp : 0,
+          hy: 0, hz: 0
+        });
       }
     });
 
