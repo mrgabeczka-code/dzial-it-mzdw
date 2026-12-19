@@ -47,7 +47,7 @@ window.World3D = (function () {
   let hangingLamps = [];
   let exteriorTrees = [];
   let xmasBaubles = [];
-  let coffeeSteam = [];
+
   let collectibles = [];
   let xmasStar = null;
   let xmasMode = 0;
@@ -71,6 +71,7 @@ window.World3D = (function () {
   let _doorIds = [], _beaconIds = [], _arrowIds = [], _screenIds = [], _fxIds = [];
   let _xmasObjRef = null;
   let _wallsByFloor = [];
+  const stallsByFloor = [];
   let _doorsByFloor = [];
   let _frameCount = 0;
   let _eventsBound = false;
@@ -104,14 +105,16 @@ window.World3D = (function () {
         const mat = obj.material;
         const geo = obj.geometry;
         const isGlassPane = (mat === MAT.glass || mat === MAT.glassDark);
-        // Nie scalamy ścian konstrukcyjnych/działowych (wallCore/wallInt/wallAtrium) — eliminuje przycinanie trójkątów pod ostrym kątem!
-        if (mat === MAT.wallCore || mat === MAT.wallInt || mat === MAT.wallAtrium) return;
+        // Keep walls in separate floor/axis batches for culling.
+        const wall = mat === MAT.wallCore || mat === MAT.wallInt || mat === MAT.wallAtrium;
         if ((mat.transparent && !isGlassPane) || (mat.alphaTest && mat.alphaTest > 0)) return;
         const pos = geo.getAttribute && geo.getAttribute("position");
         const nrm = geo.getAttribute && geo.getAttribute("normal");
         if (!pos || !nrm) return;
         const hasUv = !!(geo.getAttribute && geo.getAttribute("uv"));
-        const key = mat.uuid + (hasUv ? "|uv" : "|nu");
+        const size = geo.parameters;
+        const partition = wall && size ? "|" + Math.floor(obj.position.y / FLOOR_H) + "|" + (size.width > size.depth) : "";
+        const key = mat.uuid + partition + (hasUv ? "|uv" : "|nu");
         let b = buckets.get(key);
         if (!b) { b = { mat, hasUv, items: [] }; buckets.set(key, b); }
         b.items.push(obj);
@@ -175,6 +178,20 @@ window.World3D = (function () {
       const m = toRemove[i];
       if (m.parent) m.parent.remove(m);
     }
+    // r147 propagates force even through matrixWorldAutoUpdate=false.
+    // Stop at static branches only after baking their final world transforms.
+    group.updateMatrixWorld(true);
+    function bake(node) {
+      if (protectedSet.has(node)) return true;
+      let dynamic = false;
+      for (const child of node.children) {
+        if (bake(child)) dynamic = true;
+      }
+      node.matrixAutoUpdate = false;
+      if (!dynamic && node !== group) node.matrixWorldAutoUpdate = false;
+      return dynamic;
+    }
+    bake(group);
     return { before, after: before - toRemove.length + mergedCount };
   }
 
@@ -300,7 +317,7 @@ window.World3D = (function () {
 
   function makeElevatorTransomTexture(label, floorTxt, dir = 0, isLocked = false) {
     const k = `elvT|${label}|${floorTxt}|${dir}|${isLocked ? 1 : 0}`;
-    if (texCache[k]) return texCache[k];
+    if (texCache[k]) return retainMap(k, texCache[k]);
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = 128;
@@ -360,7 +377,7 @@ window.World3D = (function () {
       drawTri(446, 88, false, dir < 0, "#f59e0b");
     }
     const tex = new THREE.CanvasTexture(c);
-    texCache[k] = tex;
+    retainMap(k, tex);
     return tex;
   }
 
@@ -386,7 +403,7 @@ window.World3D = (function () {
 
   function makeRoundBadgeTexture(text, bg = "#064e3b", fg = "#f8fafc", border = "#34d399", fontPx = 76) {
     const k = `rnd|${text}|${bg}|${fg}|${border}|${fontPx}`;
-    if (texCache[k]) return texCache[k];
+    if (texCache[k]) return retainMap(k, texCache[k]);
     const c = document.createElement("canvas");
     c.width = 128;
     c.height = 128;
@@ -405,7 +422,7 @@ window.World3D = (function () {
     ctx.textBaseline = "middle";
     ctx.fillText(text, 64, 67);
     const tex = new THREE.CanvasTexture(c);
-    texCache[k] = tex;
+    retainMap(k, tex);
     return tex;
   }
 
@@ -433,7 +450,7 @@ window.World3D = (function () {
 
   function makeDoorSignTexture(title, subtitle = "", bg = "#0f172a", fg = "#f8fafc", border = "#38bdf8", compactWide = false) {
     const k = `door|${compactWide ? "W" : "S"}|${title}|${subtitle}|${bg}|${fg}|${border}`;
-    if (texCache[k]) return texCache[k];
+    if (texCache[k]) return retainMap(k, texCache[k]);
     const c = document.createElement("canvas");
     if (compactWide) {
       c.width = 512;
@@ -460,7 +477,7 @@ window.World3D = (function () {
         ctx.fillText(subtitle, 256, 120, 474);
       }
       const tex = new THREE.CanvasTexture(c);
-      texCache[k] = tex;
+      retainMap(k, tex);
       return tex;
     }
 
@@ -537,8 +554,37 @@ window.World3D = (function () {
       });
     }
     const tex = new THREE.CanvasTexture(c);
-    texCache[k] = tex;
+    retainMap(k, tex);
     return tex;
+  }
+
+  // Each dynamic sign material holds one reference, including its initial map.
+  const signRefs = new WeakMap();
+  function retainMap(key, texture) {
+    const ref = signRefs.get(texture) || { key, count: 0 };
+    ref.count++;
+    signRefs.set(texture, ref);
+    texCache[key] = texture;
+    return texture;
+  }
+
+  function replaceSignMap(material, texture) {
+    const old = material.map;
+    material.map = texture;
+    const ref = signRefs.get(old);
+    if (ref && --ref.count === 0) {
+      delete texCache[ref.key];
+      signRefs.delete(old);
+      old.dispose();
+    }
+  }
+
+  function removeBubble(owner) {
+    const sprite = owner.bubbleSprite;
+    owner.group.remove(sprite);
+    sprite.material.map.dispose();
+    sprite.material.dispose();
+    owner.bubbleSprite = null;
   }
 
   function refreshDoorSigns() {
@@ -567,8 +613,7 @@ window.World3D = (function () {
       }
       const fg = d.locked ? "#fca5a5" : "#f8fafc";
       const br = d.locked ? "#ef4444" : (d.signColor || "#38bdf8");
-      d.signMesh.material.map = makeDoorSignTexture(d.baseLabel, sub, "#0f172a", fg, br, !!d.signWide);
-      d.signMesh.material.needsUpdate = true;
+      replaceSignMap(d.signMesh.material, makeDoorSignTexture(d.baseLabel, sub, "#0f172a", fg, br, !!d.signWide));
     });
   }
 
@@ -712,8 +757,15 @@ window.World3D = (function () {
     MAT.lampMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   }
 
+  const architectureBoxes = new Map();
+  function boxGeometry(w, h, d) {
+    const key = [w, h, d].join(",");
+    if (!architectureBoxes.has(key)) architectureBoxes.set(key, new THREE.BoxGeometry(w, h, d));
+    return architectureBoxes.get(key);
+  }
+
   function addBox(x, yBot, z, w, h, d, mat) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = new THREE.Mesh(boxGeometry(w, h, d), mat);
     m.position.set(x, yBot + h / 2, z);
     addArch(m);
     return m;
@@ -724,7 +776,7 @@ window.World3D = (function () {
     const d = z2 - z1;
     if (w <= 0.01 || d <= 0.01) return;
     const yTop = floor * FLOOR_H + yOffset;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, SLAB_T, d), mat);
+    const m = new THREE.Mesh(boxGeometry(w, SLAB_T, d), mat);
     m.position.set((x1 + x2) / 2, yTop - SLAB_T / 2, (z1 + z2) / 2);
     addArch(m);
   }
@@ -802,6 +854,87 @@ window.World3D = (function () {
     wallRecords.push({ floor, x1: xPos, z1, x2: xPos, z2 });
   }
 
+  function makeLever(width, rotated) {
+    const lever = new THREE.Group();
+    lever.position.set(rotated ? 0 : width - 0.15, 1, rotated ? width - 0.15 : 0);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.18), MAT.steel);
+    shaft.rotation.y = rotated ? Math.PI / 2 : 0;
+    lever.add(shaft);
+    for (const side of [-0.08, 0.08]) {
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.032, 0.032), MAT.steel);
+      grip.rotation.y = shaft.rotation.y;
+      grip.position.set(rotated ? side : -0.07, 0, rotated ? -0.07 : side);
+      lever.add(grip);
+    }
+    return lever;
+  }
+
+  function leafDistance(d, angle, x, z) {
+    const a = angle + (d.rotated ? -Math.PI / 2 : 0);
+    return distToSegment2D(x, z, d.pivotX, d.pivotZ,
+      d.pivotX + Math.cos(a) * d.leafW, d.pivotZ - Math.sin(a) * d.leafW);
+  }
+
+  function swingLimit(d) {
+    const key = d.swingSign > 0 ? "positiveLimit" : "negativeLimit";
+    if (d[key] !== undefined) return d[key];
+    const max = Math.PI * 0.48;
+    const walls = (_wallsByFloor[d.floor] || []).filter(w =>
+      distToSegment2D(d.pivotX, d.pivotZ, w.x1, w.z1, w.x2, w.z2) < d.leafW + WALL_T);
+    for (let angle = 0.01; angle <= max; angle += 0.01) {
+      const a = angle * d.swingSign - (d.rotated ? Math.PI / 2 : 0);
+      const x = d.pivotX + Math.cos(a) * d.leafW;
+      const z = d.pivotZ - Math.sin(a) * d.leafW;
+      for (const w of walls) {
+        const clearance = WALL_T / 2 + 0.04;
+        if (d.rotated ? w.x1 === d.x && w.x2 === d.x : w.z1 === d.z && w.z2 === d.z) continue;
+        if (segIntersect2D(d.pivotX, d.pivotZ, x, z, w.x1, w.z1, w.x2, w.z2) ||
+            distToSegment2D(x, z, w.x1, w.z1, w.x2, w.z2) < clearance ||
+            leafDistance(d, angle * d.swingSign, w.x1, w.z1) < clearance ||
+            leafDistance(d, angle * d.swingSign, w.x2, w.z2) < clearance) return d[key] = angle - 0.01;
+      }
+    }
+    return d[key] = max;
+  }
+
+  function advanceDoor(d, heroes, dt, selectedHeroId) {
+    if (!d.isOpen && !d.openAngle) return;
+    const stop = d.swingSign * swingLimit(d);
+    const target = d.isOpen ? stop : 0;
+    if (target === d.openAngle) return;
+    const near = [];
+    for (const h of heroes) {
+      if (d.isOpen && (h.id !== selectedHeroId || h.aiPhase === "walking")) continue;
+      if (Math.abs(h.y3d - d.y) < 1.4) near.push([h.x3d, h.z3d]);
+    }
+    if (!d.isOpen) for (const n of npcList) {
+      if (Math.abs(n.y - d.y) < 1.4 && Math.hypot(n.curX - d.x, n.curZ - d.z) < d.leafW + 1) near.push([n.curX, n.curZ]);
+    }
+    for (let left = dt; left > 0; left -= 1 / 120) {
+      const step = Math.min(left, 1 / 120);
+      const error = target - d.openAngle;
+      const speed = Math.sign(error) * Math.min(3.6, Math.sqrt(36 * Math.abs(error)));
+      const v = d.velocity || 0;
+      d.velocity = v + Math.max(-18 * step, Math.min(18 * step, speed - v));
+      let next = d.openAngle + d.velocity * step;
+      if (error * (target - next) <= 0) { next = target; d.velocity = 0; }
+      // A reversal must brake inside both mechanical stops.
+      if (next * d.swingSign < 0 || Math.abs(next) > Math.abs(stop)) {
+        next = next * d.swingSign < 0 ? 0 : stop;
+        d.velocity = 0;
+      }
+      if (near.some(([x, z]) => {
+        const gap = leafDistance(d, next, x, z);
+        return gap < PLAYER_RADIUS + 0.045 && gap < leafDistance(d, d.openAngle, x, z);
+      })) {
+        d.velocity = 0;
+        break;
+      }
+      d.openAngle = next;
+    }
+    d.pivot.rotation.y = d.openAngle;
+  }
+
   function addDoorWallX(doorId, floor, zPos, x1, x2, doorX, mat = MAT.wallInt, isGlass = false, openW = 1.45, doorH = 2.25, label = null, labelFacesPosZ = true, locked = false, signColor = "#38bdf8", signSide = 0) {
     const y = floor * FLOOR_H;
     const leftW = (doorX - openW / 2) - x1;
@@ -820,15 +953,14 @@ window.World3D = (function () {
     const leafMat = locked ? MAT.doorLocked : (isGlass ? MAT.glass : MAT.doorWood);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorH - 0.05, 0.06), leafMat);
     leaf.position.set(leafW / 2, (doorH - 0.05) / 2, 0);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.12), MAT.steel);
-    handle.position.set(leafW - 0.15, 1.0, 0);
+    const handle = makeLever(leafW, false);
     pivot.add(leaf, handle);
     protect(pivot);
     addArch(pivot);
 
     // labelFacesPosZ=true -> korytarz/zewnątrz jest po +Z, wnętrze po -Z -> +PI/2 obraca skrzydło (+X) w stronę -Z (do wewnątrz!)
     const inwardSign = labelFacesPosZ ? 1 : -1;
-    roomDoors[doorId] = { floor, x: doorX, y, z: zPos, openW, leafW, pivotX: doorX - leafW / 2, pivotZ: zPos, pivot, rotated: false, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
+    roomDoors[doorId] = { floor, x: doorX, y, z: zPos, openW, leafW, pivotX: doorX - leafW / 2, pivotZ: zPos, pivot, handle, rotated: false, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
     let signMesh = null;
     let signWide = false;
@@ -899,15 +1031,14 @@ window.World3D = (function () {
     const leafMat = locked ? MAT.doorLocked : (isGlass ? MAT.glass : MAT.doorWood);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.06, doorH - 0.05, leafW), leafMat);
     leaf.position.set(0, (doorH - 0.05) / 2, leafW / 2);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.14), MAT.steel);
-    handle.position.set(0, 1.0, leafW - 0.15);
+    const handle = makeLever(leafW, true);
     pivot.add(leaf, handle);
     protect(pivot);
     addArch(pivot);
 
     // labelFacesPosX=true -> korytarz jest po +X, wnętrze po -X -> -PI/2 obraca skrzydło (+Z) w stronę -X (do wewnątrz!)
     const inwardSign = labelFacesPosX ? -1 : 1;
-    roomDoors[doorId] = { floor, x: xPos, y, z: doorZ, openW, leafW, pivotX: xPos, pivotZ: doorZ - leafW / 2, pivot, rotated: true, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
+    roomDoors[doorId] = { floor, x: xPos, y, z: doorZ, openW, leafW, pivotX: xPos, pivotZ: doorZ - leafW / 2, pivot, handle, rotated: true, isOpen: false, manualOpen: false, aiHold: 0, inwardSign, swingSign: inwardSign, openAngle: 0, locked, label: label || doorId };
 
     let signMesh = null;
     let signWide = false;
@@ -1095,7 +1226,15 @@ window.World3D = (function () {
     }
     if (kind === "shredder") protect(built.group); // cała niszczarka wibruje przy pracy
     addInt(floor, built.group);
-    if (!opts.noCol && built.w && built.d) {
+    if (kind === "toilet") {
+      for (const side of [-0.62, 0.62]) wallRecords.push({floor, x1:x+side, z1:z-0.74, x2:x+side, z2:z+0.74});
+      addFurnCollider(floor, x, z-0.65, 1.24, 0.09);
+    } else if (!opts.noCol && kind === "mfp_finisher") {
+      // The side output tray makes the footprint asymmetric about the origin.
+      const bounds = new THREE.Box3().setFromObject(built.group);
+      const center = bounds.getCenter(new THREE.Vector3());
+      addFurnCollider(floor, center.x, center.z, bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+    } else if (!opts.noCol && built.w && built.d) {
       const cw = Math.abs(Math.cos(ry || 0)) * built.w + Math.abs(Math.sin(ry || 0)) * built.d;
       const cd = Math.abs(Math.sin(ry || 0)) * built.w + Math.abs(Math.cos(ry || 0)) * built.d;
       addFurnCollider(floor, x, z, Math.max(0.25, cw * 0.92), Math.max(0.25, cd * 0.92));
@@ -1112,10 +1251,38 @@ window.World3D = (function () {
       return null;
     }
     if (window.WorldInteract) {
+      const registerPart = (partId, partKind, point, anim, size) => {
+        built.group.updateWorldMatrix(true, false);
+        const pos = built.group.localToWorld(point);
+        return window.WorldInteract.register({id:partId, kind:partKind, floor, x:pos.x, y:pos.y, z:pos.z,
+          group:built.group, anim, label, radius:1.75, meta:{aimSize:size}});
+      };
+      if (kind === "sink") {
+        for (const [i, stream] of [built.anim.stream1, built.anim.stream2].entries()) {
+          registerPart(i ? id+"_2" : id, kind, stream.position.clone(), {stream1:stream}, new THREE.Vector3(0.55,0.44,0.72));
+        }
+        return;
+      }
+      if (kind === "urinal") {
+        const button = registerPart(id, kind, built.anim.flushBtn.position.clone(), built.anim, new THREE.Vector3(0.24, 0.22, 0.24));
+        button.radius = 0.95;
+        return button;
+      }
+      if (kind === "kitchen_sink") {
+        const {doorL, doorR, drawer, baseZ} = built.anim;
+        registerPart(id+"_left", "sink_cabinet", new THREE.Vector3(-0.45,0.475,0.30), {doorL}, new THREE.Vector3(0.88,0.72,0.16));
+        registerPart(id+"_right", "sink_cabinet", new THREE.Vector3(0.45,0.365,0.30), {doorR}, new THREE.Vector3(0.88,0.49,0.16));
+        registerPart(id+"_drawer", "sink_cabinet", new THREE.Vector3(0.45,0.72,0.30), {drawer,baseZ}, new THREE.Vector3(0.88,0.21,0.16));
+        return registerPart(id, kind, new THREE.Vector3(-0.49,1.08,-0.03), built.anim, new THREE.Vector3(0.64,0.36,0.48));
+      }
       const reg = window.WorldInteract.register({
         id, kind, floor, x, z, yOff: opts.yOff || 0, label, group: built.group, anim: built.anim,
         radius: opts.radius || (kind === "artwork" || kind === "clock" ? 2.4 : 1.95), meta: opts.meta || {}
       });
+      if (kind === "toilet") {
+        reg.open = built.anim.doorPivot.rotation.y !== 0;
+        (stallsByFloor[floor] ||= []).push(reg);
+      }
       if (kind === "chair") {
         registerSeat({
           id: `seat_${id}`,
@@ -1699,6 +1866,15 @@ window.World3D = (function () {
       return window.WorldAssets.createCharacterV2(heroDef);
     }
     throw new Error("Brak WorldAssets.createCharacterV2 — upewnij się, że world_assets.js jest załadowany!");
+  }
+
+  function applyToiletPose(rig, y, dt, time) {
+    applySitPose(rig, y, dt);
+    const breath = Math.sin(time * 1.65);
+    rig.torsoGroup.rotation.x = damp(rig.torsoGroup.rotation.x, 0.18 + breath*0.025, 8, dt);
+    rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, 0.12 + breath*0.02, 8, dt);
+    for (const arm of [rig.leftArm, rig.rightArm]) arm.rotation.x = damp(arm.rotation.x, -0.55, 8, dt);
+    for (const elbow of [rig.leftElbow, rig.rightElbow]) elbow.rotation.x = damp(elbow.rotation.x, -0.72, 8, dt);
   }
 
   function applySitPose(rig, yBase, dt = 0.016) {
@@ -2888,12 +3064,17 @@ window.World3D = (function () {
       addOutdoorCollider(cx, cz, 0.25, 0.25);
     });
 
+    const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.22, 2.8, 8);
+    const crownGeometry = new THREE.DodecahedronGeometry(1.7, 1);
+    const trunkMaterial = new THREE.MeshLambertMaterial({ color: 0x5c3a21 });
+    const leafMaterial = new THREE.MeshLambertMaterial({ color: 0x15803d });
+    const redLeafMaterial = new THREE.MeshLambertMaterial({ color: 0x7f1d1d });
     [[-21, 21.5], [-8, 23.5], [21, 21.5], [-31, 6], [-31, -8], [31, 6], [31, -8]].forEach(([tx, tz], ti) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 2.8, 8), new THREE.MeshLambertMaterial({ color: 0x5c3a21 }));
+      const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
       trunk.position.set(tx, 1.3, tz);
       const crownPivot = new THREE.Group();
       crownPivot.position.set(tx, 2.7, tz);
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7, 1), new THREE.MeshLambertMaterial({ color: tx < -10 && tz > 15 ? 0x7f1d1d : 0x15803d }));
+      const crown = new THREE.Mesh(crownGeometry, tx < -10 && tz > 15 ? redLeafMaterial : leafMaterial);
       crown.position.y = 0.85;
       crownPivot.add(crown);
       scene.add(trunk, crownPivot);
@@ -2995,20 +3176,40 @@ window.World3D = (function () {
     if (!window.WorldInteract || !window.WorldInteract.getAll) return;
     const obj = window.WorldInteract.getAll().find((o) => o.id === id);
     if (!obj) return;
+    if (obj.kind === "kitchen_coffee" && (obj.ready || obj.playerBrew || obj.cooldown > 0)) return;
     obj.pulse = Math.max(obj.pulse || 0, dur);
     obj.pulseDur = Math.max(obj.pulseDur || dur, dur);
     obj.dirtyTimer = Math.max(obj.dirtyTimer || 0, dur + 0.5);
   }
 
   function _assignWalkerGoal(npc, fl, forcedType = null) {
+    if (npc.usedStall) {
+      const stall = npc.usedStall;
+      if (stall.occupant === npc.name && npc.curZ < stall.z + 1.08) {
+        stall.open = true;
+        stall.dirtyTimer = 2;
+        npc.isSeatedNow = false;
+        npc.subPhase = "exit_stall";
+        npc.navQueue = [[stall.x, Math.min(npc.curZ, stall.z + 0.4)], npc.actData.stall];
+        npc.stuckTimer = 0;
+        return;
+      }
+      if (npc.usedStall.occupant === npc.name) {
+        npc.usedStall.occupant = null;
+        npc.usedStall.open = true;
+      }
+      npc.usedStall.dirtyTimer = 2;
+      npc.usedStall = null;
+    }
     const acts = _getFloorActivities(fl);
     const sameFlWalkers = corridorWalkers.filter((w) => w !== npc && w.walkerFloor === fl);
     const exitPts = [];
     if (npc.inRoomData) {
       const rd = npc.inRoomData;
-      if (rd.exitMid) exitPts.push(rd.exitMid);
-      if (rd.inDoor) exitPts.push(rd.inDoor);
-      if (rd.door) exitPts.push(rd.door);
+      if (getRoomAt(npc.curX, npc.curZ, fl) === npc.actData?.roomId) {
+        if (rd.exitMid && !canWalkerMove(fl, npc.curX, npc.curZ, ...rd.inDoor, npc)) exitPts.push(rd.exitMid);
+        exitPts.push(rd.inDoor, rd.door);
+      }
       npc.inRoomData = null;
     }
     const startPt = exitPts.length ? exitPts[exitPts.length - 1] : [npc.curX, npc.curZ];
@@ -3022,6 +3223,11 @@ window.World3D = (function () {
     if (!pool.length) pool.push("glance");
     let kind = forcedType && pool.includes(forcedType) ? forcedType : pool[Math.floor(Math.random() * pool.length)];
     // Nie dubluj jedynego ekspresu / WC jeśli ktoś inny właśnie tam jest (chyba że forced)
+    const available = kind === "toilet" ? (stallsByFloor[fl] || []).filter(stall =>
+      !stall.occupant && !sameFlWalkers.some(w => w.usedStall === stall) &&
+      acts.toilet.some(room => Math.abs(room.mid[0] - stall.x) < 1)
+    ) : [];
+    if (kind === "toilet" && !available.length) kind = "glance";
     if (!forcedType && kind === "coffee" && sameFlWalkers.some((w) => w.activity === "coffee" && w.subPhase !== "return_hall")) {
       kind = acts.chats.length ? "chat" : "glance";
     }
@@ -3051,7 +3257,10 @@ window.World3D = (function () {
       return;
     }
     if (kind === "toilet" && acts.toilet.length) {
-      const t = acts.toilet[Math.floor(Math.random() * acts.toilet.length)];
+      const stall = available[Math.floor(Math.random() * available.length)];
+      const room = acts.toilet.find(room => Math.abs(room.mid[0] - stall.x) < 1);
+      const t = {...room, stall:[stall.x, stall.z + 1.48]};
+      npc.usedStall = stall;
       npc.activity = "toilet";
       npc.subPhase = "to_stall";
       npc.actData = t;
@@ -3227,16 +3436,8 @@ window.World3D = (function () {
     // Ekspres do kawy w 501 Baza IT (Piętro 5: x = -24.2, z = 10.6)
     const y5 = 5 * FLOOR_H;
     addBox(COFFEE_POS.x, y5, COFFEE_POS.z, 1.1, 0.9, 0.8, new THREE.MeshLambertMaterial({ color: 0x334155 }));
-    addBox(COFFEE_POS.x, y5 + 0.9, COFFEE_POS.z, 0.6, 0.65, 0.55, new THREE.MeshLambertMaterial({ color: 0x0f172a }));
-    addBox(COFFEE_POS.x, y5 + 1.3, COFFEE_POS.z - 0.28, 0.2, 0.1, 0.05, new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
-    for (let si = 0; si < 4; si++) {
-      const stMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.4 });
-      const steam = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 7), stMat);
-      steam.position.set(COFFEE_POS.x, y5 + 1.65, COFFEE_POS.z - 0.1);
-      protect(steam);
-      addInt(5, steam);
-      coffeeSteam.push({ mesh: steam, phase: si * 0.25 });
-    }
+    placeInt("base501", "kitchen_coffee", 5, COFFEE_POS.x, COFFEE_POS.z - 0.16,
+      Math.PI, "Ekspres IT", window.WorldAssets.buildKitchenCoffeeStation(), { yOff: 0.9, noCol: true });
     addFurnCollider(5, COFFEE_POS.x, COFFEE_POS.z, 1.2, 0.9);
 
     const spots = [
@@ -3272,11 +3473,57 @@ window.World3D = (function () {
   // --------------------------------------------------------------------------
   // FIZYKA — JEDNO ŹRÓDŁO PRAWDY (EXACT SAME COORDS AS 3D GEOMETRY!)
   // --------------------------------------------------------------------------
+  // Minimum distance between two segments occurs at a crossing or an endpoint.
+  // Allow escape from an initial overlap only along a non-deepening path.
+  function blockedSweep(x, z, nx, nz, a, b, c, d, radius) {
+    if (Math.max(x, nx) < Math.min(a, c) - radius || Math.min(x, nx) > Math.max(a, c) + radius ||
+        Math.max(z, nz) < Math.min(b, d) - radius || Math.min(z, nz) > Math.max(b, d) + radius) return false;
+    const old = distToSegment2D(x, z, a, b, c, d);
+    const limit = Math.min(old, radius) - 1e-8;
+    return segIntersect2D(x, z, nx, nz, a, b, c, d, true) ||
+      distToSegment2D(nx, nz, a, b, c, d) < limit ||
+      distToSegment2D(a, b, x, z, nx, nz) < limit ||
+      distToSegment2D(c, d, x, z, nx, nz) < limit;
+  }
+
+  function clearPath(fl, x, z, nx, nz) {
+    if (![x, z, nx, nz].every(Number.isFinite)) return false;
+    for (const w of _wallsByFloor[fl] || []) {
+      if (blockedSweep(x, z, nx, nz, w.x1, w.z1, w.x2, w.z2, PLAYER_RADIUS)) return false;
+    }
+    for (const stall of stallsByFloor[fl] || []) {
+      const door = stall.anim.doorPivot, x0 = stall.x + door.position.x, z0 = stall.z + door.position.z;
+      if (blockedSweep(x,z,nx,nz,x0,z0,x0+0.72*Math.cos(door.rotation.y),z0-0.72*Math.sin(door.rotation.y),0.29)) return false;
+    }
+    for (const rd of _doorsByFloor[fl] || []) {
+      const a = rd.openAngle - (rd.rotated ? Math.PI / 2 : 0);
+      if (blockedSweep(x, z, nx, nz, rd.pivotX, rd.pivotZ,
+          rd.pivotX + Math.cos(a) * rd.leafW, rd.pivotZ - Math.sin(a) * rd.leafW, PLAYER_RADIUS + 0.04)) return false;
+    }
+    return true;
+  }
+
   function canStandAt(nx, nz, h, state) {
+    // Spawn probes have no origin. Sample walkable volumes as well as sweeping walls.
+    if (Number.isFinite(h.x3d) && Number.isFinite(h.z3d)) {
+      if (!clearPath(h.floor, h.x3d, h.z3d, nx, nz)) return false;
+      const steps = Math.ceil(Math.hypot(nx - h.x3d, nz - h.z3d) / 0.12);
+      for (let i = 1; i < steps; i++) {
+        if (!standPoint(h.x3d + (nx - h.x3d) * i / steps, h.z3d + (nz - h.z3d) * i / steps, h, state)) return false;
+      }
+    }
+    return standPoint(nx, nz, h, state);
+  }
+
+  function standPoint(nx, nz, h, state) {
     const fl = h.floor;
+    for (const stall of stallsByFloor[fl] || []) {
+      if (Math.abs(nx - stall.x) >= 0.62 || Math.abs(nz - stall.z) >= 0.74) continue;
+      if (h.isCorridorWalker && h.usedStall !== stall) return false;
+      if (!h.isCorridorWalker && stall.occupant && stall.occupant !== h.id) return false;
+    }
     const af = h.activeFlightBase;
     const hf = h.halfFloor;
-
     if (fl === 0 && af === null && hf === null) {
       for (const oc of outdoorColliders) {
         if (nx >= oc.minX && nx <= oc.maxX && nz >= oc.minZ && nz <= oc.maxZ) return false;
@@ -3322,7 +3569,8 @@ window.World3D = (function () {
       const es = elevStates[i] || elevators[i];
       const ez = elevators[i].zCenter;
       const inCabBounds = nx >= -4.35 && nx <= -1.92 && nz >= ez - 1.22 && nz <= ez + 1.22;
-      const isRidingThis = !!(h && es.ridingHeroId && h.id === es.ridingHeroId && es.ridePhase !== "idle");
+      if (h.isCorridorWalker && inCabBounds && !(h.x3d < -1.92 && nx > h.x3d)) return false;
+      const isRidingThis = !!(h && es.ridePhase !== "idle" && (h.id === es.ridingHeroId || (es.passengerIds || []).includes(h.id)));
       const heroInThisCabNow = !!(h && h.x3d >= -4.45 && h.x3d <= -1.90 && Math.abs(h.z3d - ez) <= 1.28);
       if (es.doorsClosed && (isRidingThis || (heroInThisCabNow && Math.round(es.floor) === fl))) {
         return inCabBounds;
@@ -3334,49 +3582,14 @@ window.World3D = (function () {
       }
     }
 
-    // Zamknięte drzwi ORAZ otwarte skrzydło drzwiowe są FIZYCZNIE nieprzekraczalne dla gracza!
-    const isPlayerHero = !state || !h || (h.id === state.selectedHeroId && h.aiPhase !== "walking");
-    if (isPlayerHero) {
-      const checkedDoors = new Set();
-      for (const d of doorBridgesByFloor[fl]) {
-        if (!d.doorId || checkedDoors.has(d.doorId)) continue;
-        checkedDoors.add(d.doorId);
-        const rd = roomDoors[d.doorId];
-        if (!rd) continue;
-        const pad = PLAYER_RADIUS + 0.08;
-        const absAng = Math.abs(rd.openAngle || 0);
-        if (!rd.isOpen || absAng < 0.62) {
-          if (!rd.rotated) {
-            if (Math.abs(nx - rd.x) < rd.openW / 2 + 0.18 && Math.abs(nz - rd.z) < pad) {
-              if (Math.abs(nz - rd.z) <= Math.abs(h.z3d - rd.z) + 0.001) return false;
-            }
-          } else {
-            if (Math.abs(nz - rd.z) < rd.openW / 2 + 0.18 && Math.abs(nx - rd.x) < pad) {
-              if (Math.abs(nx - rd.x) <= Math.abs(h.x3d - rd.x) + 0.001) return false;
-            }
-          }
-        }
-        // Kolizja z otwartym skrzydłem drzwi (żeby nie przechodzić przez drewniane skrzydło!)
-        if (absAng >= 0.14 && rd.leafW) {
-          const hx = rd.pivotX, hz = rd.pivotZ;
-          const a = rd.openAngle;
-          const tx = rd.rotated ? hx + Math.sin(a) * rd.leafW : hx + Math.cos(a) * rd.leafW;
-          const tz = rd.rotated ? hz + Math.cos(a) * rd.leafW : hz - Math.sin(a) * rd.leafW;
-          const dNew = distToSegment2D(nx, nz, hx, hz, tx, tz);
-          const dOld = distToSegment2D(h.x3d, h.z3d, hx, hz, tx, tz);
-          if (dNew < 0.3 && dNew < dOld) return false;
-        }
-      }
-    }
-
     for (const b of walkBoxesByFloor[fl]) {
       if (nx >= b.minX && nx <= b.maxX && nz >= b.minZ && nz <= b.maxZ) return true;
     }
     for (const d of doorBridgesByFloor[fl]) {
       if (nx >= d.minX && nx <= d.maxX && nz >= d.minZ && nz <= d.maxZ) {
-        if (!d.doorId || !isPlayerHero) return true;
+        if (!d.doorId) return true;
         const rd = roomDoors[d.doorId];
-        if (rd && rd.isOpen && Math.abs(rd.openAngle || 0) >= 0.55) return true;
+        if (rd && !rd.locked) return true;
       }
     }
     return false;
@@ -3389,7 +3602,7 @@ window.World3D = (function () {
     return Math.hypot(px - (ax + t * abx), pz - (az + t * abz));
   }
 
-  function segIntersect2D(ax, az, bx, bz, cx, cz, dx, dz) {
+  function segIntersect2D(ax, az, bx, bz, cx, cz, dx, dz, solid = false) {
     const rX = bx - ax, rZ = bz - az;
     const sX = dx - cx, sZ = dz - cz;
     const denom = rX * sZ - rZ * sX;
@@ -3397,10 +3610,11 @@ window.World3D = (function () {
     const qpx = cx - ax, qpz = cz - az;
     const t = (qpx * sZ - qpz * sX) / denom;
     const u = (qpx * rZ - qpz * rX) / denom;
+    if (solid) return t > 0 && t <= 1 && u >= 0 && u <= 1;
     return t > 0.03 && t < 0.94 && u >= 0.0 && u <= 1.0;
   }
 
-  function hasLineOfSight(floor, x1, z1, x2, z2) {
+  function hasLineOfSight(floor, x1, z1, x2, z2, ignore = null) {
     const flWalls = _wallsByFloor[floor];
     if (flWalls) {
       for (let i = 0; i < flWalls.length; i++) {
@@ -3412,13 +3626,10 @@ window.World3D = (function () {
     if (flDoors) {
       for (let i = 0; i < flDoors.length; i++) {
         const rd = flDoors[i];
-        if (rd.isOpen && Math.abs(rd.openAngle || 0) >= 0.35) continue;
-      const hw = rd.openW / 2;
-      if (!rd.rotated) {
-        if (segIntersect2D(x1, z1, x2, z2, rd.x - hw, rd.z, rd.x + hw, rd.z)) return false;
-        } else {
-          if (segIntersect2D(x1, z1, x2, z2, rd.x, rd.z - hw, rd.x, rd.z + hw)) return false;
-        }
+        if (rd === ignore) continue;
+        const a = rd.openAngle - (rd.rotated ? Math.PI / 2 : 0);
+        if (segIntersect2D(x1, z1, x2, z2, rd.pivotX, rd.pivotZ,
+          rd.pivotX + rd.leafW * Math.cos(a), rd.pivotZ - rd.leafW * Math.sin(a))) return false;
       }
     }
     return true;
@@ -3619,10 +3830,15 @@ window.World3D = (function () {
 
     // 6. Kubek kawy IT (ekspres w Bazie 501)
     const coffeeMug = new THREE.Group();
-    _fppMesh(coffeeMug, new THREE.CylinderGeometry(0.04, 0.036, 0.095, 10), whiteMat, 0, 0, 0);
+    _fppMesh(coffeeMug, new THREE.CylinderGeometry(0.04, 0.036, 0.095, 16, 1, true), whiteMat, 0, 0, 0);
     _fppMesh(coffeeMug, new THREE.BoxGeometry(0.06, 0.03, 0.006), blueMat, 0, 0.0, -0.038);
     _fppMesh(coffeeMug, new THREE.TorusGeometry(0.022, 0.006, 6, 10), whiteMat, 0.044, 0, 0);
+    _fppMesh(coffeeMug, new THREE.CircleGeometry(0.036, 16), whiteMat, 0, -0.046, 0, -Math.PI / 2);
+    coffeeMug.userData.fillIndex = coffeeMug.children.length;
     _fppMesh(coffeeMug, new THREE.CircleGeometry(0.035, 10), coffeeMat, 0, 0.042, 0, -Math.PI / 2, 0, 0);
+    const pour = _fppMesh(coffeeMug, new THREE.CylinderGeometry(0.004, 0.003, 0.045, 8), coffeeMat, 0, 0.03, 0.052);
+    pour.rotation.x = -0.75;
+    pour.visible = false;
     coffeeMug.visible = false;
     fppRig.add(coffeeMug);
 
@@ -3693,7 +3909,7 @@ window.World3D = (function () {
     if (!fppRig) return;
     const ia = activeHero && activeHero.interactAnim;
     const isShoving = !!(camState.shoveTimer > 0 && (!ia || ia.timer <= 0));
-    const show = !!(((ia && ia.timer > 0) || isShoving) && !mirekSwagCam && !taskCamActive && !camState.switching);
+    const show = !!(((ia && ia.timer > 0) || activeHero?.heldItem || isShoving) && !mirekSwagCam && !taskCamActive && !camState.switching);
     fppRig.visible = show;
     if (!show) return;
 
@@ -3709,6 +3925,19 @@ window.World3D = (function () {
     if (fppSleeveL) fppSleeveL.visible = false;
     if (fppSleeveR) fppSleeveR.visible = false;
 
+    if (activeHero.heldItem && (!ia || ia.timer <= 0)) {
+      const cup = activeHero.heldItem === "cup";
+      const prop = cup ? fppProps.coffeeMug : fppProps.paperBall;
+      if (cup) {
+        prop.children[prop.userData.fillIndex].visible = false;
+        prop.children[prop.userData.fillIndex + 1].visible = false;
+      }
+      prop.visible = true;
+      prop.position.set(0.13,-0.21,-0.39);
+      prop.rotation.set(0,0,0);
+      _setArmPose(fppR,0.17,-0.23,-0.35,0.18,-0.12,0);
+      return;
+    }
     if (isShoving) {
       const sp = Math.max(0, Math.min(1, 1 - camState.shoveTimer / Math.max(0.1, camState.shoveMax || 0.52)));
       // Szybkie wysunięcie ręki, krótkie pchnięcie w bok i miękki powrót
@@ -3836,6 +4065,7 @@ window.World3D = (function () {
       _setArmPose(fppR, 0.16, -0.24 + env * 0.17, -0.3 - push * 0.22, 0.2, 0.04, -0.06);
     } else if (t === "microwave_heat") {
       // Otwórz drzwiczki (L), włóż zielone pudełko (R), naciśnij START!
+      fppProps.mealBox.scale.setScalar(1);
       const openL = p < 0.7 ? env : 0;
       _setArmPose(fppL, -0.22 - openL * 0.12, -0.22 + openL * 0.1, -0.44 + openL * 0.1, 0.1, -0.25, 0.15);
       _setArmPose(fppR, 0.14, -0.26 + env * 0.12, -0.36 - Math.sin(Math.min(1, p * 1.3) * Math.PI) * 0.16, 0.12, -0.08, -0.08);
@@ -3861,11 +4091,29 @@ window.World3D = (function () {
       fppProps.waterCup.rotation.set(sip * 0.58, 0, 0);
     } else if (t === "drink_coffee") {
       // Gorący kubek Espresso IT -> do ust z lekkim przechyłem!
-      const sip = Math.sin(p * Math.PI);
-      _setArmPose(fppR, 0.18 - sip * 0.1, -0.28 + sip * 0.22, -0.34 + sip * 0.06, 0.2 + sip * 0.55, -0.25, -0.08);
-      fppProps.coffeeMug.visible = true;
-      fppProps.coffeeMug.position.set(0.135 - sip * 0.1, -0.245 + sip * 0.24, -0.415 + sip * 0.06);
-      fppProps.coffeeMug.rotation.set(sip * 0.42, 0.08, 0);
+      const sip = Math.min(1, p / 0.27, Math.max(0, (0.72 - p) / 0.18));
+      const drained = Math.max(0, Math.min(1, (p - 0.27) / 0.29));
+      const mug = fppProps.coffeeMug;
+      const fill = mug.children[mug.userData.fillIndex];
+      mug.children[mug.userData.fillIndex + 1].visible = drained > 0 && drained < 1;
+      fill.visible = drained < 1;
+      fill.position.y = 0.042 - 0.082 * drained;
+      mug.visible = true;
+      mug.position.set(0.13 - sip * 0.115, -0.21 + sip * 0.115, -0.39 + sip * 0.165);
+      mug.rotation.set(sip * 0.98, 0.08, 0);
+      _setArmPose(fppR, mug.position.x + 0.044, mug.position.y - 0.035, mug.position.z + 0.04, 0.2 + sip * 0.8, -0.25, -0.08);
+    } else if (t === "microwave_take") {
+      const reach = Math.max(0, 1 - p / 0.18);
+      const bite = p < 0.18 || p > 0.70 ? 0 : Math.pow(Math.sin((p - 0.18) / 0.52 * Math.PI * 2), 2);
+      _setArmPose(fppR, 0.13-bite*0.08, -0.24+bite*0.15, -0.34-reach*0.18+bite*0.12, 0.15+bite*0.55, -0.08, 0);
+      if (p < 0.70) {
+        fppProps.mealBox.visible = true;
+        fppProps.mealBox.position.set(0.08-bite*0.07,-0.22+bite*0.14,-0.40-reach*0.18+bite*0.16);
+        fppProps.mealBox.scale.setScalar(1 - Math.max(0,p-0.18)*0.9);
+      } else {
+        fppProps.paperBall.visible = true;
+        fppProps.paperBall.position.copy(fppR.position);
+      }
     } else if (t === "wash_hands" || t === "dry_hands") {
       // Obie dłonie pocierają się nad umywalką / pod strumieniem suszarki!
       const rub = Math.sin(p * Math.PI * (t === "dry_hands" ? 10 : 8)) * 0.045;
@@ -3875,10 +4123,9 @@ window.World3D = (function () {
       // Rzut kulką papieru do kosza!
       const flick = Math.sin(p * Math.PI);
       _setArmPose(fppR, 0.18, -0.28 + flick * 0.18, -0.32 - flick * 0.18, 0.45 * flick, -0.05, -0.08);
-      if (p < 0.72) {
-        const fly = Math.max(0, p - 0.38) / 0.34;
+      if (p < 0.38) {
         fppProps.paperBall.visible = true;
-        fppProps.paperBall.position.set(0.14 - fly * 0.12, -0.24 + flick * 0.2 - fly * fly * 0.26, -0.42 - fly * 0.42);
+        fppProps.paperBall.position.set(0.14, -0.24 + flick * 0.2, -0.42);
         fppProps.paperBall.rotation.set(p * 12, p * 9, 0);
       }
     } else if (t === "wipe_board") {
@@ -3945,7 +4192,7 @@ window.World3D = (function () {
       for (const sd of [standDist, standDist + 0.12, standDist + 0.24, standDist + 0.36, standDist + 0.48]) {
         const cx = tx + ux * sd;
         const cz = tz + uz * sd;
-        if (canStandAt(hero.floor, cx, cz) && !hitCol(cx, cz)) {
+        if (canStandAt(cx, cz, hero, lastActiveState) && !hitCol(cx, cz)) {
           destX = cx; destZ = cz; hasPos = true; break;
         }
       }
@@ -4023,6 +4270,8 @@ window.World3D = (function () {
     container = containerEl;
     container.innerHTML = "";
 
+    stallsByFloor.length = 0;
+    architectureBoxes.clear();
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x93c5fd);
     scene.fog = new THREE.FogExp2(0xbfdbfe, 0.002);
@@ -4031,7 +4280,7 @@ window.World3D = (function () {
     const h = container.clientHeight || 600;
     camera = new THREE.PerspectiveCamera(70, w / h, 0.1, 165);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
     container.appendChild(renderer.domElement);
@@ -4068,7 +4317,7 @@ window.World3D = (function () {
     hangingLamps = [];
     exteriorTrees = [];
     xmasBaubles = [];
-    coffeeSteam = [];
+
     collectibles = [];
     outdoorColliders = [];
     wallRecords = [];
@@ -4140,6 +4389,8 @@ window.World3D = (function () {
     if (typeof console !== "undefined" && console.info) {
       console.info(`[Opt] Architektura scalona: ${ra.before} -> ${ra.after}; łącznie: ${totB} -> ${totA} draw calli`);
     }
+    scene.updateMatrixWorld(true);
+    scene.matrixAutoUpdate = false;
     try { renderer.compile(scene, camera); } catch (_) {}
 
     if (!_eventsBound) {
@@ -4242,8 +4493,118 @@ window.World3D = (function () {
     showDialogueSubtitle(npcRef.name || "Pracownik", npcRef.unit || "Centrala MZDW", text, npcRef.badgeColor || "#38bdf8", 4.4);
   }
 
+  function renderWorld() {
+    for (const n of npcList) n.group.matrixWorldAutoUpdate = n.group.visible;
+    for (const id in heroMeshes) {
+      const group = heroMeshes[id].group;
+      group.matrixWorldAutoUpdate = group.visible;
+    }
+    renderer.render(scene, camera);
+  }
+
+  const flyingPaper = [];
+  function releasePaper(h, target) {
+    const mesh = fppProps.paperBall.clone();
+    const yaw = h.id === lastActiveState.selectedHeroId ? camState.yaw + Math.PI : h.rotY;
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    const origin = new THREE.Vector3(h.x3d + dx*0.40,h.y3d+1.35,h.z3d+dz*0.40);
+    if (h.id === lastActiveState.selectedHeroId) origin.copy(camera.localToWorld(new THREE.Vector3(0.14,-0.08,-0.42)));
+    const end = target || new THREE.Vector3(h.x3d+dx*3.8,h.y3d+0.035,h.z3d+dz*3.8);
+    mesh.visible = true;
+    mesh.position.copy(origin);
+    scene.add(mesh);
+    flyingPaper.push({mesh,origin,end,age:0,duration:target ? 0.44 : 0.95,linger:target ? 0 : 1.8});
+  }
+  function updatePaper(dt) {
+    for (let i=flyingPaper.length-1;i>=0;i--) {
+      const paper=flyingPaper[i];
+      paper.age+=dt;
+      const t=Math.min(1,paper.age/paper.duration);
+      paper.mesh.position.lerpVectors(paper.origin,paper.end,t);
+      paper.mesh.position.y+=4*t*(1-t)*(paper.linger ? 0.75 : 0.28);
+      paper.mesh.rotation.x=t*8;
+      if (paper.age >= paper.duration+paper.linger) {
+        scene.remove(paper.mesh);
+        flyingPaper.splice(i,1);
+      }
+    }
+  }
+
+  const tossedCups = [];
+  function throwHeldItem(h) {
+    if (!h?.heldItem || h.interactAnim?.timer > 0) return;
+    const paper = h.heldItem === "paper";
+    const mesh = (paper ? fppProps.paperBall : fppProps.coffeeMug).clone();
+    if (!paper) {
+      mesh.children[mesh.userData.fillIndex].visible = false;
+      mesh.children[mesh.userData.fillIndex + 1].visible = false;
+    }
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    mesh.visible = true;
+    mesh.position.copy(camera.position).addScaledVector(dir, 0.22);
+    mesh.position.y -= 0.12;
+    scene.add(mesh);
+    tossedCups.push({mesh,paper, floor:h.floor, floorY:h.y3d, vx:dir.x*8, vz:dir.z*8, vy:dir.y*8+0.8, age:0});
+    h.heldItem = null;
+  }
+
+  function updateTossedCups(dt) {
+    for (let i = tossedCups.length - 1; i >= 0; i--) {
+      const cup = tossedCups[i], mesh = cup.mesh;
+      if (cup.broken) {
+        cup.age += dt;
+        if (cup.age > 1.8) {
+          scene.remove(mesh);
+          mesh.children.forEach(piece => piece.geometry.dispose());
+          tossedCups.splice(i, 1);
+        }
+        continue;
+      }
+      const x = mesh.position.x, z = mesh.position.z;
+      cup.vy -= 9.81 * dt;
+      mesh.position.x += cup.vx * dt;
+      mesh.position.z += cup.vz * dt;
+      mesh.position.y += cup.vy * dt;
+      mesh.rotation.x += 8 * dt;
+      if (!clearPath(cup.floor,x,z,mesh.position.x,mesh.position.z)) {
+        mesh.position.x=x; mesh.position.z=z;
+        cup.vx=cup.vz=0;
+      } else if (!cup.hit) {
+        const npc = npcList.find(n => mesh.position.y > n.y+0.1 && mesh.position.y < n.y+1.85 &&
+          distToSegment2D(n.curX,n.curZ,x,z,mesh.position.x,mesh.position.z)<0.32);
+        if (npc) {
+          npc.fallTimer=2.1; cup.hit=true;
+          cup.vx*=0.12; cup.vz*=0.12; cup.vy=-1;
+        }
+      }
+      if (mesh.position.y > cup.floorY + 0.03) continue;
+      if (cup.paper) {
+        mesh.position.y=cup.floorY+0.035;
+        cup.age+=dt;
+        cup.hit=true; cup.vx=cup.vz=cup.vy=0;
+        if (cup.age>1.8) {scene.remove(mesh); tossedCups.splice(i,1);}
+        continue;
+      }
+      const ceramic = mesh.children[0].material;
+      mesh.clear();
+      mesh.rotation.set(0, 0, 0);
+      mesh.position.y = cup.floorY + 0.015;
+      for (let j = 0; j < 7; j++) {
+        const angle = j * 2.4, radius = 0.035 + j * 0.018;
+        const chip = new THREE.Mesh(new THREE.TetrahedronGeometry(0.029), ceramic);
+        chip.scale.set(1, 0.45, 0.7);
+        chip.position.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
+        chip.rotation.y = angle;
+        mesh.add(chip);
+      }
+      cup.broken = true;
+    }
+  }
+
   function update(dt, state, timeSec) {
     if (!renderer || !scene || !camera) return;
+    updatePaper(dt);
+    updateTossedCups(dt);
     _frameCount++;
     lastActiveState = state;
     if (subtitleState.timer > 0) {
@@ -4267,6 +4628,7 @@ window.World3D = (function () {
         } else {
           interiorGroups[fl].visible = fl === _af || (_outdoors && fl === 1);
         }
+        interiorGroups[fl].matrixWorldAutoUpdate = interiorGroups[fl].visible;
       }
     }
     // Wewnętrzne drzwi ukryte na niewidocznych kondygnacjach (drzwi wejściowe f0_exit zawsze widoczne!)
@@ -4302,7 +4664,7 @@ window.World3D = (function () {
       }
       for (let ni = 0; ni < npcList.length; ni++) {
         const npc = npcList[ni];
-        const nf = Math.round(npc.y / FLOOR_H);
+        const nf = npc.walkerFloor ?? Math.round(npc.y / FLOOR_H);
         npc.group.visible = cutsceneCam.floors.includes(nf);
         if (!npc.group.visible) continue;
         updateBlink(npc, timeSec);
@@ -4507,15 +4869,14 @@ window.World3D = (function () {
             const key = `${ev.id}|${curFlTxt}|${dir}|${tr.locked ? 1 : 0}`;
             if (tr.lastKey !== key) {
               tr.lastKey = key;
-              tr.mat.map = makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, tr.locked);
-              tr.mat.needsUpdate = true;
+              replaceSignMap(tr.mat, makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, tr.locked));
             }
           }
         }
       });
       camera.position.set(cutsceneCam.pos[0], cutsceneCam.pos[1], cutsceneCam.pos[2]);
       camera.lookAt(cutsceneCam.look[0], cutsceneCam.look[1], cutsceneCam.look[2]);
-      renderer.render(scene, camera);
+      renderWorld();
       return;
     }
 
@@ -4539,18 +4900,6 @@ window.World3D = (function () {
       t.pivot.rotation.z = Math.sin(timeSec * 1.15 + t.phase) * 0.045;
       t.pivot.rotation.x = Math.cos(timeSec * 0.8 + t.phase) * 0.03;
     });
-    const y5Steam = 5 * FLOOR_H + 1.55;
-    if (interiorGroups[5] && interiorGroups[5].visible) coffeeSteam.forEach((s) => {
-      const age = (timeSec * 0.45 + s.phase) % 1;
-      s.mesh.position.set(
-        COFFEE_POS.x + Math.sin(timeSec * 2.2 + s.phase * 12) * 0.08,
-        y5Steam + age * 0.72,
-        COFFEE_POS.z - 0.1 + Math.cos(timeSec * 1.8 + s.phase * 9) * 0.05
-      );
-      s.mesh.scale.setScalar(0.55 + age * 1.6);
-      s.mesh.material.opacity = (1 - age) * 0.36;
-    });
-
     const srvAlert = state.crisisActive || state.tickets.some((t) => t.category === "server");
     if (interiorGroups[5] && interiorGroups[5].visible) serverLeds.forEach((led, i) => {
       const blink = Math.sin(timeSec * (srvAlert ? 14 : 4.5) + i * 1.9) > -0.25;
@@ -4577,28 +4926,32 @@ window.World3D = (function () {
     // Drzwi obrotowe: gracz otwiera/zamyka ręcznie przyciskiem [E]; AI i wysłani bohaterowie otwierają automatycznie!
     _doorIds.forEach((rid) => {
       const d = roomDoors[rid];
-      if (d.locked) { d.pivot.rotation.y = 0; return; }
-      let aiNear = null, best = 999;
-      state.heroes.forEach((h) => {
-        if (h.id === state.selectedHeroId && h.aiPhase !== "walking") return;
-        if (Math.abs(h.y3d - d.y) < 1.4) {
-          const dist = Math.hypot(h.x3d - d.x, h.z3d - d.z);
-          if (dist < best) { best = dist; aiNear = h; }
-        }
+      d.press = Math.max(0, (d.press || 0) - dt);
+      const lever = Math.sin(Math.PI * d.press / 0.34) * (d.locked ? 0.14 : 0.48);
+      d.handle.rotation[d.rotated ? "x" : "z"] = d.rotated ? -lever : lever;
+      if (d.locked) { d.openAngle = d.pivot.rotation.y = 0; return; }
+      const approaching = (x, z, tx, tz) =>
+        Math.hypot(x - d.x, z - d.z) < 2.25 &&
+        distToSegment2D(d.x, d.z, x, z, tx, tz) < d.openW / 2;
+      const aiNear = state.heroes.some((h) => {
+        const wp = h.waypoints?.[0];
+        return h.aiPhase === "walking" && wp && Math.abs(h.y3d - d.y) < 1.4 &&
+          approaching(h.x3d, h.z3d, wp.x, wp.z);
+      }) || corridorWalkers.some((w) => {
+        const wp = w?.navQueue?.[0];
+        return wp && !(w.talkingToPlayerTimer > 0) && Math.abs(w.y - d.y) < 1.4 &&
+          approaching(w.curX, w.curZ, wp[0], wp[1]);
       });
-      // Spacerowicze / NPC-e wchodzący do WC lub kuchni też płynnie otwierają drzwi!
-      for (let wi = 0; wi < corridorWalkers.length; wi++) {
-        const w = corridorWalkers[wi];
-        if (!w || Math.abs(w.y - d.y) > 1.4) continue;
-        const dist = Math.hypot(w.curX - d.x, w.curZ - d.z);
-        if (dist < best) { best = dist; aiNear = w; }
+      if (d.closedBy) {
+        const h = state.heroes.find((h) => h.id === d.closedBy);
+        if (!h || Math.abs(h.y3d - d.y) >= 1.4 || Math.hypot(h.x3d - d.x, h.z3d - d.z) >= 2.25) d.closedBy = null;
       }
-      if (aiNear && best < 2.25) {
-        d.swingSign = d.inwardSign;
+      if (aiNear && !d.closedBy) {
         d.aiHold = 0.85;
       } else if (d.aiHold > 0) {
         d.aiHold = Math.max(0, d.aiHold - dt);
       }
+      const motionDt = Math.max(0, dt - (d.actionDelay || 0));
       if (d.actionDelay > 0) {
         d.actionDelay = Math.max(0, d.actionDelay - dt);
         if (d.actionDelay <= 0 && d.pendingManual !== undefined) {
@@ -4607,9 +4960,7 @@ window.World3D = (function () {
         }
       }
       d.isOpen = !!d.manualOpen || d.aiHold > 0;
-      const target = d.isOpen ? d.inwardSign * Math.PI * 0.48 : 0;
-      d.openAngle = damp(d.openAngle, target, d.isOpen ? 10 : 8, dt);
-      d.pivot.rotation.y = d.openAngle;
+      advanceDoor(d, state.heroes, motionDt, state.selectedHeroId);
     });
 
     const lampCol = srvAlert && Math.sin(timeSec * 6) > 0.2 ? 0xfca5a5 : 0xf8fafc;
@@ -4649,8 +5000,7 @@ window.World3D = (function () {
           const key = `${ev.id}|${curFlTxt}|${dir}|${tr.locked ? 1 : 0}`;
           if (tr.lastKey !== key) {
             tr.lastKey = key;
-            tr.mat.map = makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, tr.locked);
-            tr.mat.needsUpdate = true;
+            replaceSignMap(tr.mat, makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, tr.locked));
           }
         }
       }
@@ -4660,8 +5010,7 @@ window.World3D = (function () {
         const sk = `${ev.id}|${curFlTxt}|${dir}`;
         if (ev.pScreenLastKey !== sk) {
           ev.pScreenLastKey = sk;
-          ev.pScreenMat.map = makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, false);
-          ev.pScreenMat.needsUpdate = true;
+          replaceSignMap(ev.pScreenMat, makeElevatorTransomTexture(ev.id === 0 ? "A" : "B", curFlTxt, dir, false));
         }
       }
       if (ev.cabButtons && ev.cabButtons.length) {
@@ -4684,8 +5033,7 @@ window.World3D = (function () {
           const tk = `${cb.fl}|${bg}|${bd}|${fg}`;
           if (cb.lastTexKey !== tk) {
             cb.lastTexKey = tk;
-            cb.lblMat.map = makeRoundBadgeTexture(String(cb.fl), bg, fg, bd, 72);
-            cb.lblMat.needsUpdate = true;
+            replaceSignMap(cb.lblMat, makeRoundBadgeTexture(String(cb.fl), bg, fg, bd, 72));
           }
         }
       }
@@ -4695,7 +5043,7 @@ window.World3D = (function () {
       const fl = Number(fk);
       const cp = elevCallPanels[fl];
       if (!cp) return;
-      const hasCall = elevStates.some((es) => (es.queue || []).some((q) => q.fromFloor === fl && (q.isPlayerCall || true)) || (es.stage === "pickup" && es.targetFloor === fl));
+      const hasCall = elevStates.some((es) => (es.queue || []).some((q) => q.fromFloor === fl && q.isPlayerCall));
       const col = hasCall ? 0x10b981 : 0x475569;
       if (cp.led) cp.led.material.color.setHex(col);
       if (cp.upRim) cp.upRim.material.color.setHex(hasCall ? 0x10b981 : 0x475569);
@@ -4712,10 +5060,10 @@ window.World3D = (function () {
     if (serverAnim.fan) {
       serverAnim.fan.rotation.z += dt * (srvBusy ? 18 : 6);
     }
-    const pltBusy = state.heroes.some((h) => h.aiPhase === "working" && h.roomId === "f5_ploter");
+    const pltBusy = state.heroes.find((h) => h.aiPhase === "working" && h.roomId === "f5_ploter");
     if (plotterAnim.paper) {
       const pDir = plotterAnim.local ? 1 : -1;
-      plotterAnim.paper.position.z = pltBusy ? plotterAnim.baseZ + pDir * Math.abs(Math.sin(timeSec * 2.8)) * 0.22 : plotterAnim.baseZ;
+      plotterAnim.paper.position.z = pltBusy ? plotterAnim.baseZ + pDir * Math.floor(Math.min(1, pltBusy.workProgress || 0) * 24) / 24 * 0.22 : plotterAnim.baseZ;
     }
     if (plotterAnim.carriage) {
       plotterAnim.carriage.position.x = plotterAnim.baseX + (pltBusy ? Math.sin(timeSec * 5.2) * 0.92 : 0);
@@ -4780,8 +5128,7 @@ window.World3D = (function () {
       if (npc.bubbleTimer > 0) {
         npc.bubbleTimer -= dt;
         if (npc.bubbleTimer <= 0 && npc.bubbleSprite) {
-          npc.group.remove(npc.bubbleSprite);
-          npc.bubbleSprite = null;
+          removeBubble(npc);
         }
       }
       if (npc.talkAnimTimer > 0) npc.talkAnimTimer = Math.max(0, npc.talkAnimTimer - dt);
@@ -4792,10 +5139,15 @@ window.World3D = (function () {
       if (npc.shoveQuipCooldown > 0) npc.shoveQuipCooldown = Math.max(0, npc.shoveQuipCooldown - dt);
       npc.passTiltTarget = 0;
 
-      const npcFloor = Math.round(npc.y / FLOOR_H);
+      const npcFloor = npc.walkerFloor ?? Math.round(npc.y / FLOOR_H);
       const visibleFloor = npcFloor === activeFloor || (camState.switching && npcFloor === (camState.prevFloor ?? activeFloor)) || (activeFloor === 0 && npc.roomId === "f1_recepcja_kinga");
       if (camState.switching && npc.group) { npc.group.visible = visibleFloor; return; }
       npc.group.visible = visibleFloor;
+      if (npc.fallTimer > 0) {
+        npc.fallTimer = Math.max(0,npc.fallTimer-dt);
+        npc.group.rotation.z = 1.47 * Math.min(1,(2.1-npc.fallTimer)/0.28,npc.fallTimer/0.55);
+        return;
+      }
       if (!visibleFloor) { clearPoseOverlay(npc); return; }
       clearPoseOverlay(npc);
 
@@ -4876,12 +5228,14 @@ window.World3D = (function () {
             const segDx = goalX - npc.curX;
             const segDz = goalZ - npc.curZ;
             if (Math.abs(segDx) > Math.abs(segDz) + 0.5 && (Math.abs(wp[1] - 4.8) < 0.3 || Math.abs(wp[1] + 4.8) < 0.3)) {
-              goalZ += segDx > 0 ? 0.32 : -0.32;
+              goalZ += Math.max(-1, Math.min(1, segDx / 1.2)) * 0.27;
             } else if (Math.abs(segDz) > Math.abs(segDx) + 0.5 && Math.abs(wp[0] + 0.35) < 0.3) {
               goalX += segDz > 0 ? -0.24 : 0.24;
             }
           }
-          const arrDist = (npc.navQueue.length === 1 && npc.activity === "coffee" && npc.subPhase === "to_sip" && npc.sipUsedChair) ? 0.14 : 0.34;
+          const atStall = npc.subPhase === "enter_stall" || npc.subPhase === "exit_stall";
+          const atChair = npc.navQueue.length === 1 && npc.subPhase === "to_sip" && npc.sipUsedChair;
+          const arrDist = atStall ? 0.10 : atChair ? 0.14 : 0.34;
           if (Math.hypot(wp[0] - npc.curX, wp[1] - npc.curZ) < arrDist) {
             npc.navQueue.shift();
             // Dotarł do punktu pośredniego — przełącz fazę akcji!
@@ -4898,7 +5252,7 @@ window.World3D = (function () {
                     state.heroes.some((h) => h.isSitting && h.seatInfo && h.seatInfo.id === sc.seatId) ||
                     corridorWalkers.some((w) => w !== npc && w.isSeatedNow && w.walkerFloor === flW && Math.hypot(w.curX - sc.x, w.curZ - sc.z) < 0.5)
                   );
-                  if (npc.sipUsedChair && sc && !seatTakenNow) {
+                  if (npc.sipUsedChair && sc && !seatTakenNow && clearPath(flW, npc.curX, npc.curZ, sc.x, sc.z)) {
                     npc.subPhase = "sip";
                     npc.actionTimer = 6.5 + Math.random() * 4.5;
                     if (npc.cupProp) npc.cupProp.visible = true;
@@ -4924,9 +5278,31 @@ window.World3D = (function () {
                 }
               } else if (npc.activity === "toilet") {
                 if (npc.subPhase === "to_stall" && npc.actData) {
+                  const stall = npc.usedStall;
+                  if (!stall || stall.occupant || state.heroes.some(h => h.floor === flW && Math.abs(h.x3d-stall.x)<0.48 && Math.abs(h.z3d-stall.z)<0.85)) {
+                    _assignWalkerGoal(npc, flW, "glance");
+                    return;
+                  }
+                  stall.occupant = npc.name;
+                  stall.open = true;
+                  stall.dirtyTimer = 2;
+                  npc.usedStall = stall;
+                  npc.subPhase = "enter_stall";
+                  npc.navQueue = [[stall.x, stall.z + 1.12], [stall.x, stall.z-0.18]];
+                } else if (npc.subPhase === "enter_stall") {
+                  npc.curX = npc.usedStall.x;
+                  npc.curZ = npc.usedStall.z - 0.18;
+                  npc.usedStall.open = false;
+                  npc.usedStall.dirtyTimer = 2;
+                  npc.isSeatedNow = true;
                   npc.subPhase = "stall";
                   npc.actionTimer = 3.5 + Math.random() * 2.5;
-                  npc.faceYawTarget = npc.actData.stallYaw;
+                  npc.faceYawTarget = 0;
+                } else if (npc.subPhase === "exit_stall") {
+                  npc.usedStall.occupant = null;
+                  npc.usedStall = null;
+                  npc.subPhase = "to_wash";
+                  npc.navQueue = [npc.actData.mid, npc.actData.sink];
                 } else if (npc.subPhase === "to_wash" && npc.actData) {
                   npc.subPhase = "wash";
                   npc.actionTimer = 3.8;
@@ -4998,10 +5374,13 @@ window.World3D = (function () {
           } else if (npc.activity === "toilet" && npc.actData) {
             if (npc.subPhase === "stall") {
               walkerPose = "toilet_wait";
-              npc.faceYawTarget = npc.actData.stallYaw;
+              npc.faceYawTarget = 0;
               if (npc.actionTimer <= 0) {
-                npc.subPhase = "to_wash";
-                npc.navQueue = [npc.actData.mid, npc.actData.sink];
+                npc.isSeatedNow = false;
+                npc.usedStall.open = true;
+                npc.usedStall.dirtyTimer = 2;
+                npc.subPhase = "exit_stall";
+                npc.navQueue = [npc.actData.stall];
               }
             } else if (npc.subPhase === "wash") {
               walkerPose = "wash_hands";
@@ -5075,7 +5454,7 @@ window.World3D = (function () {
           if (pd > 0.01 && pd < 1.12) {
             const ux = pdx / pd, uz = pdz / pd;
             const sidePush = (1.12 - pd) * 1.15 * dt;
-            pushCorridorWalker(npc, ux * sidePush, uz * sidePush);
+            pushCorridorWalker(npc, (ux - uz * 0.8) * sidePush, (uz + ux * 0.8) * sidePush);
             if (pd < 1.02) npc.passTiltTarget = -Math.sign(ux * Math.cos(npc.curRotY || 0) - uz * Math.sin(npc.curRotY || 0)) || 1;
           }
         }
@@ -5087,6 +5466,7 @@ window.World3D = (function () {
       const dist = Math.hypot(dx, dz);
 
       // Płynny, naturalny ruch NPC-a z omijaniem innych pracowników i twardą ochroną ścian (zero przechodzenia przez ściany!)
+      const startX = npc.curX, startZ = npc.curZ;
       const isNpcWalking = dist > 0.08;
       if (isNpcWalking) {
         const ux = dx / dist, uz = dz / dist;
@@ -5153,31 +5533,51 @@ window.World3D = (function () {
         const nextX = npc.curX + (mx / mLen) * step;
         const nextZ = npc.curZ + (mz / mLen) * step;
         if (npc.isCorridorWalker && !npc.isSeatedNow) {
-          const prevX = npc.curX, prevZ = npc.curZ;
-          if (canWalkerMove(npcFloor, npc.curX, npc.curZ, nextX, nextZ)) {
+          if (canWalkerMove(npcFloor, npc.curX, npc.curZ, nextX, nextZ, npc)) {
             npc.curX = nextX; npc.curZ = nextZ;
-          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.curX + ux * step, npc.curZ + uz * step)) {
+          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.curX + ux * step, npc.curZ + uz * step, npc)) {
             npc.curX += ux * step; npc.curZ += uz * step;
-          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, nextX, npc.curZ)) {
+          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, nextX, npc.curZ, npc)) {
             npc.curX = nextX;
-          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.curX, nextZ)) {
+          } else if (canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.curX, nextZ, npc)) {
             npc.curZ = nextZ;
           } else {
             npc.walkSpeedCur = damp(npc.walkSpeedCur || 0, 0, 12, dt);
           }
           // Anty-utknięcie: jeśli przez > 3.2s brak postępu, przeskocz waypoint lub wylosuj nowy cel!
-          const moved = Math.hypot(npc.curX - prevX, npc.curZ - prevZ);
-          if (moved < 0.004) {
+          const waypoint = npc.navQueue?.[0];
+          if (waypoint !== npc.progressWaypoint) {
+            npc.progressWaypoint = waypoint;
+            npc.bestGoalDist = Infinity;
+            npc.stuckTimer = 0;
+          }
+          const remaining = waypoint ? Math.hypot(npc.curX - waypoint[0], npc.curZ - waypoint[1]) : 0;
+          if (waypoint && remaining > npc.bestGoalDist - 0.08) {
             npc.stuckTimer = (npc.stuckTimer || 0) + dt;
             if (npc.stuckTimer > 3.2) {
               npc.stuckTimer = 0;
-              if (npc.navQueue && npc.navQueue.length > 1) npc.navQueue.shift();
-              else _assignWalkerGoal(npc, flW);
+              // Try a reachable corner around the obstruction before abandoning this route.
+              let detour;
+              for (const width of [0.55, 1, 1.5]) {
+                for (const side of [1, -1]) {
+                  const x = npc.curX - uz * side * width, z = npc.curZ + ux * side * width;
+                  if (canWalkerMove(npcFloor, npc.curX, npc.curZ, x, z, npc) &&
+                      canWalkerMove(npcFloor, x, z, ...waypoint, npc)) {
+                    detour = [x, z];
+                    break;
+                  }
+                }
+                if (detour) break;
+              }
+              if (detour) npc.navQueue.unshift(detour);
+              else if (npc.navQueue && npc.navQueue.length > 1 && canWalkerMove(npcFloor, npc.curX, npc.curZ, npc.navQueue[1][0], npc.navQueue[1][1], npc)) npc.navQueue.shift();
+              else _assignWalkerGoal(npc, npc.walkerFloor);
             }
           } else {
+            npc.bestGoalDist = remaining;
             npc.stuckTimer = 0;
           }
-        } else {
+        } else if (clearPath(npcFloor, npc.curX, npc.curZ, nextX, nextZ)) {
           npc.curX = nextX;
           npc.curZ = nextZ;
         }
@@ -5188,10 +5588,10 @@ window.World3D = (function () {
         if (npc.isCorridorWalker && !npc.isSeatedNow) {
           const dxT = damp(npc.curX, tx, 8, dt);
           const dzT = damp(npc.curZ, tz, 8, dt);
-          if (canWalkerMove(npcFloor, npc.curX, npc.curZ, dxT, dzT)) {
+          if (canWalkerMove(npcFloor, npc.curX, npc.curZ, dxT, dzT, npc)) {
             npc.curX = dxT; npc.curZ = dzT;
           }
-        } else {
+        } else if (clearPath(npcFloor, npc.curX, npc.curZ, tx, tz)) {
           npc.curX = damp(npc.curX, tx, 8, dt);
           npc.curZ = damp(npc.curZ, tz, 8, dt);
         }
@@ -5229,7 +5629,7 @@ window.World3D = (function () {
       const playerNoticed = npc.glanceTimer > 0;
       const trackPlayer = activeHero && activeFloor === npcFloor && (inSameRoom || playerDist < 4.2);
 
-      if (isNpcWalking) {
+      if (isNpcWalking && Math.hypot(npc.curX - startX, npc.curZ - startZ) > dt * 0.08) {
         // Realistyczny krok bez podskakiwania (miednica opada przy kontakcie, kolana z opóźnieniem fazy, miękkie przejścia damp!)
         applyStandPose(npc, npc.y, dt, true);
         const spdRatio = Math.max(0.45, Math.min(1.25, (npc.walkSpeedCur || 1.2) / 1.55));
@@ -5342,13 +5742,8 @@ window.World3D = (function () {
           npc.headGroup.rotation.x = damp(npc.headGroup.rotation.x, -0.18 + Math.sin(timeSec * 0.9 + sd) * 0.04, 6, dt);
           npc.headGroup.rotation.y = damp(npc.headGroup.rotation.y, Math.sin(timeSec * 0.8 + sd) * 0.18, 5, dt);
         } else {
-          // toilet_wait
-          npc.torsoGroup.position.y = damp(npc.torsoGroup.position.y, 0.895 + breath * 0.01, 8, dt);
-          npc.torsoGroup.rotation.x = damp(npc.torsoGroup.rotation.x, 0.02, 8, dt);
-          npc.leftArm.rotation.x = damp(npc.leftArm.rotation.x, -0.08, 8, dt);
-          npc.rightArm.rotation.x = damp(npc.rightArm.rotation.x, -0.08, 8, dt);
-          npc.leftElbow.rotation.x = damp(npc.leftElbow.rotation.x, -0.25, 8, dt);
-          npc.rightElbow.rotation.x = damp(npc.rightElbow.rotation.x, -0.25, 8, dt);
+          applyToiletPose(npc, npc.y, dt, timeSec);
+
         }
       } else if (npc.talkAnimTimer > 0 || npc.talkingToPlayerTimer > 0) {
         // Animacja rozmowy / gestykulacji — siedzący NPC (biurko, konferencja, krzesło w kuchni!) ZOSTAJĄ na krześle!
@@ -5640,7 +6035,7 @@ window.World3D = (function () {
       const activeWalkers = [];
       for (let wi = 0; wi < corridorWalkers.length; wi++) {
         const w = corridorWalkers[wi];
-        if (!w || w.isSeatedNow || w.walkerFloor !== activeFloor) continue;
+        if (!w || w.fallTimer > 0 || w.isSeatedNow || w.walkerFloor !== activeFloor) continue;
         // Auto-uwolnienie jeśli jakikolwiek spacerowicz znalazł się za blisko ściany (< 0.30m)
         const flW = _wallsByFloor[activeFloor];
         if (flW) {
@@ -5661,7 +6056,7 @@ window.World3D = (function () {
         }
         activeWalkers.push(w);
       }
-      const minWW = 0.72;
+      const minWW = 0.54;
       for (let i = 0; i < activeWalkers.length; i++) {
         const a = activeWalkers[i];
         const aStat = _isStationaryWalker(a);
@@ -5691,15 +6086,16 @@ window.World3D = (function () {
             const nx = d > 0.005 ? dx / d : (i % 2 === 0 ? 1 : -1);
             const nz = d > 0.005 ? dz / d : (i % 2 === 0 ? 0 : 1);
             const ov = (minWW - d);
+            const sx = nx - nz * 0.65, sz = nz + nx * 0.65;
             if (!aStat && bStat) {
-              pushCorridorWalker(a, nx * ov * 0.78, nz * ov * 0.78);
+              pushCorridorWalker(a, sx * ov * 0.78, sz * ov * 0.78);
             } else if (aStat && !bStat) {
-              pushCorridorWalker(b, -nx * ov * 0.78, -nz * ov * 0.78);
+              pushCorridorWalker(b, -sx * ov * 0.78, -sz * ov * 0.78);
             } else {
               const ax0 = a.curX, az0 = a.curZ;
               const bx0 = b.curX, bz0 = b.curZ;
-              pushCorridorWalker(a, nx * ov * 0.48, nz * ov * 0.48);
-              pushCorridorWalker(b, -nx * ov * 0.48, -nz * ov * 0.48);
+              pushCorridorWalker(a, sx * ov * 0.48, sz * ov * 0.48);
+              pushCorridorWalker(b, -sx * ov * 0.48, -sz * ov * 0.48);
               const aMoved = Math.hypot(a.curX - ax0, a.curZ - az0);
               const bMoved = Math.hypot(b.curX - bx0, b.curZ - bz0);
               if (aMoved < 0.01 && bMoved < ov * 0.7) pushCorridorWalker(b, -nx * ov * 0.55, -nz * ov * 0.55);
@@ -5728,10 +6124,10 @@ window.World3D = (function () {
           if (d < 0.78) {
             const nx = d > 0.005 ? dx / d : 0;
             const nz = d > 0.005 ? dz / d : 1;
-            const push = Math.max(0.06, 0.80 - d);
+            const push = Math.min(1, 8 * dt) * (0.78 - d);
             // Stojącego i rozmawiającego NPC-a odsuwa dopiero idący gracz/bohater
             if (!aStat || h.isMoving) {
-              pushCorridorWalker(a, nx * push, nz * push);
+              pushCorridorWalker(a, (nx - nz * 0.8) * push, (nz + nx * 0.8) * push);
             }
             if (h.id === state.selectedHeroId) {
               if (h.isMoving) {
@@ -5765,7 +6161,7 @@ window.World3D = (function () {
 
       if (hm.bubbleTimer > 0) {
         hm.bubbleTimer -= dt;
-        if (hm.bubbleTimer <= 0 && hm.bubbleSprite) { hm.group.remove(hm.bubbleSprite); hm.bubbleSprite = null; }
+        if (hm.bubbleTimer <= 0 && hm.bubbleSprite) { removeBubble(hm); }
       }
       if (hm.labelSprite && h.id !== state.selectedHeroId) {
         const hDist = activeHero ? Math.hypot(h.x3d - activeHero.x3d, h.z3d - activeHero.z3d) : 0;
@@ -5943,6 +6339,13 @@ window.World3D = (function () {
         h.interactAnim.timer = Math.max(0, h.interactAnim.timer - dt);
         const ia = h.interactAnim;
         const p = 1 - ia.timer / Math.max(0.1, ia.maxTimer);
+        if (ia.type === "toss_trash" && p >= 0.38 && !ia.tossed) {
+          releasePaper(h, ia.binTarget);
+          ia.tossed = true;
+        }
+        if (ia.timer <= 0 && (ia.type === "drink_coffee" || ia.type === "microwave_take")) {
+          h.heldItem = ia.type === "drink_coffee" ? "cup" : "paper";
+        }
         const sw = Math.sin(p * Math.PI);
         applyStandPose(hm, h.y3d, dt);
         hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 - (ia.type === "drawer_pull" || ia.type === "box_lift" ? sw * 0.08 : 0), 12, dt);
@@ -6074,6 +6477,8 @@ window.World3D = (function () {
             hm.headGroup.rotation.y = damp(hm.headGroup.rotation.y, Math.sin(timeSec * 0.9 + hi) * 0.14, 6, dt);
           }
         }
+      } else if (h.isSitting && h.seatInfo?.stallId) {
+        applyToiletPose(hm, h.y3d, dt, timeSec);
       } else if (h.isSitting) {
         // Realistyczna animacja siedzenia na dowolnym krześle / fotelu przy biurku
         applySitPose(hm, h.y3d, dt);
@@ -6316,7 +6721,7 @@ window.World3D = (function () {
         camState.currentLook.lerp(target, 1 - Math.exp(-5.0 * dt));
         camera.position.copy(camState.currentPos);
         camera.lookAt(camState.currentLook);
-        renderer.render(scene, camera);
+        renderWorld();
         return;
       }
 
@@ -6335,7 +6740,7 @@ window.World3D = (function () {
         }
         camera.position.copy(camState.currentPos);
         camera.lookAt(camState.currentLook);
-        renderer.render(scene, camera);
+        renderWorld();
         return;
       }
 
@@ -6345,8 +6750,12 @@ window.World3D = (function () {
         } else {
           fppApproach.timer -= dt;
           if (fppApproach.hasPos) {
-            activeHero.x3d = damp(activeHero.x3d, fppApproach.targetX, 13, dt);
-            activeHero.z3d = damp(activeHero.z3d, fppApproach.targetZ, 13, dt);
+            const nx = damp(activeHero.x3d, fppApproach.targetX, 13, dt);
+            const nz = damp(activeHero.z3d, fppApproach.targetZ, 13, dt);
+            if (canStandAt(nx, nz, activeHero, state)) {
+              activeHero.x3d = nx;
+              activeHero.z3d = nz;
+            }
           }
           camState.yaw += _wrapAngleDiff(fppApproach.targetYaw, camState.yaw) * (1 - Math.exp(-14 * dt));
           camState.pitch = damp(camState.pitch, fppApproach.targetPitch, 14, dt);
@@ -6453,7 +6862,7 @@ window.World3D = (function () {
     updateFPPView(activeHero, timeSec, mirekSwagCam, taskCamActive);
     renderer.autoClear = false;
     renderer.clear();
-    renderer.render(scene, camera);
+    renderWorld();
     if (fppRig && fppRig.visible && fppScene) {
       fppRig.position.copy(camera.position);
       fppRig.quaternion.copy(camera.quaternion);
@@ -6500,49 +6909,28 @@ window.World3D = (function () {
 
       const distToHit = Math.hypot(hitX - h.x3d, hitZ - h.z3d);
       if (distToHit > maxDist + 0.35) return;
-      if (!hasLineOfSight(d.floor, ox, oz, hitX, hitZ)) return;
+      if (!hasLineOfSight(d.floor, ox, oz, hitX, hitZ, d)) return;
 
       if (t < bestScore) {
         bestScore = t;
-        best = { id, isOpen: d.isOpen, manualOpen: d.manualOpen, locked: d.locked, dist: distToHit };
+        best = { id, isOpen: d.pendingManual ?? d.isOpen, locked: d.locked, dist: distToHit };
       }
     });
     return best;
   }
 
-  function _getDoorHandleWorld(d) {
-    const ang = d.openAngle || 0;
-    const hDist = (d.leafW || 1.3) - 0.15;
-    if (!d.rotated) {
-      return {
-        x: d.pivotX + Math.cos(ang) * hDist,
-        y: d.y + 1.0,
-        z: d.z - Math.sin(ang) * hDist
-      };
-    }
-    return {
-      x: d.x + Math.sin(ang) * hDist,
-      y: d.y + 1.0,
-      z: d.pivotZ + Math.cos(ang) * hDist
-    };
-  }
-
   function toggleDoor(doorId, hero = null) {
     const d = roomDoors[doorId];
     if (!d) return { ok: false, locked: false };
-    const hw = _getDoorHandleWorld(d);
-    if (hero) {
-      const fx = d.rotated ? (hero.x3d >= d.x ? 1 : -1) : 0;
-      const fz = d.rotated ? 0 : (hero.z3d >= d.z ? 1 : -1);
-      startPointApproach(hero, hw.x, hw.y, hw.z, 0.64, fx, fz);
-    }
+    d.press = 0.34;
     if (d.locked) return { ok: false, locked: true };
-    const curTarget = d.pendingManual !== undefined ? d.pendingManual : d.manualOpen;
+    const curTarget = d.pendingManual ?? d.isOpen;
     const willOpen = !curTarget;
-    d.swingSign = d.inwardSign;
-    // Opóźnij ruch skrzydła o 0.22s (otwieranie) / 0.14s (zamykanie), żeby dłoń najpierw złapała za klamkę!
+    // Najpierw naciśnięcie klamki. W ruchu od razu rozpocznij hamowanie.
+    d.closedBy = willOpen ? null : hero?.id;
+    if (!willOpen) d.aiHold = 0;
     d.pendingManual = willOpen;
-    d.actionDelay = willOpen ? 0.22 : 0.14;
+    d.actionDelay = d.openAngle ? 0.001 : 0.16;
     return { ok: true, isOpen: willOpen, locked: false };
   }
 
@@ -6656,37 +7044,24 @@ window.World3D = (function () {
     }
   }
 
-  function canWalkerMove(fl, fromX, fromZ, toX, toZ) {
-    const fake = { floor: fl, y3d: fl * FLOOR_H, activeFlightBase: null, halfFloor: null };
-    if (!canStandAt(toX, toZ, fake, lastActiveState)) return false;
-    const flWalls = _wallsByFloor[fl];
-    if (flWalls) {
-      for (let i = 0; i < flWalls.length; i++) {
-        const w = flWalls[i];
-        if (segIntersect2D(fromX, fromZ, toX, toZ, w.x1, w.z1, w.x2, w.z2)) return false;
-        const dNew = distToSegment2D(toX, toZ, w.x1, w.z1, w.x2, w.z2);
-        if (dNew < 0.34) {
-          const dOld = distToSegment2D(fromX, fromZ, w.x1, w.z1, w.x2, w.z2);
-          // Jeśli już był zbyt blisko ściany, pozwól się OD niej oddalić, ale nie wchodzić głębiej!
-          if (dNew <= dOld + 0.001) return false;
-        }
-      }
-    }
-    return true;
+  function canWalkerMove(fl, fromX, fromZ, toX, toZ, walker) {
+    const fake = { floor: fl, x3d: fromX, z3d: fromZ, y3d: fl * FLOOR_H, activeFlightBase: null, halfFloor: null, isCorridorWalker: true };
+    fake.usedStall = walker?.usedStall;
+    return canStandAt(toX, toZ, fake, lastActiveState);
   }
 
   function pushCorridorWalker(npc, dx, dz) {
-    if (!npc || !npc.isCorridorWalker) return;
-    const fl = Math.round(npc.y / FLOOR_H);
+    if (!npc || !npc.isCorridorWalker || npc.isSeatedNow || npc.fallTimer > 0) return;
+    const fl = npc.walkerFloor ?? Math.round(npc.y / FLOOR_H);
     const nx = npc.curX + dx;
     const nz = npc.curZ + dz;
     // Bezpieczne granice korytarza + twarda kontrola _wallsByFloor: NIGDY nie wpychaj w ścianę!
-    if (canWalkerMove(fl, npc.curX, npc.curZ, nx, nz)) {
+    if (canWalkerMove(fl, npc.curX, npc.curZ, nx, nz, npc)) {
       npc.curX = nx;
       npc.curZ = nz;
-    } else if (canWalkerMove(fl, npc.curX, npc.curZ, nx, npc.curZ)) {
+    } else if (canWalkerMove(fl, npc.curX, npc.curZ, nx, npc.curZ, npc)) {
       npc.curX = nx;
-    } else if (canWalkerMove(fl, npc.curX, npc.curZ, npc.curX, nz)) {
+    } else if (canWalkerMove(fl, npc.curX, npc.curZ, npc.curX, nz, npc)) {
       npc.curZ = nz;
     }
   }
@@ -6702,10 +7077,11 @@ window.World3D = (function () {
     toggleDoor,
     startInteractApproach,
     startPointApproach,
-    canStandAt,
+    clearPath, canStandAt,
     updateStairHeight,
     getRoomAt,
     hitsObjectCollider: (fl, nx, nz) => furnColsByFloor[fl] ? furnColsByFloor[fl].some((c) => nx >= c.minX && nx <= c.maxX && nz >= c.minZ && nz <= c.maxZ) : false,
+    throwHeldItem,
     getNPCs: () => npcList,
     getCollectibles: () => collectibles,
     getElevatorsMeta: () => [{ id: 0, name: "A", zCenter: 1.9 }, { id: 1, name: "B", zCenter: -1.9 }],

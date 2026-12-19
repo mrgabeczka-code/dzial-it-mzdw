@@ -93,7 +93,6 @@
 
   // DOM refs
   const sceneContainer = document.getElementById("scene-container");
-  const freezeBackdrop = document.getElementById("freeze-backdrop");
   const buildingViewport = document.getElementById("building-viewport");
   const crewPanel = document.getElementById("crew-panel");
   const ticketsListEl = document.getElementById("tickets-list");
@@ -185,26 +184,9 @@
     return null;
   }
   let _modalFrameDirty = false;
-  let _freezeCaptured = false;
-  function _captureFreezeBackdrop() {
-    if (!freezeBackdrop || !sceneContainer) return;
-    const cv = sceneContainer.querySelector("canvas");
-    if (!cv || !cv.width || !cv.height) return;
-    try {
-      const url = cv.toDataURL("image/jpeg", 0.86);
-      if (url && url.length > 200) {
-        freezeBackdrop.src = url;
-        freezeBackdrop.classList.remove("hidden");
-        _freezeCaptured = true;
-      }
-    } catch (e) { /* ignore */ }
-  }
-  function _clearFreezeBackdrop() {
-    if (!_freezeCaptured || !freezeBackdrop) return;
-    freezeBackdrop.classList.add("hidden");
-    freezeBackdrop.removeAttribute("src");
-    _freezeCaptured = false;
-  }
+  // While paused the browser composites the last presented WebGL frame.
+  // A resize invalidates that frame. Live conversations still render normally.
+  window.addEventListener("resize", () => { if (state.paused) _modalFrameDirty = true; });
 
   const roomMap = {};
   D.FLOORS.forEach((f) => {
@@ -802,7 +784,6 @@
     else if (!state.bookTab) state.bookTab = state.selectedHeroId || "story";
     state.bookOpen = true;
     state.paused = true;
-    _captureFreezeBackdrop();
     renderBook();
     bookModal.classList.remove("hidden");
     if (SFX.pageFlip) SFX.pageFlip();
@@ -816,7 +797,6 @@
     state.paused = false;
     keysPressed.clear();
     bookModal.classList.add("hidden");
-    _clearFreezeBackdrop();
     syncMusicMuffle();
     updateTrackerHUD();
   }
@@ -1331,7 +1311,6 @@
     state.paused = true;
     state.dialogueOpen = true;
     syncMusicMuffle();
-    _clearFreezeBackdrop();
     _modalFrameDirty = false;
     _activeDlgHero = null;
     _activeDlgNpc = null;
@@ -1425,7 +1404,6 @@
         _activeDlgNpc = null;
       }
       syncMusicMuffle();
-      _clearFreezeBackdrop();
       _dlgChoiceKeys = [];
       _modalFrameDirty = true;
       if (onFinish) onFinish(choice || {});
@@ -1773,7 +1751,7 @@
   const PC_QUEST_IDS = new Set(["q2_kadry", "q2_finanse", "q4_prawne", "q4_audyt", "q4_przetarg", "q5_crisis", "q5_director", "side_ola"]);
 
   function sitHeroOnChair(h, seat, onReady = null) {
-    if (!h || !seat) { if (onReady) onReady(); return false; }
+    if (!h || !seat || !W3D.clearPath(h.floor, h.x3d, h.z3d, seat.x, seat.z)) { if (onReady) onReady(); return false; }
     h.aiPhase = "idle";
     h.isMoving = false;
     h.isSitting = true;
@@ -1797,12 +1775,16 @@
     const s = h.seatInfo;
     h.isSitting = false;
     h.seatInfo = null;
+    if (s?.stallId) {
+      const stall = WorldInteract.getAll().find(o => o.id === s.stallId);
+      if (stall) { stall.occupant = null; stall.open = true; stall.dirtyTimer = 2; }
+    }
     h.pendingSitTimer = 0;
     h.pendingSitCb = null;
     if (s) {
       const fake = { floor: h.floor, y3d: h.y3d, activeFlightBase: null, halfFloor: null };
       const ry = s.rotY || 0;
-      const isFree = (tx, tz) => W3D.canStandAt(tx, tz, fake, state) && (!W3D.hitsObjectCollider || !W3D.hitsObjectCollider(h.floor, tx, tz));
+      const isFree = (tx, tz) => W3D.clearPath(h.floor, h.x3d, h.z3d, tx, tz) && W3D.canStandAt(tx, tz, fake, state) && (!W3D.hitsObjectCollider || !W3D.hitsObjectCollider(h.floor, tx, tz));
       const candidates = [
         [s.standX, s.standZ],
         [s.x + Math.cos(ry) * 0.72, s.z - Math.sin(ry) * 0.72],
@@ -1894,7 +1876,6 @@
 
     const runMinigame = (mgType, choiceRes = {}) => {
       state.paused = true;
-      _captureFreezeBackdrop();
       MG.start(
         mgType,
         {
@@ -1905,7 +1886,6 @@
         },
         (res) => {
           state.paused = false;
-          _clearFreezeBackdrop();
           state.stats.minigamesWon++;
           if (res && res.energyBoost) state.heroes.forEach((hr) => { hr.energy = 100; });
           if (res && res.perfect) state.budget += 15;
@@ -1917,7 +1897,6 @@
         },
         (errMsg) => {
           state.paused = false;
-          _clearFreezeBackdrop();
           state.directorStress = Math.min(100, state.directorStress + 6);
           addLog(`Nie wyszło (${errMsg}) — spokojnie, możesz spróbować ponownie!`, "bad", q.npcName || "Scena");
         }
@@ -2108,7 +2087,7 @@
           pts.push({ x: 0.2, z: 4.8 });
           cx = 0.2; cz = 4.8;
         } else {
-          pts.push({ x: curRoom.doorX, z: curRoom.doorZ });
+          pts.push({ x: curRoom.doorX, z: curRoom.doorZ, exitDoor: true });
           pts.push({ x: curRoom.doorX, z: 4.8 });
           cx = curRoom.doorX; cz = 4.8;
         }
@@ -2489,7 +2468,7 @@
     hero.roomId = t.roomId;
     hero.aiPhase = "working";
     const st = W3D.getTaskStation(t.roomId);
-    if (st) {
+    if (st && W3D.clearPath(hero.floor, hero.x3d, hero.z3d, st.heroX, st.heroZ)) {
       hero.x3d = st.heroX;
       hero.z3d = st.heroZ;
       hero.rotY = st.rotY;
@@ -2887,17 +2866,7 @@
       const dz = npc.curZ - nz;
       const d = Math.hypot(dx, dz);
       if (npc.isCorridorWalker) {
-        // Spacerowicza na korytarzu można lekko popchnąć i łatwo ominąć (ale bohaterowie AI nie mogą w niego wchodzić!)
-        if (d < 0.74 && W3D.pushCorridorWalker) {
-          const ux = d > 0.01 ? dx / d : 0;
-          const uz = d > 0.01 ? dz / d : 1;
-          W3D.pushCorridorWalker(npc, (ux - uz * 0.45) * 0.14, (uz + ux * 0.45) * 0.14);
-          if (selfHero.id === state.selectedHeroId && selfHero.isMoving && W3D.triggerPlayerShove) {
-            W3D.triggerPlayerShove(npc, ux, uz);
-          }
-          const nd = Math.hypot(npc.curX - nx, npc.curZ - nz);
-          if (nd < 0.46) return true;
-        }
+        if (d < 0.42) return true;
         continue;
       }
       if (d < 0.48) {
@@ -2968,10 +2937,11 @@
         const dx = a.x3d - npc.curX;
         const dz = a.z3d - npc.curZ;
         const d = Math.hypot(dx, dz);
-        if (d < 0.80) {
+        const separation = npc.isCorridorWalker ? 0.46 : 0.80;
+        if (d < separation) {
           const nx = d > 0.01 ? dx / d : 0;
           const nz = d > 0.01 ? dz / d : -1;
-          const push = 0.82 - d;
+          const push = separation - d;
           if (canStandAt(a.x3d + nx * push, a.z3d + nz * push, a, true)) {
             a.x3d += nx * push;
             a.z3d += nz * push;
@@ -3128,8 +3098,18 @@
     }
     if (act.type === "interact" && window.WorldInteract) {
       // Zero wymuszonego kręcenia kamerą / przestawiania gracza — akcja działa swobodnie z wygodnej odległości!
+      if (act.item.toiletSeat) {
+        const stall = act.item.obj;
+        const seat = {x:stall.x, z:stall.z-0.18, rotY:0, standX:stall.x, standZ:stall.z+0.38, stallId:stall.id};
+        if (!stall.occupant && sitHeroOnChair(h, seat)) {
+          stall.occupant = h.id;
+          stall.open = false;
+          stall.dirtyTimer = 2;
+        }
+        return true;
+      }
       window.WorldInteract.trigger(act.item.obj, h, {
-        addLog, SFX, state,
+        binIndex: act.item.binIndex, addLog, SFX, state,
         showSpeech: (hid, txt) => W3D.showSpeech3D(hid, txt)
       });
       return true;
@@ -3153,6 +3133,7 @@
       const rider = state.heroes.find((x) => x.id === el.ridingHeroId);
 
       if (el.ridePhase === "idle") {
+        el.passengerIds = [];
         // Usuń przeterminowane zgłoszenia z przodu kolejki FIFO
         while (el.queue.length > 0) {
           const req = el.queue[0];
@@ -3225,6 +3206,13 @@
         el.rideTimer -= dt;
         const req = el.queue[0];
         if (!rider || rider.aiPhase !== "entering_elev" || el.rideTimer <= 0) {
+          if (rider && rider.aiPhase === "entering_elev") {
+            rider.assignedElevIdx = null;
+            rider.isMoving = false;
+            rider.aiPhase = (rider.waypoints && rider.waypoints.length > 0) ? "walking" : "idle";
+          }
+          if (req && !req.isPlayerCall && req.heroId === el.ridingHeroId) el.queue.shift();
+          el.stage = "idle";
           el.ridePhase = "idle";
           el.ridingHeroId = null;
           return;
@@ -3242,6 +3230,10 @@
           el.rideTimer = 1.15;
         }
       } else if (el.ridePhase === "closing") {
+        el.passengerIds = state.heroes.filter((h) =>
+          Math.abs(h.y3d - el.floor * FLOOR_H) < 0.7 &&
+          h.x3d >= -4.45 && h.x3d <= -1.90 && Math.abs(h.z3d - ez) <= 1.28
+        ).map((h) => h.id);
         el.rideTimer -= dt;
         if (el.rideTimer <= 0) el.ridePhase = "moving";
       } else if (el.ridePhase === "moving") {
@@ -3250,15 +3242,19 @@
         // Realistyczna, spokojna prędkość windy z miękkim hamowaniem przy końcu!
         const speedFl = Math.max(0.26, Math.min(0.54, absD * 1.15));
         el.floor += Math.sign(diff) * Math.min(absD, dt * speedFl);
-        if (rider) {
-          rider.y3d = el.floor * FLOOR_H;
-          rider.floor = Math.round(el.floor);
+        for (const passenger of state.heroes) {
+          if ((el.passengerIds || []).includes(passenger.id)) {
+            passenger.y3d = el.floor * FLOOR_H;
+            passenger.floor = Math.round(el.floor);
+          }
         }
         if (Math.abs(el.targetFloor - el.floor) < 0.015) {
           el.floor = el.targetFloor;
-          if (rider) {
-            rider.floor = el.targetFloor;
-            rider.y3d = el.targetFloor * FLOOR_H;
+          for (const passenger of state.heroes) {
+            if ((el.passengerIds || []).includes(passenger.id)) {
+              passenger.floor = el.targetFloor;
+              passenger.y3d = el.targetFloor * FLOOR_H;
+            }
           }
           el.doorsClosed = false;
           el.ridePhase = "opening";
@@ -3382,7 +3378,7 @@
       if (canStandAt(nx, h.z3d, h)) h.x3d = nx;
       if (canStandAt(h.x3d, nz, h)) h.z3d = nz;
       // Jeśli jedzie windą — trzymaj wysokość podłogi dokładnie z kabiną!
-      const ridingEl = state.elevators.find((el) => el.ridePhase !== "idle" && el.ridingHeroId === h.id);
+      const ridingEl = state.elevators.find((el) => el.ridePhase !== "idle" && (el.ridingHeroId === h.id || (el.passengerIds || []).includes(h.id)));
       if (ridingEl) {
         h.y3d = ridingEl.floor * FLOOR_H;
         h.floor = Math.round(ridingEl.floor);
@@ -3414,12 +3410,15 @@
 
   function drinkCoffee() {
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
-    if (!h || state.coffeeCooldown > 0) return;
+    if (!h || !state.running || state.paused || state.dialogueOpen || MG.active || state.bookOpen || h.floor !== 5 ||
+        Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) >= 1.38) return;
+    const machine = WorldInteract.getAll().find(o => o.id === "base501");
+    if (!WorldInteract.trigger(machine, h, { state, SFX, addLog }).pickup) return;
     state.coffeeCooldown = 25;
     h.energy = Math.min(100, h.energy + 35);
     h.buffTimer = 20;
     if (W3D.startPointApproach) W3D.startPointApproach(h, W3D.COFFEE_POS.x, 5 * W3D.FLOOR_H + 1.08, W3D.COFFEE_POS.z, 0.78);
-    h.interactAnim = { type: "drink_coffee", timer: 1.45, maxTimer: 1.45 };
+    h.interactAnim = { type: "drink_coffee", timer: 2.65, maxTimer: 2.65 };
     SFX.success();
     addLog(`☕ ${h.name} wypił Espresso z ekspresu w Bazie IT (+35% Energii, Szybkość x1.4)!`, "good");
   }
@@ -4070,12 +4069,10 @@
         return;
       }
       state.paused = true;
-      _captureFreezeBackdrop();
       MG.start("kinga_chat", {}, (res) => {
         state.paused = false;
         state.dialogueOpen = false;
         keysPressed.clear();
-        _clearFreezeBackdrop();
         state.kingaTalkCooldown = 28;
         if (res.hit) {
           SFX.kingaGossip();
@@ -4158,6 +4155,9 @@
   }
 
   function updateInteractionUI(h) {
+    const heldHint = document.getElementById("held-item-hint");
+    heldHint.classList.toggle("hidden", !h.heldItem);
+    if (h.heldItem) heldHint.textContent = h.heldItem === "cup" ? "[V] Rzuć kubkiem" : "[V] Rzuć papierkiem";
     if (h.id === "mirek" && h.isSmoking) {
       swagOverlay.classList.remove("hidden");
       const exBtn = document.getElementById("btn-exit-swag");
@@ -4170,6 +4170,9 @@
 
     // Ekspres kawy w 501 Baza IT (Piętro 5) — ciasny zasięg < 1.8m
     if (h.floor === W3D.COFFEE_POS.floor && Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) < 1.38 && state.coffeeCooldown <= 0) {
+      const machine = WorldInteract.getAll().find(o => o.id === "base501");
+      btnDrinkCoffee.disabled = machine.pulse > 0;
+      btnDrinkCoffee.textContent = machine.ready ? "[C] Odbierz kawę" : machine.pulse ? "Parzenie…" : "[C] Zaparz kawę";
       coffeePrompt.classList.remove("hidden");
     } else {
       coffeePrompt.classList.add("hidden");
@@ -4228,7 +4231,7 @@
       btnDoorAction.disabled = false;
       btnDoorAction.textContent = nearDoor.locked
         ? "🔒 Drzwi zamknięte"
-        : (nearDoor.manualOpen ? "[E] Zamknij drzwi" : "[E] Otwórz drzwi");
+        : (nearDoor.isOpen ? "[E] Zamknij drzwi" : "[E] Otwórz drzwi");
     } else if (eAct && eAct.type === "interact") {
       doorPrompt.classList.remove("hidden");
       btnDoorAction.disabled = false;
@@ -4347,6 +4350,7 @@
     const dz = tz - h.z3d;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.24) {
+      if (!W3D.canStandAt(tx, tz, h, state)) return false;
       h.x3d = tx;
       h.z3d = tz;
       return true;
@@ -4427,7 +4431,7 @@
       h.x3d = nx;
     } else if (W3D.canStandAt(h.x3d, nz, h, state)) {
       h.z3d = nz;
-    } else {
+    } else if (W3D.canStandAt(h.x3d + ux * step, h.z3d + uz * step, h, state)) {
       h.x3d += ux * step;
       h.z3d += uz * step;
     }
@@ -4440,6 +4444,11 @@
   }
 
   function updateHero(h, dt) {
+    const passengerLift = state.elevators.find((el) => el.ridePhase === "moving" && (el.passengerIds || []).includes(h.id));
+    if (passengerLift && h.id !== state.selectedHeroId && h.id !== passengerLift.ridingHeroId) {
+      h.isMoving = false;
+      return;
+    }
     if (h.cooldown > 0) h.cooldown = Math.max(0, h.cooldown - dt);
     if (h.talkCooldown > 0) h.talkCooldown = Math.max(0, h.talkCooldown - dt);
     if (h.facePlayerTimer > 0) h.facePlayerTimer = Math.max(0, h.facePlayerTimer - dt);
@@ -4589,7 +4598,20 @@
 
     // Płynne ścieżki AI po Budynku C (wymijanie postaci, 2 windy z kolejką FIFO!)
     if (h.aiPhase === "walking" && h.waypoints && h.waypoints.length > 0) {
-      const wp = h.waypoints[0];
+      let wp = h.waypoints[0];
+      // Crowds can push an actor behind the leaf even after the route was planned.
+      // Rejoin the approach from beyond its tip only when both legs are walkable.
+      if (wp.exitDoor && !W3D.clearPath(h.floor, h.x3d, h.z3d, wp.x, wp.z)) {
+        const z = wp.z + Math.sign(h.z3d - wp.z) * 1.85;
+        for (const offset of [0, -0.1, 0.1, -0.2, 0.2]) {
+          const x = wp.x + offset;
+          if (W3D.canStandAt(x, z, h, state) && W3D.canStandAt(wp.x, wp.z, { ...h, x3d: x, z3d: z }, state)) {
+            wp = { x, z };
+            h.waypoints.unshift(wp);
+            break;
+          }
+        }
+      }
       const nearElevWait = wp.action === "wait_elevator" && Math.hypot(h.x3d - wp.x, h.z3d - wp.z) < 1.1;
       if (nearElevWait || moveTowards3D(h, wp.x, wp.z, aiSpeed, dt)) {
         h.waypoints.shift();
@@ -4778,11 +4800,9 @@
         trkArrow.style.transform = `rotate(${(_trkCurAng * 180 / Math.PI).toFixed(1)}deg)`;
       }
       if (state.cutsceneOpen) {
-        _clearFreezeBackdrop();
         updateCutscene(rawDt);
         W3D.update(rawDt, state, elapsedSec);
       } else if (state.dialogueOpen) {
-        _clearFreezeBackdrop();
         const ah = state.heroes.find((x) => x.id === state.selectedHeroId);
         if (_activeDlgHero) {
           _activeDlgHero.talkAnimTimer = Math.max(_activeDlgHero.talkAnimTimer || 0, 1.5);
@@ -4797,7 +4817,6 @@
         }
         W3D.update(rawDt, state, elapsedSec);
       } else if (activePlay) {
-        _clearFreezeBackdrop();
         const dt = rawDt * state.speed;
         updateSimulation(dt);
         uiAccum += rawDt;
@@ -4813,7 +4832,6 @@
         _modalFrameDirty = false;
         modalRenderAccum = 0;
         W3D.update(0.016, state, elapsedSec);
-        if (state.running && !state.dialogueOpen) _captureFreezeBackdrop();
       }
     } catch (err) {
       console.error("LOOP:", err);
@@ -4832,7 +4850,7 @@
       if (state.accessToastTimer <= 0) accessToast.classList.add("hidden");
     }
     if (state.kingaTalkCooldown > 0) state.kingaTalkCooldown = Math.max(0, state.kingaTalkCooldown - dt);
-    if (state.coffeeCooldown > 0) state.coffeeCooldown = Math.max(0, state.coffeeCooldown - dt);
+    state.coffeeCooldown = WorldInteract.getAll().find(o => o.id === "base501")?.cooldown || 0;
     if (state.serverShieldTimer > 0) state.serverShieldTimer = Math.max(0, state.serverShieldTimer - dt);
 
     if (state.storyMode && S) {
@@ -5212,6 +5230,12 @@
     state.auditTimer = 50;
     state.kingaWarningTimer = 38;
     state.coffeeCooldown = 0;
+    for (const device of WorldInteract.getAll()) {
+      if (device.kind === "kitchen_coffee" || device.kind === "microwave") {
+        device.pulse = device.cooldown = device.animDelay = 0;
+        device.ready = device.playerBrew = false;
+      }
+    }
     state.kingaVisionTimer = 0;
     state.kingaVisionRooms = [];
     state.crisisActive = false;
@@ -5485,7 +5509,6 @@
       state.paused = false;
       state.dialogueOpen = false;
       keysPressed.clear();
-      _clearFreezeBackdrop();
     });
     window.addEventListener("blur", () => keysPressed.clear());
 
@@ -5521,6 +5544,10 @@
         }
         return;
       }
+      if (e.code === "KeyV" && !e.repeat && state.running && !state.paused && !MG.active && !state.bookOpen) {
+        W3D.throwHeldItem(state.heroes.find(h => h.id === state.selectedHeroId));
+        return;
+      }
       keysPressed.add(e.code);
       if (e.code === "Tab" && state.running && !MG.active && !state.bookOpen) {
         e.preventDefault();
@@ -5545,7 +5572,7 @@
           closeGTAWheel(false);
           switchActiveHero(hero.id);
         }
-      } else if (e.code === "KeyC" && state.running && !MG.active && !state.bookOpen) {
+      } else if (e.code === "KeyC" && !e.repeat && state.running && !MG.active && !state.bookOpen) {
         const activeHero = state.heroes.find((x) => x.id === state.selectedHeroId);
         if (activeHero && activeHero.floor === W3D.COFFEE_POS.floor && Math.hypot(activeHero.x3d - W3D.COFFEE_POS.x, activeHero.z3d - W3D.COFFEE_POS.z) < 1.38) {
           drinkCoffee();

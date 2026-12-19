@@ -396,6 +396,24 @@ class SoundEngine {
     src.stop(now + duration + 0.02);
   }
 
+  handDryer() {
+    this.init();
+    if (this.muted || !this.ctx || !this.noiseBuf || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    const fan = this.ctx.createBufferSource(), filter = this.ctx.createBiquadFilter(), gain = this.ctx.createGain();
+    fan.buffer = this.noiseBuf;
+    fan.loop = true;
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(600, now);
+    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.18);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.10, now + 0.18);
+    gain.gain.setValueAtTime(0.10, now + 1.32);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+    fan.connect(filter).connect(gain).connect(this.ctx.destination);
+    fan.start(now); fan.stop(now + 1.6);
+  }
+
   click() {
     this._playTone(580, "sine", 0.05, 0.08, 0, 420);
   }
