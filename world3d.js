@@ -33,6 +33,7 @@ window.World3D = (function () {
   let serverAnim = { doorPivot: null, blade: null, baseZ: 0, fan: null };
   let plotterAnim = { paper: null, baseZ: 0, carriage: null, baseX: 0 };
   let npcList = [];
+  let prologueVisitors = [];
   let seatRegistry = [];
   let elevCallPanels = {};
   let corridorWalkers = [];
@@ -1970,6 +1971,23 @@ window.World3D = (function () {
   // --------------------------------------------------------------------------
   // PARTER (0): TYLKO HOL GŁÓWNY (OCHRONA), HOL WIND/SCHODÓW, HOL TYLNY (004)
   // --------------------------------------------------------------------------
+  function setPrologueVisitors(visible) {
+    if (visible && !prologueVisitors.length) {
+      prologueVisitors = [
+        spawnRoomNPC("f0_recepcja", "Wolski", "#1e293b", "#64748b", "#f5cba7", 0, 0, 7.5, 0, 7.5,
+          { seated: false, glasses: true, tie: 0x991b1b, unit: "Dyrekcja" }),
+        spawnRoomNPC("f5_ploter", "Basia", "#be185d", "#451a03", "#fbd3b6", -13.225, 5 * FLOOR_H, 9.5, -13.225, 9.5,
+          { seated: false, female: true, hairStyle: "bun", glasses: true, unit: "Księgowość" })
+      ];
+    }
+    for (const npc of prologueVisitors) {
+      const index = npcList.indexOf(npc);
+      if (visible && index === -1) npcList.push(npc);
+      if (!visible && index !== -1) npcList.splice(index, 1);
+      npc.group.visible = visible;
+    }
+  }
+
   function buildParterFloor() {
     // 1. Hol Główny (001): x: -4.3..+4.3, z: +3.8..+10.8 — ZAMKNIĘTY szczelnie po bokach (BRAK uciętej ściany!)
     addSlab(0, -4.3, 4.3, 3.8, 10.8, MAT.floorLobby);
@@ -4342,6 +4360,7 @@ window.World3D = (function () {
     roomScreens = {};
     taskStations = {};
     npcList = [];
+    prologueVisitors = [];
     seatRegistry = [];
     elevCallPanels = {};
     corridorWalkers = [];
@@ -7175,6 +7194,7 @@ window.World3D = (function () {
     hitsObjectCollider: (fl, nx, nz) => furnColsByFloor[fl] ? furnColsByFloor[fl].some((c) => nx >= c.minX && nx <= c.maxX && nz >= c.minZ && nz <= c.maxZ) : false,
     throwHeldItem,
     getNPCs: () => npcList,
+    setPrologueVisitors,
     getCollectibles: () => collectibles,
     getElevatorsMeta: () => [{ id: 0, name: "A", zCenter: 1.9 }, { id: 1, name: "B", zCenter: -1.9 }],
     getElevCallPanelPos: (fl) => ({ x: -1.472, y: fl * FLOOR_H + 1.24, z: 0.0 }),

@@ -61,6 +61,12 @@ for (const q of S.QUESTS) {
     if (q[key] && !dlg[q[key]]) err(`${at}: ${key} "${q[key]}" nie ma w DIALOGUES`);
   }
   for (const h of q.recommended || []) if (!heroIds.has(h)) err(`${at}: recommended zawiera nieznanego bohatera "${h}"`);
+  if (q.sceneHeroes !== undefined) {
+    if (!Array.isArray(q.sceneHeroes) || !q.roomId) err(`${at}: sceneHeroes wymaga tablicy i roomId`);
+    else for (const h of q.sceneHeroes) {
+      if (!heroIds.has(h)) err(`${at}: sceneHeroes zawiera nieznanego bohatera "${h}"`);
+    }
+  }
   if (q.forbidHeroId && !heroIds.has(q.forbidHeroId)) err(`${at}: forbidHeroId "${q.forbidHeroId}" nieznany`);
   if (q.kind === "dialogue" && !q.dialogueId) err(`${at}: kind=dialogue bez dialogueId`);
   if (q.kind === "minigame" && !q.minigame) err(`${at}: kind=minigame bez pola minigame`);
@@ -70,9 +76,20 @@ for (const q of S.QUESTS) {
 const referencedDialogues = new Set(
   S.QUESTS.flatMap((q) => [q.dialogueId, q.introDialogueId, q.outroDialogueId].filter(Boolean))
 );
+function validateLine(line, at) {
+  if (typeof line === "string") return;
+  if (!line || typeof line !== "object" || typeof line.text !== "string" || !line.text.trim() ||
+      typeof line.speaker !== "string" || !line.speaker.trim()) {
+    err(`${at}: wymagana treść i nazwa rozmówcy`);
+    return;
+  }
+  if (line.avatarHero && !heroIds.has(line.avatarHero)) err(`${at}: avatarHero "${line.avatarHero}" nieznany`);
+}
+
 for (const [id, d] of Object.entries(dlg)) {
   const at = `dialog ${id}`;
   if (!Array.isArray(d.lines) || !d.lines.length) err(`${at}: brak lines`);
+  else d.lines.forEach((line, i) => validateLine(line, `${at}, kwestia #${i + 1}`));
   if (d.avatarHero && !heroIds.has(d.avatarHero)) err(`${at}: avatarHero "${d.avatarHero}" nieznany`);
   if (!referencedDialogues.has(id)) warn(`${at}: żadne zadanie go nie używa`);
   (d.choices || []).forEach((c, i) => {
@@ -81,6 +98,10 @@ for (const [id, d] of Object.entries(dlg)) {
     if (c.requireClue && !clues[c.requireClue]) err(`${cat}: requireClue "${c.requireClue}" nie ma w CLUES`);
     if (c.ending && !endings[c.ending]) err(`${cat}: ending "${c.ending}" nie ma w ENDINGS`);
     if (!c.label) err(`${cat}: brak label`);
+    if (Array.isArray(c.reply)) {
+      if (!c.reply.length) err(`${cat}: pusta odpowiedź`);
+      c.reply.forEach((line, j) => validateLine(line, `${cat}, odpowiedź #${j + 1}`));
+    } else if (c.reply !== undefined) validateLine(c.reply, `${cat}, odpowiedź`);
   });
 }
 

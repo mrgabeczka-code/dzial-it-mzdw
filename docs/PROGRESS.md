@@ -18,6 +18,8 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 1.7 CX — Review etapu: spójność ze scenariuszem, walidator, lista błędów do „Znane błędy”
 - [x] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-20261220-prolog-czarna-lista`
 
+- [x] 1.9 CX — Korekta spójności rozmówców, obecności postaci i opisów scen prologu po zgłoszeniu właściciela
+
 ## Etap 2 — Akt I: Zabezpieczenie systemów bez zacierania śladów
 - [ ] 2.1 CX — `story/akt1.js`: I.01 Kill Switch, I.02 Chirurgiczna izolacja (VLAN i ACL), I.03 Akcja „Szafa” i inwentaryzacja strat (+ wybór I-O2 „Excel ważniejszy niż życie”), I.04 Przejście
 - [ ] 2.2 AG — Minigry/zagadki Aktu I (Kill Switch, VLAN/ACL, szafa) wg opisów scen
@@ -73,6 +75,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - 2026-12-20 [antigravity] 1.6 — Zrobione: podpięto `story/prolog.js` w `index.html`, dodano `availableAfter`/`expiresAfter` (`isSideQuestAvailable`), `conditionalReward`, `setParams` (S=20, M=45), obsługę `GODZINA_ZERO` oraz spoty 3D dla `p01`–`p04` w `_getQuestSpotSpec`; `node --check` i `validate-story.mjs` 0 błędów | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.7 CX` (review etapu Prolog) oraz `2.1 CX` (`story/akt1.js`)
 - 2026-12-20 [codex] 1.7 — Zrobione: porównano P.01–P.04 ze scenariuszem, walidator 0 błędów; w Chrome sprawdzono przyciski kampanii i symulacji oraz przejścia przez interakcję G z pozycji ustawionych przy celach, z pominięciem zgłoszeń, z E01 i bez, a także z samym B lub C. Potwierdzono Z+5, M+3 za B i C razem, D+3 tylko po sprawdzeniu kalendarza, godziny 08:05/09:12/09:19 i S=20/M=45 po P.04. Rozbieżności wpisano w „Znanych błędach” | Pliki: `docs/PROGRESS.md` | Dalej: poprawki silnika i świata po stronie AG, 2.1 CX (Akt I)
 - 2026-12-20 [codex] 1.8 — Zrobione: za zgodą właściciela zamknięto etap 1 i oznaczono punkt przywracania `punkt-20261220-prolog-czarna-lista`; walidator 0 błędów, w Chrome potwierdzono przejście prologu i start symulacji | Pliki: `docs/PROGRESS.md` | Dalej: 2.1 CX (Akt I) oraz poprawki usterek zapisanych w „Znanych błędach”
+- 2026-12-20 [codex] 1.9 — Zrobione: po zgodzie właściciela poprawiono przypisanie kwestii, portretów i animacji, obsadę scen P.01–P.04, obecność Wolskiego i Basi, intro i notatnik; doprecyzowano opisy przejść i zgłoszeń. Chrome sprawdził naturalny start odprawy w 501, obsadę i kolejność głosów, obie opcje kalendarza i przejście bez zgłoszeń; walidator zwrócił 0 błędów dla obu plików kampanii | Pliki: `story/prolog.js`, `game.js`, `world3d.js`, `index.html`, `tools/validate-story.mjs`, `docs/PROGRESS.md` | Dalej: 2.1 CX; fizyczne czynności zgłoszeń i inscenizacja P.04 według listy poniżej
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->
@@ -91,3 +94,4 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [Prolog, AG] Znaczniki P.02 i P.02A są kierowane do NPC Wolski i Basia, których obecna mapa nie zawiera. W efekcie renderer pomija te znaczniki. Sam przycisk [G] pojawia się przy punktach zadań w 001 i 502 (`game.js:1179`, `game.js:1259`, `world3d.js:6742`).
 - [Prolog, AG] Zgłoszenia P.02 A–C kończą się w oknie dialogowym. Sceneria 502 i 520 daje punkty wejścia, ale czynności przy drukarce, rzutniku i kablach są opisane, a kalendarz bada się wyborem dialogowym (`story/prolog.js:150`).
 - [Prolog, AG] Po P.04 pojawia się komunikat z tytułem, a S i M mają wartości ze scenariusza. Brakuje cięcia na czerń i scenicznego przejścia do kryzysu, w tym wejścia Maćka 2 do szafy, które istnieje w dialogu jako opis. Przegląd nie stwierdził uruchomienia osobnego trybu kryzysu kampanii. Stary stan symulacji `crisisActive` pozostaje wyłączony (`game.js:1677`, `story/prolog.js:212`).
+- [Prolog, 1.9] Zamknięto część usterek z listy: kampania zaczyna się o 08:05 bez starego intro, nagłówek notatnika jest aktualny, znaczniki P.02 i P.02A mają przypisanych obecnych w świecie NPC. Pozostałe odwołania do starych przerywników przy przejściach między aktami nadal wymagają sprawdzenia wraz z Aktem I.

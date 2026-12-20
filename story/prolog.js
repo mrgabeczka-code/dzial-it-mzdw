@@ -1,5 +1,9 @@
 // Prolog według scen P.01–P.04 scenariusza 4.5.
 (function (S) {
+  const narration = (text) => ({ speaker: "Narrator", text });
+  const heroLine = (avatarHero, speaker, text) => ({ avatarHero, speaker, text });
+  const npcLine = (speaker, text) => ({ speaker, text });
+
   S.QUESTS.push(
     {
       id: "p01",
@@ -14,6 +18,7 @@
       actionLabel: "Zacznij odprawę",
       kind: "dialogue",
       dialogueId: "dlg_p01",
+      sceneHeroes: ["maciek", "daniel", "mirek", "jacek", "maciek2"],
       next: ["p02"]
     },
     {
@@ -25,10 +30,11 @@
       npcName: "Wolski",
       locationHint: "001 Hol główny, parter",
       headline: "Trzy zwykłe sprawy",
-      summary: "Sprawdź poranne zgłoszenia albo idź dalej. W holu przy automacie z kawą zatrzymuje cię dyrektor Wolski.",
+      summary: "Jeśli chcesz, zajmij się porannymi zgłoszeniami. Potem podejdź do dyrektora Wolskiego przy automacie z kawą w holu.",
       actionLabel: "Porozmawiaj z Wolskim",
       kind: "dialogue",
       dialogueId: "dlg_p02",
+      sceneHeroes: ["maciek2"],
       next: ["p03"],
       advanceTime: 9 * 60 + 12,
       // Do obsłużenia w 1.6: premia łączna za B i C, rozliczana raz przy zamknięciu P.02.
@@ -80,6 +86,7 @@
       actionLabel: "Sprawdź oznaczenia",
       kind: "dialogue",
       dialogueId: "dlg_p02c",
+      sceneHeroes: ["mirek", "maciek2"],
       availableAfter: "p01",
       expiresAfter: "p02"
     },
@@ -96,6 +103,7 @@
       actionLabel: "Sprawdź, co widzi Jacek",
       kind: "dialogue",
       dialogueId: "dlg_p03",
+      sceneHeroes: ["jacek", "daniel"],
       next: ["p04"],
       advanceTime: 9 * 60 + 19
     },
@@ -112,6 +120,7 @@
       actionLabel: "Zareaguj na awarię",
       kind: "dialogue",
       dialogueId: "dlg_p04",
+      sceneHeroes: ["daniel", "mirek", "jacek", "maciek2"],
       // Efekty obecnego silnika dla wartości początkowych. Scena docelowo ustawia S i M bezwzględnie.
       reward: { S: -50, M: -25 },
       setParams: { S: 20, M: 45 },
@@ -126,13 +135,13 @@
       unit: "Dział IT",
       avatarHero: "daniel",
       lines: [
-        "08:05. Pachnie tanią kawą i mokrym asfaltem. Na monitorze czekają „Internet nie działa” od trzech tygodni, „Mysz sama się rusza” i „Drukarka udaje, że mnie nie zna”.",
-        "Na szafie wisi krzywa kartka: „NIE CHOWAĆ TU ZŁOMU. MACIEK 2, TO DO CIEBIE”.",
-        "Mirek: Kto zmienił nazwę sieciową drukarki w 502 na „Skarbonka”?",
-        "Maciek 2: To nie ja. Ja bym wpisał „Niszczarka budżetu”.",
-        "Jacek: Jak skończycie audyt nazewnictwa, mam tu trzydzieści alertów SNMP z urządzenia, które od pół roku leży w magazynie bez zasilacza.",
-        "Daniel: Dzień dobry, panowie. Kawa jest, tickety są, audyt za dwie godziny. Na razie nikt nie umiera, więc proszę bez rewolucji.",
-        "Maciek 2 proponuje zakład o kawę. Wygrywa ten, kto pierwszy zamknie trzy poranne zgłoszenia."
+        narration("08:05. Pachnie tanią kawą i mokrym asfaltem. Na monitorze czekają „Internet nie działa” od trzech tygodni, „Mysz sama się rusza” i „Drukarka udaje, że mnie nie zna”."),
+        narration("Na szafie wisi krzywa kartka: „NIE CHOWAĆ TU ZŁOMU. MACIEK 2, TO DO CIEBIE”."),
+        heroLine("mirek", "Mirek", "Kto zmienił nazwę sieciową drukarki w 502 na „Skarbonka”?"),
+        heroLine("maciek2", "Maciek 2", "To nie ja. Ja bym wpisał „Niszczarka budżetu”."),
+        heroLine("jacek", "Jacek", "Jak skończycie audyt nazewnictwa, mam tu trzydzieści alertów SNMP z urządzenia, które od pół roku leży w magazynie bez zasilacza."),
+        heroLine("daniel", "Daniel", "Dzień dobry, panowie. Kawa jest, tickety są, audyt za dwie godziny. Na razie nikt nie umiera, więc proszę bez rewolucji."),
+        heroLine("maciek2", "Maciek 2", "Zakład o kawę? Wygrywa ten, kto pierwszy zamknie trzy poranne zgłoszenia.")
       ],
       choices: [{ label: "Sprawdź zgłoszenia i mapę pięter", tone: "Odprawa" }]
     },
@@ -140,34 +149,39 @@
       speaker: "Wolski",
       unit: "Dyrekcja",
       lines: [
-        "Wolski zatrzymuje cię przy automacie z kawą.",
-        "Wolski: Dzisiaj posiedzenie. Nie chcę, żeby ktoś was gonił z podpisami bez podstaw. Jak zobaczycie ryzyko, zgłaszajcie wprost.",
-        "Maciek 2: To ja zgłaszam, że automat zjadł mi piątaka.",
-        "Wolski: To akurat sprawa dla rady nadzorczej."
+        narration("Wolski zatrzymuje cię przy automacie z kawą."),
+        npcLine("Wolski", "Dzisiaj posiedzenie. Nie chcę, żeby ktoś was gonił z podpisami bez podstaw. Jak zobaczycie ryzyko, zgłaszajcie wprost."),
+        heroLine("maciek2", "Maciek 2", "To ja zgłaszam, że automat zjadł mi piątaka."),
+        npcLine("Wolski", "To akurat sprawa dla rady nadzorczej.")
       ],
-      choices: [{ label: "Zakończ poranne zgłoszenia", tone: "Dalej" }]
+      choices: [{ label: "Zakończ rozmowę z Wolskim", tone: "Dalej" }]
     },
     dlg_p02a: {
       speaker: "Basia",
       unit: "Księgowość",
       lines: [
-        "Basia nie może wydrukować zestawienia kosztów F-042. W kolejce wciąż widać wydruk, a pokrywa podajnika jest niedomknięta."
+        narration("Basia nie może wydrukować zestawienia kosztów F-042. W kolejce wciąż widać wydruk, a pokrywa podajnika jest niedomknięta.")
       ],
       choices: [{
         label: "Sprawdź kolejkę, domknij pokrywę i wznów bufor",
         tone: "Naprawa",
         flag: "F042_WYDRUK",
-        reply: "Basia: Wydrukowało? Matko, cud!\nMaciek 1: Nie cud, pani Basiu, tylko niedomknięta pokrywa.\nBasia: To wpisz w systemie, że pokrywa czyni cuda. Jak zwykle ratujecie mi życie.\nBasia chowa wydruk F-042 do teczki."
+        reply: [
+          npcLine("Basia", "Wydrukowało? Matko, cud!"),
+          heroLine("maciek", "Maciek 1", "Nie cud, pani Basiu, tylko niedomknięta pokrywa."),
+          npcLine("Basia", "To wpisz w systemie, że pokrywa czyni cuda. Jak zwykle ratujecie mi życie."),
+          narration("Basia chowa wydruk F-042 do teczki.")
+        ]
       }]
     },
     dlg_p02b: {
       speaker: "Kinga",
       unit: "Recepcja",
       lines: [
-        "Kinga prosi o sprawdzenie rzutnika przed prezentacją. Po sprawdzeniu sprzętu wracasz do recepcji.",
-        "Kinga: Słuchaj, a Daniel dzisiaj zostaje do końca dnia?",
-        "Maciek 1: Coś się dzieje? Chcesz zgłosić awarię?",
-        "Kinga: Nie, skąd. Dyrektor Wolski pytał, czy cały wasz dział jest dziś na miejscu."
+        narration("Kinga prosi o sprawdzenie rzutnika przed prezentacją. Po sprawdzeniu sprzętu wracasz do recepcji."),
+        npcLine("Kinga", "Słuchaj, a Daniel dzisiaj zostaje do końca dnia?"),
+        heroLine("maciek", "Maciek 1", "Coś się dzieje? Chcesz zgłosić awarię?"),
+        npcLine("Kinga", "Nie, skąd. Dyrektor Wolski pytał, czy cały wasz dział jest dziś na miejscu.")
       ],
       choices: [
         {
@@ -176,7 +190,9 @@
           clue: "E01",
           // Obecny unlockClue nie nalicza D. Przy wdrożeniu L4 karta zastąpi ten dodatek.
           reward: { D: S.CLUES.E01.value },
-          reply: "„Audyt, 10:00” oraz „Okno serwisowe K-17, 08:30”. Przy oknie nie wpisano nazwiska technika ani akceptacji IT."
+          reply: [
+            narration("„Audyt, 10:00” oraz „Okno serwisowe K-17, 08:30”. Przy oknie nie wpisano nazwiska technika ani akceptacji IT.")
+          ]
         },
         { label: "Zamknij zgłoszenie", tone: "Dalej" }
       ]
@@ -186,14 +202,16 @@
       unit: "Serwerownia",
       avatarHero: "mirek",
       lines: [
-        "Mirek prosi o zinwentaryzowanie trzech nieopisanych kabli przy szafie R2.",
-        "Maciek 2: R2-P14 to szafa R2, port 14 na patchpanelu.",
-        "Mirek: Na naklejce masz całą prawdę o sieci. Tylko w tym budynku nikt nie umie czytać ze zrozumieniem."
+        narration("Mirek prosi o zinwentaryzowanie trzech nieopisanych kabli przy szafie R2."),
+        heroLine("maciek2", "Maciek 2", "R2-P14 to szafa R2, port 14 na patchpanelu."),
+        heroLine("mirek", "Mirek", "Na naklejce masz całą prawdę o sieci. Tylko w tym budynku nikt nie umie czytać ze zrozumieniem.")
       ],
       choices: [{
         label: "Zapisz oznaczenia trzech kabli",
         tone: "Inwentaryzacja",
-        reply: "Maciek 2: Zgłoszenie zamknięte. Umiejętność czytania wdrożona na produkcję."
+        reply: [
+          heroLine("maciek2", "Maciek 2", "Zgłoszenie zamknięte. Umiejętność czytania wdrożona na produkcję.")
+        ]
       }]
     },
     dlg_p03: {
@@ -201,11 +219,11 @@
       unit: "Serwerownia",
       avatarHero: "jacek",
       lines: [
-        "09:12. Na tablicy ogłoszeń wisi komunikat: „NADZWYCZAJNE POSIEDZENIE WS. REORGANIZACJI — DZIŚ, 17:00”. Spod niego wystaje oderwany róg kartki z nagłówkiem „Ocena gotowości IT”.",
-        "W serwerowni Jacek patrzy na nieregularne skoki ruchu SMB. Wyglądają jak masowe indeksowanie udziałów. Daniel odkłada słuchawkę.",
-        "Daniel: Wolski dzwonił. Chce do południa raportu gotowości, powiedział, że przyjmie też listę zastrzeżeń. Zobaczymy, czy naprawdę.",
-        "Jacek: Bez wyników audytu? Po tym, jak dwa tygodnie temu obcięli nam okno na aktualizacje?",
-        "Daniel: Nie podpiszę pustego papieru. Jeszcze by mi nad nazwiskiem dopisali, że ręczę własną głową za serwer z 2016 roku."
+        narration("09:12. W drodze do serwerowni mijasz tablicę ogłoszeń. Wisi na niej komunikat: „NADZWYCZAJNE POSIEDZENIE WS. REORGANIZACJI — DZIŚ, 17:00”. Spod niego wystaje oderwany róg kartki z nagłówkiem „Ocena gotowości IT”."),
+        narration("W serwerowni Jacek patrzy na nieregularne skoki ruchu SMB. Wyglądają jak masowe indeksowanie udziałów. Daniel odkłada słuchawkę."),
+        heroLine("daniel", "Daniel", "Wolski dzwonił. Chce do południa raportu gotowości, powiedział, że przyjmie też listę zastrzeżeń. Zobaczymy, czy naprawdę."),
+        heroLine("jacek", "Jacek", "Bez wyników audytu? Po tym, jak dwa tygodnie temu obcięli nam okno na aktualizacje?"),
+        heroLine("daniel", "Daniel", "Nie podpiszę pustego papieru. Jeszcze by mi nad nazwiskiem dopisali, że ręczę własną głową za serwer z 2016 roku.")
       ],
       choices: [{ label: "Wróć do Bazy IT", tone: "Dalej" }]
     },
@@ -214,16 +232,16 @@
       unit: "Dział IT",
       avatarHero: "daniel",
       lines: [
-        "09:19. Radio milknie. Na ekranach Zabbixa przybywa czerwonych alertów. Rozszerzenia plików zmieniają się na .locked.",
-        "!!! SYSTEM ZABLOKOWANY — DANE ZASZYFROWANE !!!",
-        "TWOJE PLIKI ZNAJDUJĄ SIĘ POD KONTROLĄ ZEWNĘTRZNEJ GRUPY.",
-        "PANEL DESZYFROWANIA: NIEDOSTĘPNY. NIE WYŁĄCZAJ KOMPUTERA.",
-        "OCZEKUJ NA DALSZE INSTRUKCJE. CZAS UCIEKA: 07:41:00",
-        "W Bazie IT dzwonią wszystkie telefony naraz. Basia z księgowości. Kinga z recepcji. Maciek 2 blednie i nie może złapać oddechu.",
-        "Maciek 2: To leci po wszystkim… po księgowości, po udziałach, po całości! Zaraz przyjdą z góry i powiedzą, że to przez nas, że ja coś kliknąłem… To koniec, rozumiecie?!",
-        "Maciek 2 robi trzy kroki do szafy na sprzęt, wchodzi między kartony z kablami i zatrzaskuje drzwiczki.",
-        "Mirek: No cóż. Chyba właśnie dokonał fizycznej segmentacji personelu.",
-        "Daniel: Mirek, daruj sobie. Konkrety! Jacek — zabezpieczasz stan maszyn, Mirek — ograniczasz ruch. Maciek — raport zakresu. Żadnego przypadkowego resetowania urządzeń; jeśli trzeba powstrzymać aktywne szkody, uzgadniamy decyzję i dokumentujemy ją. Najpierw zatrzymujemy krwawienie. Winnych znajdziemy potem."
+        narration("09:19. Radio milknie. Na ekranach Zabbixa przybywa czerwonych alertów. Rozszerzenia plików zmieniają się na .locked."),
+        narration("!!! SYSTEM ZABLOKOWANY — DANE ZASZYFROWANE !!!"),
+        narration("TWOJE PLIKI ZNAJDUJĄ SIĘ POD KONTROLĄ ZEWNĘTRZNEJ GRUPY."),
+        narration("PANEL DESZYFROWANIA: NIEDOSTĘPNY. NIE WYŁĄCZAJ KOMPUTERA."),
+        narration("OCZEKUJ NA DALSZE INSTRUKCJE. CZAS UCIEKA: 07:41:00"),
+        narration("W Bazie IT dzwonią wszystkie telefony naraz. Na helpdesk dzwonią Basia z księgowości i Kinga z recepcji. Maciek 2 blednie i nie może złapać oddechu."),
+        heroLine("maciek2", "Maciek 2", "To leci po wszystkim… po księgowości, po udziałach, po całości! Zaraz przyjdą z góry i powiedzą, że to przez nas, że ja coś kliknąłem… To koniec, rozumiecie?!"),
+        narration("Maciek 2 robi trzy kroki do szafy na sprzęt, wchodzi między kartony z kablami i zatrzaskuje drzwiczki."),
+        heroLine("mirek", "Mirek", "No cóż. Chyba właśnie dokonał fizycznej segmentacji personelu."),
+        heroLine("daniel", "Daniel", "Mirek, daruj sobie. Konkrety! Jacek — zabezpieczasz stan maszyn, Mirek — ograniczasz ruch. Maciek — raport zakresu. Żadnego przypadkowego resetowania urządzeń; jeśli trzeba powstrzymać aktywne szkody, uzgadniamy decyzję i dokumentujemy ją. Najpierw zatrzymujemy krwawienie. Winnych znajdziemy potem.")
       ],
       choices: [
         { label: "Wchodzę w to, tniemy WAN", tone: "Decyzja", flag: "GODZINA_ZERO" },

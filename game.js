@@ -268,6 +268,7 @@
       maciek2: ["f1_recepcja_kinga", "f0_kancelaria", "f2_zamowienia"]
     };
 
+    const openingQuest = state.storyMode && S?.QUESTS[0];
     const storyStarts = {
       maciek: "f5_baza",
       daniel: "f5_baza",
@@ -275,6 +276,9 @@
       mirek: "f0_palarnia",
       maciek2: "f1_recepcja_kinga"
     };
+    if (openingQuest?.sceneHeroes) {
+      for (const id of openingQuest.sceneHeroes) storyStarts[id] = openingQuest.roomId;
+    }
     const usedSpots = [];
     state.heroes = D.HEROES.map((def, idx) => {
       const pool = startPools[def.id] || [def.homeRoom];
@@ -1271,6 +1275,10 @@
     if (q.id === "q3_phone") return { id: q.id, isMain, kind: "pos", x: BAZA_PHONE_POS.x, z: BAZA_PHONE_POS.z, floor: 5, yOff: 1.38 };
     if (q.id === "side_archiwum") return { id: q.id, isMain, kind: "pos", x: 3.55, z: -7.25, floor: 0, yOff: 1.48 };
     if (q.id === "side_jacek_pbs") return { id: q.id, isMain, kind: "pos", x: -12.2, z: -1.6, floor: 5, yOff: 2.35 };
+    if (q.sceneHeroes && !["p02", "p02a"].includes(q.id)) {
+      const target = _getQuestSpotSpec(q);
+      if (target) return { id: q.id, isMain, kind: "pos", ...target };
+    }
     if (q.npcName) return { id: q.id, isMain, kind: "npc", roomId: q.roomId, npcName: q.npcName };
     return null;
   }
@@ -1451,36 +1459,6 @@
     _activeDlgHero = null;
     _activeDlgNpc = null;
     const _ahDlg = state.heroes.find((x) => x.id === state.selectedHeroId);
-    if (dlg.avatarHero && dlg.avatarHero !== state.selectedHeroId) {
-      const spHero = state.heroes.find((x) => x.id === dlg.avatarHero);
-      if (spHero && _ahDlg && spHero.floor === _ahDlg.floor) {
-        spHero.talkAnimTimer = 999;
-        spHero.facePlayerTimer = 999;
-        _activeDlgHero = spHero;
-      }
-    }
-    if (!_activeDlgHero && _ahDlg && !(dlg.speaker || "").toLowerCase().includes("telefon") && W3D.getNPCs) {
-      const npcs = W3D.getNPCs().filter((n) => n && n.floor === _ahDlg.floor);
-      const tokens = (dlg.speaker || "").toLowerCase().split(/[\s.,/]+/).filter((w) => w.length >= 3 && w !== "pan" && w !== "pani" && w !== "koord");
-      let bestNpc = null;
-      let bestScore = Infinity;
-      npcs.forEach((n) => {
-        const d = Math.hypot((n.curX ?? n.x ?? 0) - _ahDlg.x3d, (n.curZ ?? n.z ?? 0) - _ahDlg.z3d);
-        const nm = (n.name || "").toLowerCase();
-        const nameMatch = tokens.some((tk) => nm.includes(tk));
-        if (nameMatch && d < 12 && d * 0.25 < bestScore) {
-          bestScore = d * 0.25;
-          bestNpc = n;
-        } else if (!bestNpc && d < 5.0 && d + 20 < bestScore) {
-          bestScore = d + 20;
-          bestNpc = n;
-        }
-      });
-      if (bestNpc) {
-        _activeDlgNpc = bestNpc;
-        if (W3D.triggerNPCWave) W3D.triggerNPCWave(bestNpc, _ahDlg.x3d, _ahDlg.z3d);
-      }
-    }
     interactPrompt.classList.add("hidden");
     talkPrompt.classList.add("hidden");
     doorPrompt.classList.add("hidden");
@@ -1488,27 +1466,63 @@
     if (storyToast) storyToast.classList.add("hidden");
     const nfb = document.getElementById("npc-focus-badge");
     if (nfb) nfb.classList.add("hidden");
-    const accent = dlg.color || "#38bdf8";
-    dialogueCard.style.setProperty("--dlg-col", accent);
     dialogueCard.style.borderColor = "";
-    dlgSpeaker.textContent = dlg.speaker;
-    dlgUnit.textContent = dlg.unit || "Centrala MZDW";
     if (dlgMood) dlgMood.textContent = dlg.mood || "Rozmowa";
     if (dlgFxRow) { dlgFxRow.classList.add("hidden"); dlgFxRow.innerHTML = ""; }
 
-    const heroDef = dlg.avatarHero ? state.heroes.find((h) => h.id === dlg.avatarHero) : null;
-    if (heroDef) {
-      dlgAvatar.innerHTML = getHeroSVG(heroDef, 68);
-      dlgAvatar.style.borderColor = heroDef.color || accent;
-    } else {
-      const iconMap = { Kinga: "💁‍♀️", "Geodeta Piotr": "👷", "Kadrowa Zofia": "🪪", "Księgowa Ewa": "💼", "Prawnik Beata": "⚖️", "Audytor IOD": "🛡️", "Pan Tomek": "📑", "Dyrektor": "👔", "Ochrona": "👮", "Koord. Ola": "🌐", "Kancelaria": "📦" };
-      const ic = iconMap[dlg.speaker] || (dlg.speaker.includes("Telefon") ? "📞" : "💬");
-      dlgAvatar.innerHTML = ic;
-      dlgAvatar.style.borderColor = accent;
+    const lines = dlg.lines && dlg.lines.length ? dlg.lines : [""];
+    const iconMap = { Kinga: "💁‍♀️", Basia: "💼", Wolski: "👔", "Geodeta Piotr": "👷", "Kadrowa Zofia": "🪪", "Księgowa Ewa": "💼", "Prawnik Beata": "⚖️", "Audytor IOD": "🛡️", "Pan Tomek": "📑", Dyrektor: "👔", Ochrona: "👮", "Koord. Ola": "🌐", Kancelaria: "📦", Narrator: "📄" };
+    let currentSpeaker = null;
+
+    function clearSpeakingActor() {
+      if (_activeDlgHero) {
+        _activeDlgHero.talkAnimTimer = 0;
+        _activeDlgHero.facePlayerTimer = 0;
+        _activeDlgHero = null;
+      }
+      if (_activeDlgNpc) {
+        _activeDlgNpc.talkAnimTimer = 0;
+        _activeDlgNpc.talkingToPlayerTimer = 0;
+        _activeDlgNpc.facePlayerTimer = 0;
+        _activeDlgNpc = null;
+      }
     }
 
-    const lines = dlg.lines && dlg.lines.length ? dlg.lines : [""];
-    const pitch = dlg.voicePitch || 1.0;
+    function renderDialogueLine(line) {
+      const explicitSpeaker = typeof line !== "string";
+      const voice = explicitSpeaker ? line : dlg;
+      const speaker = voice.speaker || "Narrator";
+      const heroDef = state.heroes.find((h) => h.id === voice.avatarHero);
+      const accent = voice.color || heroDef?.color || (explicitSpeaker ? "#38bdf8" : dlg.color || "#38bdf8");
+      const speakerKey = explicitSpeaker ? voice.avatarHero || speaker : dlg;
+      if (speakerKey !== currentSpeaker) {
+        clearSpeakingActor();
+        currentSpeaker = speakerKey;
+        if (heroDef && heroDef !== _ahDlg && heroDef.floor === _ahDlg?.floor) {
+          _activeDlgHero = heroDef;
+        } else if (!heroDef && speaker !== "Narrator" && !speaker.includes("Telefon") && _ahDlg) {
+          const npcs = W3D.getNPCs().filter((npc) => Math.round(npc.y / FLOOR_H) === _ahDlg.floor);
+          const distance = (npc) => Math.hypot(npc.curX - _ahDlg.x3d, npc.curZ - _ahDlg.z3d);
+          if (explicitSpeaker) {
+            _activeDlgNpc = npcs.find((npc) => npc.name === speaker && distance(npc) < 6) || null;
+          } else {
+            const tokens = speaker.toLowerCase().split(/[\s.,/]+/).filter((word) => word.length >= 3 && !["pan", "pani", "koord"].includes(word));
+            const matches = npcs.filter((npc) => distance(npc) < 12 && tokens.some((word) => npc.name.toLowerCase().includes(word)));
+            _activeDlgNpc = (matches.length ? matches : npcs.filter((npc) => distance(npc) < 5))
+              .reduce((nearest, npc) => !nearest || distance(npc) < distance(nearest) ? npc : nearest, null);
+          }
+          if (_activeDlgNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(_activeDlgNpc, _ahDlg.x3d, _ahDlg.z3d);
+        }
+      }
+      dialogueCard.style.setProperty("--dlg-col", accent);
+      dlgSpeaker.textContent = speaker;
+      dlgUnit.textContent = voice.unit || (heroDef ? "Dział IT" : speaker === "Narrator" ? "" : dlg.unit || "Centrala MZDW");
+      dlgAvatar.style.borderColor = heroDef?.color || accent;
+      if (heroDef) dlgAvatar.innerHTML = getHeroSVG(heroDef, 68);
+      else dlgAvatar.textContent = iconMap[speaker] || (speaker.includes("Telefon") ? "📞" : "💬");
+      _runDlgTypewriter(explicitSpeaker ? line.text : line, voice.voicePitch || dlg.voicePitch || 1.0);
+    }
+
     let lineIdx = 0;
 
     function updateDots(activeIdx, isReply = false) {
@@ -1528,17 +1542,7 @@
       dialogueModal.classList.add("hidden");
       state.dialogueOpen = false;
       state.paused = false;
-      if (_activeDlgHero) {
-        _activeDlgHero.talkAnimTimer = 0.6;
-        _activeDlgHero.facePlayerTimer = 1.6;
-        _activeDlgHero = null;
-      }
-      if (_activeDlgNpc) {
-        _activeDlgNpc.talkAnimTimer = 0.6;
-        _activeDlgNpc.talkingToPlayerTimer = 0.6;
-        _activeDlgNpc.facePlayerTimer = 1.6;
-        _activeDlgNpc = null;
-      }
+      clearSpeakingActor();
       syncMusicMuffle();
       _dlgChoiceKeys = [];
       _modalFrameDirty = true;
@@ -1549,7 +1553,9 @@
     function showReplyThenFinish(choice, fxPills) {
       updateDots(lines.length, true);
       dlgStep.textContent = "Reakcja";
-      _runDlgTypewriter(choice.reply, pitch);
+      const replies = Array.isArray(choice.reply) ? choice.reply : [choice.reply];
+      let replyIndex = 0;
+      renderDialogueLine(replies[replyIndex]);
       if (dlgFxRow && fxPills && fxPills.length) {
         dlgFxRow.innerHTML = fxPills.map((p) => `<span class="dlg-fx-pill ${p.cls}">${escapeHtml(p.text)}</span>`).join("");
         dlgFxRow.classList.remove("hidden");
@@ -1565,7 +1571,9 @@
       const go = () => {
         if (_completeDlgTypewriter()) return;
         SFX.click();
-        finishDialogue(choice);
+        replyIndex++;
+        if (replyIndex < replies.length) renderDialogueLine(replies[replyIndex]);
+        else finishDialogue(choice);
       };
       btn.addEventListener("click", go);
       dlgChoices.appendChild(btn);
@@ -1575,7 +1583,7 @@
     function showChoices() {
       updateDots(lines.length - 1);
       dlgStep.textContent = `${lines.length}/${lines.length}`;
-      _runDlgTypewriter(lines[lines.length - 1], pitch);
+      renderDialogueLine(lines[lines.length - 1]);
       if (dlgFxRow) { dlgFxRow.classList.add("hidden"); dlgFxRow.innerHTML = ""; }
       dlgChoices.className = "dlg-choices";
       dlgChoices.innerHTML = "";
@@ -1622,7 +1630,7 @@
       if (lineIdx < lines.length - 1) {
         updateDots(lineIdx);
         dlgStep.textContent = `${lineIdx + 1}/${lines.length}`;
-        _runDlgTypewriter(lines[lineIdx], pitch);
+        renderDialogueLine(lines[lineIdx]);
         if (dlgFxRow) { dlgFxRow.classList.add("hidden"); dlgFxRow.innerHTML = ""; }
         dlgChoices.className = "dlg-choices single-next";
         dlgChoices.innerHTML = "";
@@ -1660,6 +1668,7 @@
   function completeStoryQuest(q, choiceRes = {}) {
     if (!q || state.completedQuests.has(q.id)) return;
     state.completedQuests.add(q.id);
+    if (q.id === "p02") W3D.setPrologueVisitors(false);
     if (q.reward && !q.setParams) applyStoryEffects(q.reward, `quest:${q.id}`);
     if (q.setParams && typeof q.setParams === "object") {
       Object.entries(q.setParams).forEach(([k, v]) => setStoryParam(k, v));
@@ -1990,6 +1999,39 @@
     return `Pokój ${r.num} (${r.floor === 0 ? "Parter" : `${r.floor}p`})`;
   }
 
+  function stageDialogueHeroes(q, player) {
+    if (!q.sceneHeroes || !player) return () => {};
+    const saved = [];
+    for (const id of q.sceneHeroes) {
+      const hero = state.heroes.find((candidate) => candidate.id === id);
+      if (!hero || hero === player) continue;
+      const spot = { floor: player.floor, y3d: player.floor * FLOOR_H, activeFlightBase: null, halfFloor: null };
+      const yaw = W3D.getCameraYaw();
+      let position = null;
+      for (const distance of [1.7, 2.3, 1.15]) {
+        for (const offset of [-0.5, 0.5, 0, -0.95, 0.95, -1.5, 1.5]) {
+          const x = player.x3d - Math.sin(yaw + offset) * distance;
+          const z = player.z3d - Math.cos(yaw + offset) * distance;
+          if (W3D.getRoomAt(x, z, player.floor) === q.roomId &&
+              W3D.hasLineOfSight(player.floor, player.x3d, player.z3d, x, z) &&
+              canStandAt(x, z, { ...spot, id })) {
+            position = { x3d: x, z3d: z, rotY: Math.atan2(player.x3d - x, player.z3d - z) };
+            break;
+          }
+        }
+        if (position) break;
+      }
+      if (!position) continue;
+      const staging = { ...spot, ...position, roomId: q.roomId, aiPhase: "idle", isMoving: false, isSitting: false, isSmoking: false, interactAnim: null };
+      const before = Object.fromEntries(Object.keys(staging).map((key) => [key, hero[key]]));
+      saved.push({ hero, before });
+      Object.assign(hero, staging);
+    }
+    return () => {
+      for (const { hero, before } of saved) Object.assign(hero, before);
+    };
+  }
+
   function startStoryQuest(questId, skipProximity = false) {
     if (!skipProximity && actionBusy(state.heroes.find(h => h.id === state.selectedHeroId))) return;
     if (!state.storyMode || !S || state.cutsceneOpen) return;
@@ -2095,7 +2137,9 @@
     const activeH = state.heroes.find((x) => x.id === state.selectedHeroId);
     const launchBody = () => {
       if (q.kind === "dialogue") {
+        const restoreHeroes = stageDialogueHeroes(q, activeH);
         openDialogue(q.dialogueId, (choiceRes) => {
+          restoreHeroes();
           if (choiceRes && choiceRes.startMinigameType) {
             runMinigame(choiceRes.startMinigameType, choiceRes);
           } else {
@@ -5500,6 +5544,8 @@
     syncMusicMuffle();
 
     W3D.getCollectibles().forEach((c) => (c.collected = false));
+    const startsWithPrologue = state.storyMode && S?.QUESTS[0]?.id === "p01";
+    W3D.setPrologueVisitors(startsWithPrologue);
     initHeroes();
     state.elevators = [
       { floor: 5, targetFloor: 5, doorsClosed: false, ridePhase: "idle", rideTimer: 0, ridingHeroId: null, stage: "idle", queue: [] },
@@ -5524,7 +5570,7 @@
         showStoryToast(`AKT 1 / ${S.ACTS.length}`, act1.title);
         addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
       };
-      if (CS && CS.cs_intro) {
+      if (!startsWithPrologue && CS && CS.cs_intro) {
         playCutscene("cs_intro", showIntroToast);
       } else {
         showIntroToast();
