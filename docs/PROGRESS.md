@@ -16,7 +16,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 1.5 CX — Prolog: `story/prolog.js` — zadania `p01`–`p04` i ich dialogi (scenariusz: P.01 Zaloguj się do rzeczywistości, P.02 Trzy zwykłe sprawy, P.03 Pierwsza rysa, P.04 Godzina zero)
 - [x] 1.6 AG — Test Prologu w grze, poprawki silnika wynikłe z testu (minigry z P.02 itp.)
 - [x] 1.7 CX — Review etapu: spójność ze scenariuszem, walidator, lista błędów do „Znane błędy”
-- [ ] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-RRRRMMDD-prolog-czarna-lista`
+- [x] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-20261220-prolog-czarna-lista`
 
 ## Etap 2 — Akt I: Zabezpieczenie systemów bez zacierania śladów
 - [ ] 2.1 CX — `story/akt1.js`: I.01 Kill Switch, I.02 Chirurgiczna izolacja (VLAN i ACL), I.03 Akcja „Szafa” i inwentaryzacja strat (+ wybór I-O2 „Excel ważniejszy niż życie”), I.04 Przejście
@@ -72,6 +72,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - 2026-12-20 [codex] 1.5 — Zrobione: dodano P.01–P.04, trzy opcjonalne zgłoszenia P.02, dialogi, wybór na godzinę zero i dane skutków; walidator 0 błędów; w Chrome z testowym ładowaniem sprawdzono przejście z pominięciem zgłoszeń oraz z wykonaniem ich z E01 i bez E01 | Pliki: `story/prolog.js`, `docs/PROGRESS.md` | Dalej: 1.6 AG (integracja i test w świecie), 2.1 CX (następnik `i01` dla `p04`)
 - 2026-12-20 [antigravity] 1.6 — Zrobione: podpięto `story/prolog.js` w `index.html`, dodano `availableAfter`/`expiresAfter` (`isSideQuestAvailable`), `conditionalReward`, `setParams` (S=20, M=45), obsługę `GODZINA_ZERO` oraz spoty 3D dla `p01`–`p04` w `_getQuestSpotSpec`; `node --check` i `validate-story.mjs` 0 błędów | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.7 CX` (review etapu Prolog) oraz `2.1 CX` (`story/akt1.js`)
 - 2026-12-20 [codex] 1.7 — Zrobione: porównano P.01–P.04 ze scenariuszem, walidator 0 błędów; w Chrome sprawdzono przyciski kampanii i symulacji oraz przejścia przez interakcję G z pozycji ustawionych przy celach, z pominięciem zgłoszeń, z E01 i bez, a także z samym B lub C. Potwierdzono Z+5, M+3 za B i C razem, D+3 tylko po sprawdzeniu kalendarza, godziny 08:05/09:12/09:19 i S=20/M=45 po P.04. Rozbieżności wpisano w „Znanych błędach” | Pliki: `docs/PROGRESS.md` | Dalej: poprawki silnika i świata po stronie AG, 2.1 CX (Akt I)
+- 2026-12-20 [codex] 1.8 — Zrobione: za zgodą właściciela zamknięto etap 1 i oznaczono punkt przywracania `punkt-20261220-prolog-czarna-lista`; walidator 0 błędów, w Chrome potwierdzono przejście prologu i start symulacji | Pliki: `docs/PROGRESS.md` | Dalej: 2.1 CX (Akt I) oraz poprawki usterek zapisanych w „Znanych błędach”
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->
