@@ -3490,6 +3490,15 @@ window.World3D = (function () {
     });
   }
 
+  function snapHeroMeshesToSpawn(heroes) {
+    for (const hero of heroes) {
+      const mesh = heroMeshes[hero.id];
+      if (!mesh) continue;
+      mesh.group.position.set(hero.x3d, hero.y3d, hero.z3d);
+      mesh.group.rotation.y = hero.rotY;
+    }
+  }
+
   function buildHeroes3D(data) {
     heroMeshes = {};
     data.HEROES.forEach((h) => {
@@ -7195,6 +7204,7 @@ window.World3D = (function () {
     throwHeldItem,
     getNPCs: () => npcList,
     setPrologueVisitors,
+    snapHeroMeshesToSpawn,
     getCollectibles: () => collectibles,
     getElevatorsMeta: () => [{ id: 0, name: "A", zCenter: 1.9 }, { id: 1, name: "B", zCenter: -1.9 }],
     getElevCallPanelPos: (fl) => ({ x: -1.472, y: fl * FLOOR_H + 1.24, z: 0.0 }),

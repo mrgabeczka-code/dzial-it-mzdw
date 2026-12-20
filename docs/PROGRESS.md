@@ -19,6 +19,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-20261220-prolog-czarna-lista`
 
 - [x] 1.9 CX — Korekta spójności rozmówców, obecności postaci i opisów scen prologu po zgłoszeniu właściciela
+- [x] 1.10 CX — Ustawienie zespołu przy starcie i doprecyzowanie wejścia w P.01
 
 ## Etap 2 — Akt I: Zabezpieczenie systemów bez zacierania śladów
 - [ ] 2.1 CX — `story/akt1.js`: I.01 Kill Switch, I.02 Chirurgiczna izolacja (VLAN i ACL), I.03 Akcja „Szafa” i inwentaryzacja strat (+ wybór I-O2 „Excel ważniejszy niż życie”), I.04 Przejście
@@ -76,6 +77,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - 2026-12-20 [codex] 1.7 — Zrobione: porównano P.01–P.04 ze scenariuszem, walidator 0 błędów; w Chrome sprawdzono przyciski kampanii i symulacji oraz przejścia przez interakcję G z pozycji ustawionych przy celach, z pominięciem zgłoszeń, z E01 i bez, a także z samym B lub C. Potwierdzono Z+5, M+3 za B i C razem, D+3 tylko po sprawdzeniu kalendarza, godziny 08:05/09:12/09:19 i S=20/M=45 po P.04. Rozbieżności wpisano w „Znanych błędach” | Pliki: `docs/PROGRESS.md` | Dalej: poprawki silnika i świata po stronie AG, 2.1 CX (Akt I)
 - 2026-12-20 [codex] 1.8 — Zrobione: za zgodą właściciela zamknięto etap 1 i oznaczono punkt przywracania `punkt-20261220-prolog-czarna-lista`; walidator 0 błędów, w Chrome potwierdzono przejście prologu i start symulacji | Pliki: `docs/PROGRESS.md` | Dalej: 2.1 CX (Akt I) oraz poprawki usterek zapisanych w „Znanych błędach”
 - 2026-12-20 [codex] 1.9 — Zrobione: po zgodzie właściciela poprawiono przypisanie kwestii, portretów i animacji, obsadę scen P.01–P.04, obecność Wolskiego i Basi, intro i notatnik; doprecyzowano opisy przejść i zgłoszeń. Chrome sprawdził naturalny start odprawy w 501, obsadę i kolejność głosów, obie opcje kalendarza i przejście bez zgłoszeń; walidator zwrócił 0 błędów dla obu plików kampanii | Pliki: `story/prolog.js`, `game.js`, `world3d.js`, `index.html`, `tools/validate-story.mjs`, `docs/PROGRESS.md` | Dalej: 2.1 CX; fizyczne czynności zgłoszeń i inscenizacja P.04 według listy poniżej
+- 2026-12-20 [codex] 1.10 — Zrobione: wyznaczono osobne miejsca startowe ekipy w 501, zsynchronizowano modele z pozycjami od pierwszego kadru i doprecyzowano godzinę, miejsce i rozpoczęcie odprawy z Danielem; Chrome potwierdził rozstaw, widoczność i przejście P.01 oraz start symulacji, walidator 0 błędów | Pliki: `game.js`, `world3d.js`, `story/prolog.js`, `docs/PROGRESS.md` | Dalej: 2.1 CX (Akt I)
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->

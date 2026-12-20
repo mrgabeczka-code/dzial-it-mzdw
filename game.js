@@ -258,6 +258,15 @@
     }
   }
 
+  // Wolne stanowiska w 501, ustawione w polu widzenia Maćka 1 na początku odprawy.
+  const PROLOGUE_BRIEFING_SPOTS = {
+    maciek: [-17.85, 7.45],
+    daniel: [-20.2, 7.45],
+    mirek: [-21.45, 6.55],
+    jacek: [-22.4, 8.35],
+    maciek2: [-19.9, 8.5]
+  };
+
   function initHeroes() {
     state._coffeeSavedPos = null;
     const startPools = {
@@ -289,7 +298,10 @@
       let sx = room.outdoor ? 12.5 : (room.id === "f1_recepcja_kinga" ? -0.8 : (room.doorX !== undefined ? room.doorX : room.x));
       let sz = room.outdoor ? 22.8 : (room.id === "f1_recepcja_kinga" ? -7.4 : (room.side === "core" ? 1.8 : room.side === "rear_lobby" ? -7.4 : room.side === "lobby" ? 9.5 : 7.6));
 
-      if (!room.outdoor) {
+      const briefingSpot = openingQuest?.id === "p01" ? PROLOGUE_BRIEFING_SPOTS[def.id] : null;
+      if (briefingSpot) {
+        [sx, sz] = briefingSpot;
+      } else if (!room.outdoor) {
         const baseZ = sz;
         const stepZ = room.side === "core" ? -0.9 : 0.85;
         for (let tryN = 0; tryN < 9; tryN++) {
@@ -353,9 +365,13 @@
       const d = state.heroes.find((h) => h.id === "daniel");
       if (m && d && m.floor === d.floor) {
         m.rotY = Math.atan2(d.x3d - m.x3d, d.z3d - m.z3d);
-        d.rotY = Math.atan2(m.x3d - d.x3d, m.z3d - d.z3d);
+        const listeners = openingQuest?.id === "p01" ? state.heroes.filter((h) => h !== m) : [d];
+        for (const listener of listeners) {
+          listener.rotY = Math.atan2(m.x3d - listener.x3d, m.z3d - listener.z3d);
+        }
       }
     }
+    W3D.snapHeroMeshesToSpawn(state.heroes);
     renderCrewPanel();
   }
 
@@ -2005,6 +2021,7 @@
     for (const id of q.sceneHeroes) {
       const hero = state.heroes.find((candidate) => candidate.id === id);
       if (!hero || hero === player) continue;
+      if (q.id === "p01" && detectCurrentRoom(hero.x3d, hero.z3d, hero.floor)?.id === q.roomId) continue;
       const spot = { floor: player.floor, y3d: player.floor * FLOOR_H, activeFlightBase: null, halfFloor: null };
       const yaw = W3D.getCameraYaw();
       let position = null;
@@ -5567,8 +5584,15 @@
       }
       const act1 = S.ACTS[0];
       const showIntroToast = () => {
-        showStoryToast(`AKT 1 / ${S.ACTS.length}`, act1.title);
-        addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
+        if (startsWithPrologue) {
+          const openingQuest = S.QUESTS[0];
+          const scene = `${formatTime(state.gameMinutes)} • ${openingQuest.locationHint}`;
+          showStoryToast(scene, openingQuest.actionLabel);
+          addLog(openingQuest.summary, "info", "Prolog");
+        } else {
+          showStoryToast(`AKT 1 / ${S.ACTS.length}`, act1.title);
+          addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
+        }
       };
       if (!startsWithPrologue && CS && CS.cs_intro) {
         playCutscene("cs_intro", showIntroToast);
