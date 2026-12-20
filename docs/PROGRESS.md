@@ -9,7 +9,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 0.2 WŁ — Decyzje D1–D4 z `docs/ARCHITEKTURA.md` (sekcja 8); zapisz odpowiedzi poniżej w „Decyzje właściciela”
 
 ## Etap 1 — Fundament kampanii i Prolog
-- [ ] 1.1 AG — Weryfikacja `docs/ARCHITEKTURA.md` (tylko czytanie kodu): popraw rzeczy oznaczone [DO WERYFIKACJI], dopisz brakujące punkty zaczepienia (gdzie `story.js` jest używane, gdzie jest zegar, zapis, HUD, NPC). ZERO zmian w kodzie
+- [x] 1.1 AG — Weryfikacja `docs/ARCHITEKTURA.md` (tylko czytanie kodu): popraw rzeczy oznaczone [DO WERYFIKACJI], dopisz brakujące punkty zaczepienia (gdzie `story.js` jest używane, gdzie jest zegar, zapis, HUD, NPC). ZERO zmian w kodzie
 - [ ] 1.2 CX — `story/core.js`: `TITLE`, `ACTS` (godziny i tytuły z scenariusza), `ENDINGS` A–E (wg Aneksu B), `CLUES` E01–E24 (wg Aneksu A, pola `id, icon, title, desc, value, source`); uruchom walidator
 - [ ] 1.3 AG — W `index.html` załaduj `story/core.js` (+ pliki aktów, gdy będą) zamiast `story.js`; tryb kampanii bez losowych ticketów/dni tygodnia (wg D2); sterowanie wg D3
 - [ ] 1.4 AG — Parametry S, D, M, P, Z i relacje (ID, IJ, IM, I2, IK, II, IE) w `state`, nowe klucze w `effects` (`S,D,M,P,Z,rel`), warunki wyborów `requireFlag/requireRel/requireParam`, HUD parametrów (luki L1, L2, L5)
@@ -65,6 +65,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 ## Dziennik
 <!-- najnowsze na dole -->
 - 2026-12-20 [antigravity] 0.1 + 0.2 — Zrobione: utworzono gałąź `czarna-lista` i wpisano zatwierdzone przez właściciela decyzje D1–D4 w `docs/PROGRESS.md` | Pliki: `docs/PROGRESS.md` | Dalej: `1.1 AG` (weryfikacja `docs/ARCHITEKTURA.md`) oraz `1.2 CX` (`story/core.js`)
+- 2026-12-20 [antigravity] 1.1 — Zrobione: zweryfikowano wszystkie punkty `[DO WERYFIKACJI]` w `docs/ARCHITEKTURA.md` (brak `localStorage`/`sessionStorage`, obecność 501 i 523 oraz brak metalowej szafy Maćka 2 w 501) i dopisano sekcję 9 z punktami zaczepienia dla `story.js` oraz luk L1–L12 (bez zmian w kodzie) | Pliki: `docs/ARCHITEKTURA.md`, `docs/PROGRESS.md` | Dalej: `1.2 CX` (`story/core.js`) oraz `1.3 AG` (ładowanie `story/core.js`, tryb kampanii wg D2/D3)
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->

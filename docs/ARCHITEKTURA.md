@@ -1,6 +1,6 @@
 # ARCHITEKTURA — stan istniejącej gry i plan przebudowy pod „Operację Czarna Lista”
 
-Zmiany w tym pliku wymagają zgody właściciela. Rzeczy oznaczone **[DO WERYFIKACJI]** to wnioski z szybkiego przeglądu kodu; agent Antigravity sprawdza je w zadaniu 0.1 i poprawia ten plik.
+Zmiany w tym pliku wymagają zgody właściciela. Punkty zaczepienia i rzeczy wcześniej oznaczone `[DO WERYFIKACJI]` zostały zweryfikowane w zadaniu `1.1 AG` (2026-12-20).
 
 ## 1. Mapa plików (stan z 2026-12-20)
 | Plik | Rozmiar | Rola | Właściciel |
@@ -36,7 +36,7 @@ Walidator `tools/validate-story.mjs` sprawdza referencje (next, dialogi, pokoje,
 ## 3. Stan gry (`state` w `game.js`, ok. linii 23–80)
 Istotne dla fabuły: `serverHealth`, `directorStress`, `auditScore`, `budget`, `gameMinutes`, `selectedHeroId`, `activeMainQuestId`, `trackedQuestId`, `completedQuests` (Set), `clues` (Set), `flags` (Set), `decisions` (tablica), `endingId`, `dialogueOpen`, `cutsceneOpen`, `bookOpen`, `heroes[]` (energia itd.).
 Losowa symulacja pracy działu (do wyłączenia w kampanii): `tickets`, `spawnTimer`, `auditTimer`, `crisisActive/crisisTimer`, `DAYS` (poniedziałek–piątek).
-Zapis gry: nie znaleziono wywołań `localStorage` w `game.js` **[DO WERYFIKACJI]**.
+Zapis gry: zweryfikowano — w żadnym pliku `.js` ani w `index.html` nie ma wywołań `localStorage` ani `sessionStorage` (brak mechanizmu zapisu).
 
 ## 4. Luki: czego scenariusz wymaga, a silnik nie ma (praca Antigravity)
 | # | Wymaganie scenariusza | Stan silnika | Plan |
@@ -49,9 +49,9 @@ Zapis gry: nie znaleziono wywołań `localStorage` w `game.js` **[DO WERYFIKACJI
 | L6 | Zakończenia A–E wg hierarchii z Aneksu B + modyfikatory epilogu | zakończenie wskazuje wybór `ending:` | funkcja wyboru zakończenia z flag i parametrów |
 | L7 | Sterowanie: gracz = Maciek 1, zespół jako NPC | gracz przełącza 5 bohaterów [1–5] | **Decyzja D3** |
 | L8 | Jeden dzień kryzysu, stałe godziny scen | zegar `gameMinutes`, `advanceTime` w zadaniach | tryb kampanii: bez losowych ticketów i dni tygodnia |
-| L9 | Punkty kontrolne po kluczowych węzłach, tryb dostępności | brak zapisu **[DO WERYFIKACJI]** | `save.js` lub sekcja w `game.js` |
+| L9 | Punkty kontrolne po kluczowych węzłach, tryb dostępności | brak zapisu (brak `localStorage`/`sessionStorage` w repo) | `save.js` lub sekcja w `game.js` |
 | L10 | Sekwencje napięcia (włamanie IV.01A–05A: licznik akcji i patroli) | brak | nowy moduł, po Etapie 3 |
-| L11 | NPC: Wolski, Marciniak, Rudzki, Basia, Janusz, Iwona, pani Teresa (jest Kinga) | NPC w `world3d.js` (lista postaci ok. linii 2500, np. „Kadrowa Zofia”) | dodać wyglądy i trasy; ponownie użyć istniejących NPC tam, gdzie pasują |
+| L11 | NPC: Wolski, Marciniak, Rudzki, Basia, Janusz, Iwona, pani Teresa (jest Kinga) | NPC w `world3d.js` (`spawnRoomNPC` L1910, tabela `npcs` L2522–2534, np. „Kadrowa Zofia”) | dodać wyglądy i trasy; ponownie użyć istniejących NPC tam, gdzie pasują |
 | L12 | Nowe minigry/zagadki (Kill Switch, VLAN/ACL, pętla na MikroTiku, logi, artefakty, backupy, obejście RFID, hasło lokalne, kontr-payload i in.) | istnieją: `canon_drag, usb_deploy, tinder_ad, phone_interview, proxmox_drag, papers_3, spot_absurd, crisis_ransomware, director_shield` | AG robi listę z Aneksu C i rozpisuje po aktach |
 
 ## 5. Plan ładowania fabuły (nie ruszamy `story.js`)
@@ -67,7 +67,7 @@ Każdy plik aktu tylko dopisuje do obiektu z `core.js`. Dzięki temu agent pracu
 Nie przebudowujemy budynku. Fabuła zostaje, zmieniają się nazwy miejsc w tekście gry.
 | Scenariusz | Gra (pokój / piętro) | Uwagi |
 |---|---|---|
-| Helpdesk, pokój Daniela, kuchnia, magazyn z metalową szafą (I piętro) | 501 Baza IT (5. piętro) + kuchnia 523 **[DO WERYFIKACJI]** | szafa Maćka 2 do sprawdzenia w 501 **[DO WERYFIKACJI]** |
+| Helpdesk, pokój Daniela, kuchnia, magazyn z metalową szafą (I piętro) | 501 Baza IT (5. piętro) + kuchnia 523 (`f5_kuchnia`) | 501 i 523 istnieją na 5. piętrze (`world3d.js`: `f5_baza` L2493, `f5_kuchnia` L1656). W 501 są 2 biurka, dystrybutor, kontenerek i ekspres, ale **brak metalowej szafy Maćka 2** (do dostawienia albo użycia kontenerka) |
 | Serwerownia (R1–R3, core switch, MikroTik) | 520 Serwerownia (5. piętro) | szafy 42U i MikroTik już są |
 | Ploter/MFP | 502 Ploter | urządzenie MFP z prologu może być ploterem lub drukarką w 502 |
 | Recepcja Kingi, hol | 104 Recepcja Kingi (1. piętro) lub 001 Recepcja (parter) | Kinga w grze siedzi w 104 |
@@ -89,3 +89,19 @@ Bohaterowie w `data.js`: `maciek` (Maciek 1), `maciek2`, `daniel`, `jacek`, `mir
 - **D2.** Losowe tickety, dni tygodnia, budżet i licznik audytu: rekomendacja — w kampanii wyłączone (jeden dzień kryzysu), a stara symulacja zostaje dostępna w trybie bez fabuły.
 - **D3.** Sterowanie: rekomendacja — gracz prowadzi tylko Maćka 1; Daniel, Jacek, Mirek i Maciek 2 to towarzysze sterowani przez grę (scenariusz jest pisany z perspektywy Maćka 1). Alternatywa: zostawić przełączanie bohaterów jak teraz.
 - **D4.** Stara kampania „Operacja Piątek”: rekomendacja — zachować pod tagiem `kampania-operacja-piatek` i w pliku `story.js`, nieużywana.
+
+
+## 9. Zweryfikowane punkty zaczepienia w kodzie (luki L1–L12)
+- **Ładowanie fabuły (`story.js` / `MZDW_STORY`):** `index.html:408–417` (kolejność `<script>`), `game.js:9` (`const S = window.MZDW_STORY;`).
+- **L1 (parametry S, D, M, P, Z):** `state` w `game.js:29–33` (`serverHealth`, `directorStress`, `auditScore`, `budget`), `applyStoryEffects(eff)` w `game.js:992–999`, `updateHUD()` w `game.js:5035–5063`.
+- **L2 (7 relacji):** brak w `state`; do podpięcia w `state` (`game.js:23–85`), `applyStoryEffects(eff)` (`game.js:992–999`) i w renderowaniu wyborów (`game.js:1448–1481`).
+- **L3 (flagi):** `state.flags` (`Set`) w `game.js:72`, ustawiane w wyborach dialogowych (`game.js:1477–1485`).
+- **L4 (dowody E01–E24 i Tablica dowodów):** `state.clues` (`Set`) w `game.js:71`, `unlockClue(clueId)` w `game.js:1001–1013`, `openCluesModal()` w `game.js:5077–5085`, dziennik `openBook()` / `toggleBook()` w `game.js:779–805`. Pokój `501 Baza IT` (`f5_baza`, `world3d.js:2493–2497`).
+- **L5 (warunki wyborów):** `openDialogue` — sprawdzanie `requireClue` i `requireSecret` w `game.js:1448–1465`.
+- **L6 (zakończenia A–E + epilog):** `state.endingId` (`game.js:74`), `triggerStoryEnding(choiceEndingId)` (`game.js:1979–1985`).
+- **L7 (sterowanie: tylko Maciek 1 wg D3):** `state.selectedHeroId` (`game.js:43`), `switchActiveHero(heroId)` (`game.js:807–840`), koło wyboru [Tab] (`gta-wheel-node`, `game.js:466`).
+- **L8 (zegar i tryb kampanii bez losowych ticketów):** `state.gameMinutes` (`game.js:28`), pętla `update` (`game.js:4888–4960` — gałąź `if (state.storyMode && S)` pomija `spawnTimer`, `auditTimer` i tikety, ale przesuwa zegar do `act.timeEnd - 4`), `advanceTime` w `completeStoryQuest` (`game.js:1574–1575`), `updateHUD()` (`game.js:5037–5039`).
+- **L9 (zapis / punkty kontrolne):** brak `localStorage`; punkty zaczepienia: `state` (`game.js:23–85`), reset nowej gry (`game.js:5229–5275`), `openPauseMenu()` (`game.js:5065–5075`).
+- **L10 (sekwencje napięcia):** brak; punkt zaczepienia w `update` wewnątrz `if (state.storyMode && S)` (`game.js:4888–4899`).
+- **L11 (NPC-e):** `spawnRoomNPC` (`world3d.js:1910`), Ochrona (`world3d.js:1999`), Kinga (`world3d.js:2219`), Dyrektor (`world3d.js:2519`), tabela `npcs` (`world3d.js:2522–2534`), Geodeta Piotr (`world3d.js:2514`), Magazynier Zbyszek (`world3d.js:2662`), Archiwista Jan (`world3d.js:2667`), `spawnCorridorWalkers` (`world3d.js:3242`).
+- **L12 (minigry):** `minigames.js:88–113` (13 typów: `canon_drag`, `usb_deploy`, `phone_interview`, `patchpanel`, `tinder_ad`, `smoke_nego`, `proxmox_drag`, `microwave_ups`, `papers_3`, `director_shield`, `spot_absurd`, `kinga_chat`, `crisis_ransomware`); wywołania w `game.js`: `runMinigame` (`game.js:1875–1895`) oraz `MG.start(...)` (`game.js:1877, 2000, 2566, 4102, 5469`).
