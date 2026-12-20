@@ -13,7 +13,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 1.2 CX — `story/core.js`: `TITLE`, `ACTS` (godziny i tytuły z scenariusza), `ENDINGS` A–E (wg Aneksu B), `CLUES` E01–E24 (wg Aneksu A, pola `id, icon, title, desc, value, source`); uruchom walidator
 - [x] 1.3 AG — W `index.html` załaduj `story/core.js` (+ pliki aktów, gdy będą) zamiast `story.js`; tryb kampanii bez losowych ticketów/dni tygodnia (wg D2); sterowanie wg D3
 - [x] 1.4 AG — Parametry S, D, M, P, Z i relacje (ID, IJ, IM, I2, IK, II, IE) w `state`, nowe klucze w `effects` (`S,D,M,P,Z,rel`), warunki wyborów `requireFlag/requireRel/requireParam`, HUD parametrów (luki L1, L2, L5)
-- [ ] 1.5 CX — Prolog: `story/prolog.js` — zadania `p01`–`p04` i ich dialogi (scenariusz: P.01 Zaloguj się do rzeczywistości, P.02 Trzy zwykłe sprawy, P.03 Pierwsza rysa, P.04 Godzina zero)
+- [x] 1.5 CX — Prolog: `story/prolog.js` — zadania `p01`–`p04` i ich dialogi (scenariusz: P.01 Zaloguj się do rzeczywistości, P.02 Trzy zwykłe sprawy, P.03 Pierwsza rysa, P.04 Godzina zero)
 - [ ] 1.6 AG — Test Prologu w grze, poprawki silnika wynikłe z testu (minigry z P.02 itp.)
 - [ ] 1.7 CX — Review etapu: spójność ze scenariuszem, walidator, lista błędów do „Znane błędy”
 - [ ] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-RRRRMMDD-prolog-czarna-lista`
@@ -69,10 +69,14 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - 2026-12-20 [codex] 1.2 — Zrobione: dodano tytuł, 8 części kampanii, 24 wpisy E01–E24 z wariantami punktacji i metadane zakończeń A–E; walidator 0 błędów; Chrome załadował osobno core.js oraz obecną grę bez zgłoszonych błędów | Pliki: `story/core.js`, `docs/PROGRESS.md` | Dalej: 1.3 AG (podłączenie kampanii)
 - 2026-12-20 [antigravity] 1.3 — Zrobione: przełączono `index.html` na `story/core.js` z trybem symulacji bez fabuły (D2), zabezpieczono puste `QUESTS` i `timeEnd === null` oraz ograniczono sterowanie w kampanii do Maćka 1 (D3); `node --check` i `validate-story.mjs` 0 błędów | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.4 AG` (parametry S, D, M, P, Z, relacje, warunki wyborów i HUD) oraz `1.5 CX` (`story/prolog.js`)
 - 2026-12-20 [antigravity] 1.4 — Zrobione: dodano parametry `S, D, M, P, Z` oraz 7 relacji (`ID, IJ, IM, I2, IK, II, IE`) z zakresem 0–100 i jednorazową aplikacją relacji (`appliedRelEffects`), obsługę `effects.S/D/M/P/Z/rel`, warunki wyborów `requireFlag/requireRel/requireParam` oraz HUD kampanii w `index.html`/`game.js` | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.5 CX` (`story/prolog.js`) oraz `1.6 AG` (test Prologu i poprawki silnika)
+- 2026-12-20 [codex] 1.5 — Zrobione: dodano P.01–P.04, trzy opcjonalne zgłoszenia P.02, dialogi, wybór na godzinę zero i dane skutków; walidator 0 błędów; w Chrome z testowym ładowaniem sprawdzono przejście z pominięciem zgłoszeń oraz z wykonaniem ich z E01 i bez E01 | Pliki: `story/prolog.js`, `docs/PROGRESS.md` | Dalej: 1.6 AG (integracja i test w świecie), 2.1 CX (następnik `i01` dla `p04`)
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->
 - [CX → AG] Przy 1.3 uwzględnij `null` w granicach czasu: sprawdzaj, czy `timeEnd` jest liczbą, zanim odejmiesz limit zegara. Wpisy są kolejno numerowane od prologu do epilogu, a przeplatana III.01 pozostaje sceną do osadzenia w Akcie I.
+- [CX → AG] W 1.6 załaduj `story/prolog.js` po `story/core.js` w `index.html`. Uwzględnij okno zgłoszeń `availableAfter` / `expiresAfter` w dostępności i przy uruchamianiu. Po ukończeniu `p02` zastosuj `conditionalReward` tylko przy ukończonych `p02b` i `p02c` (M+3).
+- [CX → AG] Po `p04` użyj `setParams` (S=20, M=45) jako docelowych wartości zamiast zastępczych delt, uruchom pokazanie tytułu i tryb kryzysowy po `GODZINA_ZERO`. Zgłoszenia są teraz scenami dialogowymi. W 1.6 potrzebują testu interakcji ze światem, w tym stanowiska 502, kalendarza w 104 i kabli w 520.
+- [CX → AG] Przy L4 zastąp bezpośrednią premię D+3 w `dlg_p02b` punktacją karty E01. Flaga `F042_WYDRUK` po P.02A służy późniejszej rozmowie z Basią, a przy pominięciu zgłoszenia scena III.05 nadal ma dawać dostęp do kopii.
 
 ## Pytania do właściciela
 <!-- format: - pytanie (agent, data) -->
