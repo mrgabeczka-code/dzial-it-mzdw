@@ -24,7 +24,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 1.12 CX — Ciągłość scen, kamera dialogowa, fotele i celowanie (Codex)
 
 ## Etap 2 — Akt I: Zabezpieczenie systemów bez zacierania śladów
-- [ ] 2.1 CX — `story/akt1.js`: I.01 Kill Switch, I.02 Chirurgiczna izolacja (VLAN i ACL), I.03 Akcja „Szafa” i inwentaryzacja strat (+ wybór I-O2 „Excel ważniejszy niż życie”), I.04 Przejście
+- [x] 2.1 CX — `story/akt1.js`: I.01 Kill Switch, I.02 Chirurgiczna izolacja (VLAN i ACL), I.03 Akcja „Szafa” i inwentaryzacja strat (+ wybór I-O2 „Excel ważniejszy niż życie”), I.04 Przejście
 - [ ] 2.2 AG — Minigry/zagadki Aktu I (Kill Switch, VLAN/ACL, szafa) wg opisów scen
 - [ ] 2.3 AG — Tablica dowodów w pokoju IT: statusy kart, łączenie, kara za pochopne oskarżenie, D z sumy kart (L4)
 - [ ] 2.4 CX — Dowody E01–E24: uzupełnij powiązania i wartości po testach tablicy
@@ -83,8 +83,12 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - 2026-12-20 [codex] 1.11 — Zrobione: przerywniki otwarcia i Godziny zero, odprawa w 501, trasa ekipy do 520, znacznik Daniela, interakcje i śledzenie zgłoszeń, dziennik z mapą i osobną kroniką. Chrome sprawdził trzy warianty prologu i start symulacji, walidator 0 błędów | Pliki: `game.js`, `world3d.js`, `story/prolog.js`, `index.html`, `styles.css`, `docs/PROGRESS.md` | Dalej: 2.1 CX (Akt I)
 - 2026-12-20 [codex] 1.12 — Zrobione: kamera rozmów i ujęcie ekranu 501, obsada przed i po rozmowie, obrót fotela i celowanie w otwarte drzwi. Chrome sprawdził trzy warianty prologu, symulację, fotel i drzwi, walidator 0 błędów | Pliki: `game.js`, `world3d.js`, `world_assets.js`, `world_interact.js`, `story/prolog.js`, `docs/ARCHITEKTURA.md`, `docs/PROGRESS.md` | Dalej: 2.1 CX (Akt I)
 
+- 2026-12-20 [codex] 2.1 — Zrobione: dodano osiem etapów Aktu I wraz z I-O2, dialogi i decyzje I-A/I-B, dowody E02–E04, skutki parametrów i relacji oraz połączenie P.04 z I.01; Chrome załadował akt bez błędów, walidator 0 błędów | Pliki: `story/akt1.js`, `story/prolog.js`, `docs/DANE-AKT1.md`, `docs/PROGRESS.md` | Dalej: 2.2 AG — ładowanie aktu i mechaniki działań
+
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->
+- [CX → AG] W 2.2 załaduj `story/akt1.js` po prologu. Podepnij czynności I.01–I.03 z `docs/DANE-AKT1.md`, ustaw obsadę I.01–I.04 przed podejściem gracza i wyłącz stare `cs_act2` przy przejściu po P.04. Rozlicz odroczone Z−12 i Z−8 jednokrotnie. Przy 2.3 przenieś D z E02/E03 z wyborów na karty dowodów, bez podwójnego punktowania.
+
 - [CX → AG] Przy 1.3 uwzględnij `null` w granicach czasu: sprawdzaj, czy `timeEnd` jest liczbą, zanim odejmiesz limit zegara. Wpisy są kolejno numerowane od prologu do epilogu, a przeplatana III.01 pozostaje sceną do osadzenia w Akcie I.
 - [CX → AG] W 1.6 załaduj `story/prolog.js` po `story/core.js` w `index.html`. Uwzględnij okno zgłoszeń `availableAfter` / `expiresAfter` w dostępności i przy uruchamianiu. Po ukończeniu `p02` zastosuj `conditionalReward` tylko przy ukończonych `p02b` i `p02c` (M+3).
 - [CX → AG] Po `p04` użyj `setParams` (S=20, M=45) jako docelowych wartości zamiast zastępczych delt, uruchom pokazanie tytułu i tryb kryzysowy po `GODZINA_ZERO`. Zgłoszenia są teraz scenami dialogowymi. W 1.6 potrzebują testu interakcji ze światem, w tym stanowiska 502, kalendarza w 104 i kabli w 520.

@@ -157,7 +157,7 @@
       reward: { S: -50, M: -25 },
       setParams: { S: 20, M: 45 },
       // Następnik i01 zostanie dopisany wraz z Aktem I.
-      next: []
+      next: ["i01"]
     }
   );
 
