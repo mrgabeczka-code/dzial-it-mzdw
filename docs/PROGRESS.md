@@ -15,7 +15,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 1.4 AG — Parametry S, D, M, P, Z i relacje (ID, IJ, IM, I2, IK, II, IE) w `state`, nowe klucze w `effects` (`S,D,M,P,Z,rel`), warunki wyborów `requireFlag/requireRel/requireParam`, HUD parametrów (luki L1, L2, L5)
 - [x] 1.5 CX — Prolog: `story/prolog.js` — zadania `p01`–`p04` i ich dialogi (scenariusz: P.01 Zaloguj się do rzeczywistości, P.02 Trzy zwykłe sprawy, P.03 Pierwsza rysa, P.04 Godzina zero)
 - [x] 1.6 AG — Test Prologu w grze, poprawki silnika wynikłe z testu (minigry z P.02 itp.)
-- [ ] 1.7 CX — Review etapu: spójność ze scenariuszem, walidator, lista błędów do „Znane błędy”
+- [x] 1.7 CX — Review etapu: spójność ze scenariuszem, walidator, lista błędów do „Znane błędy”
 - [ ] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-RRRRMMDD-prolog-czarna-lista`
 
 ## Etap 2 — Akt I: Zabezpieczenie systemów bez zacierania śladów
@@ -71,6 +71,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - 2026-12-20 [antigravity] 1.4 — Zrobione: dodano parametry `S, D, M, P, Z` oraz 7 relacji (`ID, IJ, IM, I2, IK, II, IE`) z zakresem 0–100 i jednorazową aplikacją relacji (`appliedRelEffects`), obsługę `effects.S/D/M/P/Z/rel`, warunki wyborów `requireFlag/requireRel/requireParam` oraz HUD kampanii w `index.html`/`game.js` | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.5 CX` (`story/prolog.js`) oraz `1.6 AG` (test Prologu i poprawki silnika)
 - 2026-12-20 [codex] 1.5 — Zrobione: dodano P.01–P.04, trzy opcjonalne zgłoszenia P.02, dialogi, wybór na godzinę zero i dane skutków; walidator 0 błędów; w Chrome z testowym ładowaniem sprawdzono przejście z pominięciem zgłoszeń oraz z wykonaniem ich z E01 i bez E01 | Pliki: `story/prolog.js`, `docs/PROGRESS.md` | Dalej: 1.6 AG (integracja i test w świecie), 2.1 CX (następnik `i01` dla `p04`)
 - 2026-12-20 [antigravity] 1.6 — Zrobione: podpięto `story/prolog.js` w `index.html`, dodano `availableAfter`/`expiresAfter` (`isSideQuestAvailable`), `conditionalReward`, `setParams` (S=20, M=45), obsługę `GODZINA_ZERO` oraz spoty 3D dla `p01`–`p04` w `_getQuestSpotSpec`; `node --check` i `validate-story.mjs` 0 błędów | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.7 CX` (review etapu Prolog) oraz `2.1 CX` (`story/akt1.js`)
+- 2026-12-20 [codex] 1.7 — Zrobione: porównano P.01–P.04 ze scenariuszem, walidator 0 błędów; w Chrome sprawdzono przyciski kampanii i symulacji oraz przejścia przez interakcję G z pozycji ustawionych przy celach, z pominięciem zgłoszeń, z E01 i bez, a także z samym B lub C. Potwierdzono Z+5, M+3 za B i C razem, D+3 tylko po sprawdzeniu kalendarza, godziny 08:05/09:12/09:19 i S=20/M=45 po P.04. Rozbieżności wpisano w „Znanych błędach” | Pliki: `docs/PROGRESS.md` | Dalej: poprawki silnika i świata po stronie AG, 2.1 CX (Akt I)
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->
@@ -84,3 +85,8 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - Jakie godziny graniczne mają obowiązywać na przejściu między Aktami I i II, przy przeplatanej III.01 oraz dla końca Aktu V i epilogu? Dla granic bez wspólnej godziny w scenariuszu `story/core.js` ma `null`. (Codex, 2026-12-20)
 
 ## Znane błędy
+- [Prolog, AG] Start kampanii o 08:05 uruchamia stare `cs_intro` z godziną 07:30 i Piątkiem, przed odprawą P.01. Po dołączeniu Aktu I ten sam mechanizm wyboru po numerze aktu wywoła stare `cs_act2` o przelewach i palarni (`game.js:1740`, `game.js:5527`, `cutscenes.js:7`, `cutscenes.js:65`).
+- [Prolog, AG] W kampanii notatnik śledztwa ma nagłówek „Operacja Piątek”. Odtworzono po pominięciu intro i otwarciu notatnika (`index.html:343`).
+- [Prolog, AG] Znaczniki P.02 i P.02A są kierowane do NPC Wolski i Basia, których obecna mapa nie zawiera. W efekcie renderer pomija te znaczniki. Sam przycisk [G] pojawia się przy punktach zadań w 001 i 502 (`game.js:1179`, `game.js:1259`, `world3d.js:6742`).
+- [Prolog, AG] Zgłoszenia P.02 A–C kończą się w oknie dialogowym. Sceneria 502 i 520 daje punkty wejścia, ale czynności przy drukarce, rzutniku i kablach są opisane, a kalendarz bada się wyborem dialogowym (`story/prolog.js:150`).
+- [Prolog, AG] Po P.04 pojawia się komunikat z tytułem, a S i M mają wartości ze scenariusza. Brakuje cięcia na czerń i scenicznego przejścia do kryzysu, w tym wejścia Maćka 2 do szafy, które istnieje w dialogu jako opis. Przegląd nie stwierdził uruchomienia osobnego trybu kryzysu kampanii. Stary stan symulacji `crisisActive` pozostaje wyłączony (`game.js:1677`, `story/prolog.js:212`).
