@@ -14,7 +14,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [x] 1.3 AG — W `index.html` załaduj `story/core.js` (+ pliki aktów, gdy będą) zamiast `story.js`; tryb kampanii bez losowych ticketów/dni tygodnia (wg D2); sterowanie wg D3
 - [x] 1.4 AG — Parametry S, D, M, P, Z i relacje (ID, IJ, IM, I2, IK, II, IE) w `state`, nowe klucze w `effects` (`S,D,M,P,Z,rel`), warunki wyborów `requireFlag/requireRel/requireParam`, HUD parametrów (luki L1, L2, L5)
 - [x] 1.5 CX — Prolog: `story/prolog.js` — zadania `p01`–`p04` i ich dialogi (scenariusz: P.01 Zaloguj się do rzeczywistości, P.02 Trzy zwykłe sprawy, P.03 Pierwsza rysa, P.04 Godzina zero)
-- [ ] 1.6 AG — Test Prologu w grze, poprawki silnika wynikłe z testu (minigry z P.02 itp.)
+- [x] 1.6 AG — Test Prologu w grze, poprawki silnika wynikłe z testu (minigry z P.02 itp.)
 - [ ] 1.7 CX — Review etapu: spójność ze scenariuszem, walidator, lista błędów do „Znane błędy”
 - [ ] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-RRRRMMDD-prolog-czarna-lista`
 
@@ -70,6 +70,7 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - 2026-12-20 [antigravity] 1.3 — Zrobione: przełączono `index.html` na `story/core.js` z trybem symulacji bez fabuły (D2), zabezpieczono puste `QUESTS` i `timeEnd === null` oraz ograniczono sterowanie w kampanii do Maćka 1 (D3); `node --check` i `validate-story.mjs` 0 błędów | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.4 AG` (parametry S, D, M, P, Z, relacje, warunki wyborów i HUD) oraz `1.5 CX` (`story/prolog.js`)
 - 2026-12-20 [antigravity] 1.4 — Zrobione: dodano parametry `S, D, M, P, Z` oraz 7 relacji (`ID, IJ, IM, I2, IK, II, IE`) z zakresem 0–100 i jednorazową aplikacją relacji (`appliedRelEffects`), obsługę `effects.S/D/M/P/Z/rel`, warunki wyborów `requireFlag/requireRel/requireParam` oraz HUD kampanii w `index.html`/`game.js` | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.5 CX` (`story/prolog.js`) oraz `1.6 AG` (test Prologu i poprawki silnika)
 - 2026-12-20 [codex] 1.5 — Zrobione: dodano P.01–P.04, trzy opcjonalne zgłoszenia P.02, dialogi, wybór na godzinę zero i dane skutków; walidator 0 błędów; w Chrome z testowym ładowaniem sprawdzono przejście z pominięciem zgłoszeń oraz z wykonaniem ich z E01 i bez E01 | Pliki: `story/prolog.js`, `docs/PROGRESS.md` | Dalej: 1.6 AG (integracja i test w świecie), 2.1 CX (następnik `i01` dla `p04`)
+- 2026-12-20 [antigravity] 1.6 — Zrobione: podpięto `story/prolog.js` w `index.html`, dodano `availableAfter`/`expiresAfter` (`isSideQuestAvailable`), `conditionalReward`, `setParams` (S=20, M=45), obsługę `GODZINA_ZERO` oraz spoty 3D dla `p01`–`p04` w `_getQuestSpotSpec`; `node --check` i `validate-story.mjs` 0 błędów | Pliki: `index.html`, `game.js`, `docs/PROGRESS.md` | Dalej: `1.7 CX` (review etapu Prolog) oraz `2.1 CX` (`story/akt1.js`)
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->

@@ -1129,9 +1129,17 @@
     return S.QUESTS.find((q) => q.id === state.activeMainQuestId) || null;
   }
 
+  function isSideQuestAvailable(q) {
+    if (!q || q.type !== "side") return false;
+    if (q.act > state.storyAct || state.completedQuests.has(q.id)) return false;
+    if (q.availableAfter && !state.completedQuests.has(q.availableAfter)) return false;
+    if (q.expiresAfter && state.completedQuests.has(q.expiresAfter)) return false;
+    return true;
+  }
+
   function getAvailableSideQuests() {
     if (!state.storyMode || !S) return [];
-    return S.QUESTS.filter((q) => q.type === "side" && q.act <= state.storyAct && !state.completedQuests.has(q.id));
+    return S.QUESTS.filter(isSideQuestAvailable);
   }
 
   function isSelfTalkQuest(q) {
@@ -1178,7 +1186,13 @@
       if ((state.canonStage || 0) === 0) return { x: -12.0, z: 7.65, floor: 5, dist: 1.85, label: "Piotr · 502" };
       return { x: -13.225, z: 9.75, floor: 5, dist: 1.75, label: "Ploter · 502" };
     }
-    if (q.id === "q1_kinga" || q.id === "side_kinga_plotki") return { x: 2.45, z: -8.15, floor: 1, dist: 2.35, label: "Recepcja · 1p" };
+    if (q.id === "q1_kinga" || q.id === "side_kinga_plotki" || q.id === "p02b" || q.roomId === "f1_recepcja_kinga") return { x: 2.45, z: -8.15, floor: 1, dist: 2.5, label: "Recepcja · 104" };
+    if (q.id === "p02a") return { x: -13.225, z: 9.5, floor: 5, dist: 2.4, label: "Drukarka · 502" };
+    if (q.id === "p01" || q.id === "p04") {
+      const dan = state.heroes.find((x) => x.id === "daniel");
+      return { x: dan ? dan.x3d : -19.5, z: dan ? dan.z3d : 8.5, floor: 5, dist: 2.8, label: "Baza IT · 501" };
+    }
+    if (q.id === "p02") return { x: 0.0, z: 7.5, floor: 0, dist: 2.8, label: "Hol · 001" };
     if (q.id === "q1_briefing") {
       const dan = state.heroes.find((x) => x.id === "daniel");
       return { x: dan ? dan.x3d : -17.6, z: dan ? dan.z3d : 7.6, floor: dan ? dan.floor : 5, dist: 2.2, label: "Daniel · 501" };
@@ -1634,13 +1648,37 @@
     showLine();
   }
 
+  function setStoryParam(key, val) {
+    const v = clamp0100(val);
+    if (key === "S" || key === "server") state.serverHealth = v;
+    else if (key === "D") state.paramD = v;
+    else if (key === "M") state.paramM = v;
+    else if (key === "P") state.paramP = v;
+    else if (key === "Z") state.paramZ = v;
+  }
+
   function completeStoryQuest(q, choiceRes = {}) {
     if (!q || state.completedQuests.has(q.id)) return;
     state.completedQuests.add(q.id);
-    if (q.reward) applyStoryEffects(q.reward, `quest:${q.id}`);
+    if (q.reward && !q.setParams) applyStoryEffects(q.reward, `quest:${q.id}`);
+    if (q.setParams && typeof q.setParams === "object") {
+      Object.entries(q.setParams).forEach(([k, v]) => setStoryParam(k, v));
+    }
+    if (q.conditionalReward && q.conditionalReward.effects) {
+      const req = q.conditionalReward.requireCompleted || [];
+      if (req.every((id) => state.completedQuests.has(id))) {
+        applyStoryEffects(q.conditionalReward.effects, `cond:${q.id}`);
+      }
+    }
     if (choiceRes && choiceRes.reward) applyStoryEffects(choiceRes.reward, `quest_choice:${q.id}`);
     SFX.success();
     addLog(`Ukończono: „${q.headline}”.`, "good", q.type === "side" ? "Wątek poboczny" : `Akt ${q.act}`);
+
+    if (choiceRes && choiceRes.flag === "GODZINA_ZERO") {
+      showStoryToast((S && S.TITLE) || "OPERACJA CZARNA LISTA", "GODZINA ZERO — SYSTEMY ZASZYFROWANE");
+      if (SFX.setMusicMood) SFX.setMusicMood("tense", true);
+      addLog("⚠️ Godzina zero! Systemy MZDW zaszyfrowane — rozpoczyna się walka o ocalenie infrastruktury.", "bad", "KRYZYS");
+    }
 
     if (choiceRes && choiceRes.ending) {
       triggerStoryEnding(choiceRes.ending);
@@ -1957,6 +1995,7 @@
     if (!state.storyMode || !S || state.cutsceneOpen) return;
     const q = S.QUESTS.find((x) => x.id === questId);
     if (!q || state.completedQuests.has(q.id)) return;
+    if (q.type === "side" && !isSideQuestAvailable(q)) return;
 
     if (isSelfTalkQuest(q)) {
       SFX.error();
@@ -2717,7 +2756,7 @@
       }).join(",");
       const sig = `S|${main ? main.id : "end"}|tr:${tracked ? tracked.id : ""}|mh:${mainHere ? 1 : 0}|${sideHereSig}|${state.clues.size}|${state.selectedHeroId}`;
       if (ticketBadgeEl) {
-        ticketBadgeEl.textContent = `Akt ${state.storyAct}/5`;
+        ticketBadgeEl.textContent = `Akt ${state.storyAct}/${S.ACTS.length}`;
         ticketBadgeEl.classList.toggle("calm", true);
       }
       if (sig === lastTicketSig) return;
