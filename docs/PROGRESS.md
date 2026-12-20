@@ -5,8 +5,8 @@ Właściciel zadania: **AG** = Antigravity (silnik, 3D, UI, minigry), **CX** = C
 Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest zablokowane. Gałąź robocza: `czarna-lista`.
 
 ## Etap 0 — Przygotowanie (WŁ)
-- [ ] 0.1 WŁ — Commit zaległych zmian (`game.js`, `world3d.js`, `world_interact.js`), tag `punkt-20261220-przed-czarna-lista` i tag `kampania-operacja-piatek`, gałąź `czarna-lista`
-- [ ] 0.2 WŁ — Decyzje D1–D4 z `docs/ARCHITEKTURA.md` (sekcja 8); zapisz odpowiedzi poniżej w „Decyzje właściciela”
+- [x] 0.1 WŁ — Commit zaległych zmian (`game.js`, `world3d.js`, `world_interact.js`), tag `punkt-20261220-przed-czarna-lista` i tag `kampania-operacja-piatek`, gałąź `czarna-lista`
+- [x] 0.2 WŁ — Decyzje D1–D4 z `docs/ARCHITEKTURA.md` (sekcja 8); zapisz odpowiedzi poniżej w „Decyzje właściciela”
 
 ## Etap 1 — Fundament kampanii i Prolog
 - [ ] 1.1 AG — Weryfikacja `docs/ARCHITEKTURA.md` (tylko czytanie kodu): popraw rzeczy oznaczone [DO WERYFIKACJI], dopisz brakujące punkty zaczepienia (gdzie `story.js` jest używane, gdzie jest zegar, zapis, HUD, NPC). ZERO zmian w kodzie
@@ -57,10 +57,14 @@ Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest z
 - [ ] 7.4 CX + AG — Wzajemny review końcowy, tag `punkt-RRRRMMDD-czarna-lista-1.0`
 
 ## Decyzje właściciela
-<!-- D1 mapowanie miejsc: … | D2 symulacja ticketów: … | D3 sterowanie: … | D4 stara kampania: … -->
+- **D1 (mapowanie miejsc):** Zatwierdzone (2026-12-20) — nie przebudowujemy budynku; zmieniamy tylko nazwy miejsc w tekstach zgodnie z tabelą mapowania z `docs/ARCHITEKTURA.md` (sekcja 6).
+- **D2 (losowe tickety, dni tygodnia, budżet, licznik audytu):** Zatwierdzone (2026-12-20) — w kampanii wyłączone (jeden dzień kryzysu); stara symulacja zostaje dostępna w trybie bez fabuły.
+- **D3 (sterowanie):** Zatwierdzone (2026-12-20) — gracz steruje tylko Maćkiem 1; reszta ekipy (Daniel, Jacek, Mirek, Maciek 2) jako towarzysze sterowani przez grę.
+- **D4 (stara kampania):** Zatwierdzone (2026-12-20) — stara kampania „Operacja Piątek” zostaje pod tagiem `kampania-operacja-piatek` i w `story.js`, nietknięta.
 
 ## Dziennik
 <!-- najnowsze na dole -->
+- 2026-12-20 [antigravity] 0.1 + 0.2 — Zrobione: utworzono gałąź `czarna-lista` i wpisano zatwierdzone przez właściciela decyzje D1–D4 w `docs/PROGRESS.md` | Pliki: `docs/PROGRESS.md` | Dalej: `1.1 AG` (weryfikacja `docs/ARCHITEKTURA.md`) oraz `1.2 CX` (`story/core.js`)
 
 ## Prośby do drugiego agenta
 <!-- format: - [od → do] prośba -->
