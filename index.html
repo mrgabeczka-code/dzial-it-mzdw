@@ -270,17 +270,17 @@
   <!-- MODAL: EKRAN STARTOWY -->
   <div id="start-modal" class="modal-overlay">
     <div class="modal-box start-box">
-      <div class="start-badge">OPERACJA PIĄTEK • CENTRALA MZDW • UL. KOLEJOWA</div>
-      <h1>DZIAŁ IT: OPERACJA PIĄTEK</h1>
-      <p class="start-teaser">Tajemnica przetargu DW 634 i faktury widmo. Rozbudowana fabuła, soczyste dialogi, śledztwo w 5 aktach i pełna ekipa na ul. Kolejowej.</p>
+      <div class="start-badge">OPERACJA CZARNA LISTA • CENTRALA MZDW • UL. KOLEJOWA</div>
+      <h1>DZIAŁ IT: OPERACJA CZARNA LISTA</h1>
+      <p class="start-teaser">Paraliż systemów w centrali MZDW, śledztwo w 5 aktach i wyścig z czasem z perspektywy Maćka 1.</p>
       <div class="start-stats-row">
-        <span class="start-pill"><b>5</b> Aktów</span>
-        <span class="start-pill"><b>19</b> Scen i zadań</span>
-        <span class="start-pill"><b>5</b> Tropów</span>
-        <span class="start-pill"><b>4</b> Zakończenia</span>
-        <span class="start-pill"><b>6</b> Cut-scenek 3D</span>
+        <span class="start-pill"><b>5</b> Aktów + Prolog</span>
+        <span class="start-pill"><b>24</b> Dowody</span>
+        <span class="start-pill"><b>5</b> Zakończeń</span>
+        <span class="start-pill"><b>1</b> Dzień kryzysu</span>
       </div>
-      <button id="btn-start-game" class="primary-btn start-cta">ROZPOCZNIJ HISTORIĘ (07:30)</button>
+      <button id="btn-start-game" class="primary-btn start-cta">ROZPOCZNIJ KAMPANIĘ (08:05)</button>
+      <button id="btn-start-sim" class="secondary-btn" style="margin-top:8px;">TRYB SYMULACJI (BEZ FABUŁY)</button>
     </div>
   </div>
 
@@ -412,7 +412,8 @@
   <script src="world_assets.js"></script>
   <script src="world_interact.js"></script>
   <script src="world3d.js"></script>
-  <script src="story.js"></script>
+  <script src="story/core.js"></script>
+  <!-- Kolejne pliki aktów (story/prolog.js, story/akt1.js, ...) dopisywać tutaj po ich utworzeniu -->
   <script src="cutscenes.js"></script>
   <script src="game.js"></script>
 </body>

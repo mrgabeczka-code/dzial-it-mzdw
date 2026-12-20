@@ -65,8 +65,8 @@
     storyMode: !!S,
     storyAct: 1,
     canonStage: 0,
-    activeMainQuestId: S ? S.QUESTS[0].id : null,
-    trackedQuestId: S ? S.QUESTS[0].id : null,
+    activeMainQuestId: S && S.QUESTS && S.QUESTS.length ? S.QUESTS[0].id : null,
+    trackedQuestId: S && S.QUESTS && S.QUESTS.length ? S.QUESTS[0].id : null,
     completedQuests: new Set(),
     clues: new Set(),
     flags: new Set(),
@@ -171,7 +171,7 @@
   let _activeDlgNpc = null;
 
   function getHeroLockReason(heroId) {
-    if (!state.storyMode || !S) return null;
+    if (!state.storyMode || !S || !S.QUESTS.some((q) => q.id === "q1_briefing")) return null;
     if (heroId === "daniel" && !state.completedQuests.has("q1_briefing")) {
       return "Czeka w Bazie IT (501) — najpierw odbyj poranną odprawę";
     }
@@ -514,6 +514,7 @@
   }
 
   function openGTAWheel() {
+    if (state.storyMode) return;
     if (!state.running || state.dialogueOpen || state.cutsceneOpen || MG.active || state.bookOpen) return;
     if (!gtaWheelOverlay || state.wheelOpen) return;
     state.wheelOpen = true;
@@ -630,7 +631,7 @@
 
   function renderBook() {
     if (!bookModal || !bookTabsEl || !bookPageLeft || !bookPageRight) return;
-    if (bookActPill) bookActPill.textContent = state.storyMode ? `Akt ${state.storyAct}/5` : `Dzień ${state.dayIndex + 1}`;
+    if (bookActPill) bookActPill.textContent = state.storyMode ? `Akt ${state.storyAct}/${S ? S.ACTS.length : 5}` : `Dzień ${state.dayIndex + 1}`;
     bookTabsEl.innerHTML = "";
 
     const storyTab = document.createElement("button");
@@ -658,9 +659,10 @@
     bookPageRight.innerHTML = "";
 
     if (state.bookTab === "story" || !state.heroes.some((h) => h.id === state.bookTab)) {
-      const act = (S && S.ACTS.find((a) => a.num === state.storyAct)) || { num: 1, title: "Operacja Piątek", summary: "" };
-      const totalClues = S ? Object.keys(S.CLUES).length : 5;
-      const segs = [1, 2, 3, 4, 5].map((n) => `<span class="act-seg ${n < act.num ? "done" : n === act.num ? "active" : ""}"></span>`).join("");
+      const totalActs = S ? S.ACTS.length : 5;
+      const act = (S && S.ACTS.find((a) => a.num === state.storyAct)) || { num: 1, title: (S && S.TITLE) || "Operacja Czarna Lista", summary: "" };
+      const totalClues = S ? Object.keys(S.CLUES).length : 0;
+      const segs = Array.from({ length: totalActs }, (_, i) => i + 1).map((n) => `<span class="act-seg ${n < act.num ? "done" : n === act.num ? "active" : ""}"></span>`).join("");
       const clueHtml = state.clues.size
         ? Array.from(state.clues).map((cid) => {
             const cl = S && S.CLUES[cid];
@@ -669,7 +671,7 @@
         : `<span style="font-size:11.5px;color:#94a3b8;">Brak zebranych tropów — rozmawiaj ze świadkami i sprawdzaj dowody!</span>`;
 
       bookPageLeft.innerHTML = `
-        <div class="book-page-heading"><span>Akt ${act.num}/5 • Kampania</span><span>${formatTime(state.gameMinutes)}</span></div>
+        <div class="book-page-heading"><span>Akt ${act.num}/${totalActs} • Kampania</span><span>${formatTime(state.gameMinutes)}</span></div>
         <div class="book-info-card">
           <div class="bic-title">Rozdział ${act.num}</div>
           <div style="font-size:18px;font-weight:900;color:#f8fafc;margin-bottom:5px;">${escapeHtml(act.title)}</div>
@@ -806,6 +808,10 @@
   }
 
   function switchActiveHero(heroId) {
+    if (state.storyMode && heroId !== "maciek") {
+      showStoryToast("TYLKO MACIEK 1", "W kampanii reszta zespołu działa jako towarzysze");
+      return;
+    }
     const hero = state.heroes.find((h) => h.id === heroId);
     if (!hero) return;
     const lockReason = getHeroLockReason(heroId);
@@ -857,6 +863,8 @@
     document.querySelectorAll(".crew-card").forEach((c) => {
       c.classList.toggle("selected", c.id === `crew-card-${state.selectedHeroId}`);
     });
+    const wheelBtn = document.getElementById("ahc-wheel-btn");
+    if (wheelBtn) wheelBtn.style.display = state.storyMode ? "none" : "";
   }
 
   const HERO_ACCUSATIVE = {
@@ -4888,7 +4896,7 @@
     if (state.storyMode && S) {
       // Spokojny tryb fabularny: ZERO losowego nawalania zadaniami i ZERO przegrywania przez bezczynność!
       const act = S.ACTS.find((a) => a.num === state.storyAct) || S.ACTS[0];
-      if (state.gameMinutes < act.timeEnd - 4) {
+      if (act && typeof act.timeEnd === "number" && state.gameMinutes < act.timeEnd - 4) {
         state.gameMinutes = Math.min(act.timeEnd - 4, state.gameMinutes + dt * 0.16);
       }
       updateElevatorSystem(dt);
@@ -5034,7 +5042,7 @@
 
   function updateHUD() {
     const r = ensureHudRefs();
-    const dayTxt = state.storyMode ? "PIĄTEK" : D.DAYS[state.dayIndex].name.toUpperCase();
+    const dayTxt = state.storyMode ? "KAMPANIA" : D.DAYS[state.dayIndex].name.toUpperCase();
     const clkTxt = formatTime(state.gameMinutes);
     if (r.dayName.textContent !== dayTxt) r.dayName.textContent = dayTxt;
     if (r.clockVal.textContent !== clkTxt) r.clockVal.textContent = clkTxt;
@@ -5067,7 +5075,7 @@
     state.paused = true;
     if (cluesModal) cluesModal.classList.add("hidden");
     document.getElementById("pause-day-info").textContent = state.storyMode
-      ? `Operacja Piątek • Akt ${state.storyAct}/5 • ${formatTime(state.gameMinutes)}`
+      ? `${(S && S.TITLE) || "Kampania"} • Akt ${state.storyAct}/${S ? S.ACTS.length : 5} • ${formatTime(state.gameMinutes)}`
       : `${D.DAYS[state.dayIndex].name} • ${formatTime(state.gameMinutes)}`;
     pauseModal.classList.remove("hidden");
     syncMusicMuffle();
@@ -5222,11 +5230,14 @@
     syncMusicMuffle();
   }
 
-  function startDay(dayIdx) {
+  function startDay(dayIdx, storyEnabled = !!S) {
+    state.storyMode = !!(storyEnabled && S);
     state.dayIndex = dayIdx;
     state.running = true;
     state.paused = false;
-    state.gameMinutes = SHIFT_START_MIN;
+    state.selectedHeroId = "maciek";
+    const firstAct = state.storyMode && S && S.ACTS && S.ACTS[0];
+    state.gameMinutes = (firstAct && typeof firstAct.timeStart === "number") ? firstAct.timeStart : SHIFT_START_MIN;
     state.serverHealth = 100;
     state.directorStress = 10;
     state.auditScore = 85;
@@ -5236,8 +5247,8 @@
     state.activeChallenge = null;
     state.storyAct = 1;
     state.canonStage = 0;
-    state.activeMainQuestId = S ? S.QUESTS[0].id : null;
-    state.trackedQuestId = S ? S.QUESTS[0].id : null;
+    state.activeMainQuestId = state.storyMode && S && S.QUESTS && S.QUESTS.length ? S.QUESTS[0].id : null;
+    state.trackedQuestId = state.activeMainQuestId;
     state.questMarkerTargets = [];
     state.completedQuests.clear();
     state.clues.clear();
@@ -5318,7 +5329,7 @@
       }
       const act1 = S.ACTS[0];
       const showIntroToast = () => {
-        showStoryToast("AKT 1 / 5", act1.title);
+        showStoryToast(`AKT 1 / ${S.ACTS.length}`, act1.title);
         addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
       };
       if (CS && CS.cs_intro) {
@@ -5421,11 +5432,18 @@
     document.getElementById("btn-start-game").addEventListener("click", () => {
       SFX.init();
       if (SFX.startMusic) SFX.startMusic("chill");
-      startDay(0);
+      startDay(0, !!S);
       syncMusicMuffle();
     });
-    document.getElementById("btn-next-day").addEventListener("click", () => startDay(Math.min(D.DAYS.length - 1, state.dayIndex + 1)));
-    document.getElementById("btn-restart-day").addEventListener("click", () => startDay(state.dayIndex));
+    const btnStartSim = document.getElementById("btn-start-sim");
+    if (btnStartSim) btnStartSim.addEventListener("click", () => {
+      SFX.init();
+      if (SFX.startMusic) SFX.startMusic("chill");
+      startDay(0, false);
+      syncMusicMuffle();
+    });
+    document.getElementById("btn-next-day").addEventListener("click", () => startDay(Math.min(D.DAYS.length - 1, state.dayIndex + 1), false));
+    document.getElementById("btn-restart-day").addEventListener("click", () => startDay(state.dayIndex, state.storyMode));
 
     document.getElementById("btn-resume-game").addEventListener("click", resumeFromPauseMenu);
     const btnPauseClues = document.getElementById("btn-pause-clues");
