@@ -3286,6 +3286,40 @@ body.camera-dragging #scene-container canvas {
   padding: 18px;
 }
 
+#cutscene-overlay.blackout { background: #000; }
+.quest-plan { display: block; width: 100%; background: #101827; margin-top: 6px; }
+.plan-key { color: #cbd5e1; font-size: 14px; }
+.quest-destination {
+  text-align: left;
+  font: inherit;
+  color: #cbd5e1;
+  background: #17233a;
+  border: 1px solid #344561;
+  border-radius: 12px;
+  padding: 14px 18px;
+  cursor: pointer;
+}
+.quest-destination strong { color: #fbbf24; }
+.quest-destination:hover, .quest-destination:focus-visible { background: #203659; border-color: #60a5fa; }
+.campaign .crew-switch, .campaign .ahc-hint-pill { display: none; }
+.campaign #ahc-wheel-btn { pointer-events: none; }
+.campaign .book-page { font-size: 16px; line-height: 1.5; }
+.campaign .book-page > * { flex-shrink: 0; }
+.campaign .book-page .scene-headline { font-size: 21px; line-height: 1.25; }
+.campaign .book-page .scene-story,
+.campaign .book-page .book-btn-primary { font-size: 17px; line-height: 1.5; }
+.campaign .book-page .quest-loc-hint,
+.campaign .book-page .quest-track-btn,
+.campaign .book-page .log-text,
+.campaign .book-page .bic-body { font-size: 15px; line-height: 1.45; }
+.campaign .book-page .story-timeline { max-height: none; }
+.campaign .book-tabs .book-tab { font-size: 15px; }
+@media (max-width: 760px) {
+  .campaign .book-spread { display: block; overflow-y: auto; }
+  .campaign .book-topbar { flex-wrap: wrap; }
+  .campaign .book-tabs { order: 3; width: 100%; }
+}
+
 .book-shell {
   width: min(1040px, 95vw);
   height: min(630px, 86vh);

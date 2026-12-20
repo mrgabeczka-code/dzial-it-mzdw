@@ -623,7 +623,15 @@ window.World3D = (function () {
     c.width = 256;
     c.height = 160;
     const ctx = c.getContext("2d");
-    if (mode === "excel") {
+    if (Array.isArray(mode)) {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = mode === window.MZDW_STORY.PROLOGUE_SCREENS.locked ? "#b91c1c" : "#0369a1";
+      ctx.fillRect(0, 0, c.width, 36);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 15px Segoe UI";
+      mode.forEach((line, i) => ctx.fillText(line, 10, 23 + i * 38, 236));
+    } else if (mode === "excel") {
       ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, 256, 160);
       ctx.fillStyle = "#166534"; ctx.fillRect(0, 0, 256, 26);
       ctx.strokeStyle = "#cbd5e1";
@@ -1972,6 +1980,14 @@ window.World3D = (function () {
   // PARTER (0): TYLKO HOL GŁÓWNY (OCHRONA), HOL WIND/SCHODÓW, HOL TYLNY (004)
   // --------------------------------------------------------------------------
   function setPrologueVisitors(visible) {
+    const screen = roomScreens.f5_baza;
+    const data = window.MZDW_STORY?.PROLOGUE_SCREENS;
+    if (visible && screen && data && !screen.tickets) {
+      screen.mesh.material = screen.mesh.material.clone();
+      screen.tickets = makeMonitorTexture(data.tickets);
+      screen.locked = makeMonitorTexture(data.locked);
+    }
+    if (screen) screen.mesh.material.map = visible && screen.tickets ? screen.tickets : screen.normalTex;
     if (visible && !prologueVisitors.length) {
       prologueVisitors = [
         spawnRoomNPC("f0_recepcja", "Wolski", "#1e293b", "#64748b", "#f5cba7", 0, 0, 7.5, 0, 7.5,
@@ -5180,7 +5196,11 @@ window.World3D = (function () {
     _screenIds.forEach((rid) => {
       const sc = roomScreens[rid];
       const working = state.heroes.some((h) => h.aiPhase === "working" && h.roomId === rid);
-      sc.mesh.material.map = working ? sc.workTex : sc.normalTex;
+      if (state.storyMode && sc.tickets && (state.activeMainQuestId === "p04" || state.flags.has("GODZINA_ZERO"))) {
+        sc.mesh.material.map = sc.locked;
+      } else if (state.storyMode && sc.tickets && ["p01", "p02"].includes(state.activeMainQuestId)) {
+        sc.mesh.material.map = sc.tickets;
+      } else sc.mesh.material.map = working ? sc.workTex : sc.normalTex;
     });
     _fxIds.forEach((rid) => {
       const fx = repairFx[rid];
@@ -7243,6 +7263,7 @@ window.World3D = (function () {
       return best ? { ...best, dot: bestDot } : null;
     },
     getSeatForRoom: (roomId) => seatRegistry.find((s) => s.roomId === roomId && s.isDesk) || null,
+    getFloorPlan: floor => (walkBoxesByFloor[floor] || []).map(b => ({ ...b })),
     getSeatsCount: () => seatRegistry.length,
     getCorridorWalkersCount: () => corridorWalkers.length,
     getCameraYaw: () => camState.yaw,

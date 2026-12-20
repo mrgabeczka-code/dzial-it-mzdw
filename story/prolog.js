@@ -1,5 +1,37 @@
 // Prolog według scen P.01–P.04 scenariusza 4.5.
 (function (S) {
+  S.PROLOGUE_SCREENS = {
+    tickets: ["HELPDESK   /   ZGŁOSZENIA", "Internet nie działa", "Mysz sama się rusza", "Drukarka udaje, że mnie nie zna"],
+    locked: ["SYSTEM ZABLOKOWANY", "DANE ZASZYFROWANE", ".locked", "CZAS UCIEKA   07:41:00"]
+  };
+
+  S.CUTSCENES = {
+    cs_prolog: {
+      tag: "PROLOG   /   08:05", title: "Baza IT   ·   501",
+      shots: [
+        { duration: 4, floor: 5, fov: 51,
+          fromPos: [-18.5, 1.53, 7.87], toPos: [-19.05, 1.38, 7.92],
+          fromLook: [-20.25, 1.12, 9.2], toLook: [-20.25, 1.05, 9.2],
+          text: "Pachnie tanią kawą i mokrym asfaltem. Na monitorze czeka kolejka zgłoszeń." },
+        { duration: 4.5, floor: 5, fov: 58,
+          fromPos: [-17.2, 1.64, 7.15], toPos: [-17.65, 1.54, 7.22],
+          fromLook: [-21.5, 1.32, 7.6], toLook: [-20.2, 1.4, 7.05],
+          actors: [{ id: "daniel", action: "brief" }, { id: "mirek", action: "listen_nod" }],
+          text: "Daniel zebrał zespół na poranną odprawę. Do audytu zostały dwie godziny." }
+      ]
+    },
+    cs_zero: {
+      tag: "09:19   /   501", title: "Godzina zero",
+      shots: [
+        { duration: 3.6, floor: 5, focusHero: "daniel", focusAngle: -0.22, focusDistFrom: 1.85, focusDistTo: 1.38,
+          actors: [{ id: "daniel", action: "brief" }],
+          text: "Jacek ma zapisać stan systemów. Mirek ogranicza ruch. Ty ustalasz zasięg ataku." },
+        { duration: 3, floor: 5, blackout: true, focusHero: "daniel",
+          speaker: "GODZINA ZERO", text: S.TITLE }
+      ]
+    }
+  };
+
   const narration = (text) => ({ speaker: "Narrator", text });
   const heroLine = (avatarHero, speaker, text) => ({ avatarHero, speaker, text });
   const npcLine = (speaker, text) => ({ speaker, text });
@@ -30,7 +62,7 @@
       npcName: "Wolski",
       locationHint: "001 Hol główny, parter",
       headline: "Trzy zwykłe sprawy",
-      summary: "Jeśli chcesz, zajmij się porannymi zgłoszeniami. Potem podejdź do dyrektora Wolskiego przy automacie z kawą w holu.",
+      summary: "Wybierz zgłoszenie i kliknij „Śledź”. Na miejscu użyj [G]. Rozmowa z dyrektorem Wolskim przy automacie z kawą w holu kończy poranek. Potem nie wrócisz już do tych zgłoszeń.",
       actionLabel: "Porozmawiaj z Wolskim",
       kind: "dialogue",
       dialogueId: "dlg_p02",
@@ -135,7 +167,7 @@
       unit: "Dział IT",
       avatarHero: "daniel",
       lines: [
-        narration("08:05, Baza IT w pokoju 501. Daniel zebrał zespół na poranną odprawę. Pachnie tanią kawą i mokrym asfaltem. Na monitorze czekają „Internet nie działa” od trzech tygodni, „Mysz sama się rusza” i „Drukarka udaje, że mnie nie zna”."),
+        narration("„Internet nie działa” czeka na rozwiązanie już trzy tygodnie. Niżej w kolejce wiszą „Mysz sama się rusza” i „Drukarka udaje, że mnie nie zna”."),
         narration("Na szafie wisi krzywa kartka: „NIE CHOWAĆ TU ZŁOMU. MACIEK 2, TO DO CIEBIE”."),
         heroLine("mirek", "Mirek", "Kto zmienił nazwę sieciową drukarki w 502 na „Skarbonka”?"),
         heroLine("maciek2", "Maciek 2", "To nie ja. Ja bym wpisał „Niszczarka budżetu”."),
@@ -143,7 +175,7 @@
         heroLine("daniel", "Daniel", "Dzień dobry, panowie. Kawa jest, tickety są, audyt za dwie godziny. Na razie nikt nie umiera, więc proszę bez rewolucji."),
         heroLine("maciek2", "Maciek 2", "Zakład o kawę? Wygrywa ten, kto pierwszy zamknie trzy poranne zgłoszenia.")
       ],
-      choices: [{ label: "Sprawdź zgłoszenia i mapę pięter", tone: "Odprawa" }]
+      choices: [{ label: "Otwórz zgłoszenia w dzienniku [Q]", tone: "Odprawa" }]
     },
     dlg_p02: {
       speaker: "Wolski",
@@ -154,16 +186,18 @@
         heroLine("maciek2", "Maciek 2", "To ja zgłaszam, że automat zjadł mi piątaka."),
         npcLine("Wolski", "To akurat sprawa dla rady nadzorczej.")
       ],
-      choices: [{ label: "Zakończ rozmowę z Wolskim", tone: "Dalej" }]
+      choices: [{ label: "Zakończ poranek i zamknij listę zgłoszeń", tone: "Dalej" }]
     },
     dlg_p02a: {
       speaker: "Basia",
       unit: "Księgowość",
       lines: [
-        narration("Basia nie może wydrukować zestawienia kosztów F-042. W kolejce wciąż widać wydruk, a pokrywa podajnika jest niedomknięta.")
+        { ...narration("Basia nie może wydrukować zestawienia kosztów F-042."), action: "Sprawdź kolejkę wydruku" },
+        { ...narration("F-042 wciąż czeka w kolejce. Drukarka sygnalizuje otwartą pokrywę podajnika."), action: "Domknij pokrywę" },
+        narration("Pokrywa zatrzaskuje się. Teraz możesz wznowić wydruk.")
       ],
       choices: [{
-        label: "Sprawdź kolejkę, domknij pokrywę i wznów bufor",
+        label: "Wznów bufor wydruku",
         tone: "Naprawa",
         flag: "F042_WYDRUK",
         reply: [
@@ -178,7 +212,8 @@
       speaker: "Kinga",
       unit: "Recepcja",
       lines: [
-        narration("Kinga prosi o sprawdzenie rzutnika przed prezentacją. Po sprawdzeniu sprzętu wracasz do recepcji."),
+        { ...narration("Kinga prosi o sprawdzenie rzutnika przed prezentacją."), action: "Sprawdź rzutnik" },
+        narration("Po sprawdzeniu sprzętu wracasz do recepcji."),
         npcLine("Kinga", "Słuchaj, a Daniel dzisiaj zostaje do końca dnia?"),
         heroLine("maciek", "Maciek 1", "Coś się dzieje? Chcesz zgłosić awarię?"),
         npcLine("Kinga", "Nie, skąd. Dyrektor Wolski pytał, czy cały wasz dział jest dziś na miejscu.")
@@ -202,7 +237,7 @@
       unit: "Serwerownia",
       avatarHero: "mirek",
       lines: [
-        narration("Mirek prosi o zinwentaryzowanie trzech nieopisanych kabli przy szafie R2."),
+        { ...narration("Mirek prosi o zinwentaryzowanie trzech nieopisanych kabli przy szafie R2."), action: "Odczytaj naklejkę na patchpanelu" },
         heroLine("maciek2", "Maciek 2", "R2-P14 to szafa R2, port 14 na patchpanelu."),
         heroLine("mirek", "Mirek", "Na naklejce masz całą prawdę o sieci. Tylko w tym budynku nikt nie umie czytać ze zrozumieniem.")
       ],

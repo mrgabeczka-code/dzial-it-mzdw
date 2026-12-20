@@ -7,7 +7,7 @@
 (function () {
   const D = window.MZDW_DATA;
   const S = window.MZDW_STORY;
-  const CS = window.MZDW_CUTSCENES;
+  const CS = S?.CUTSCENES || window.MZDW_CUTSCENES;
   const SFX = window.SFX;
   const MG = window.MiniGames;
   const W3D = window.World3D;
@@ -260,11 +260,11 @@
 
   // Wolne stanowiska w 501, ustawione w polu widzenia Maćka 1 na początku odprawy.
   const PROLOGUE_BRIEFING_SPOTS = {
-    maciek: [-17.85, 7.45],
-    daniel: [-20.2, 7.45],
-    mirek: [-21.45, 6.55],
-    jacek: [-22.4, 8.35],
-    maciek2: [-19.9, 8.5]
+    maciek: [-18.35, 8.45],
+    daniel: [-20.1, 6.55],
+    mirek: [-21.65, 7.25],
+    jacek: [-20.5, 8.5],
+    maciek2: [-23.25, 8.15]
   };
 
   function initHeroes() {
@@ -367,7 +367,12 @@
         m.rotY = Math.atan2(d.x3d - m.x3d, d.z3d - m.z3d);
         const listeners = openingQuest?.id === "p01" ? state.heroes.filter((h) => h !== m) : [d];
         for (const listener of listeners) {
-          listener.rotY = Math.atan2(m.x3d - listener.x3d, m.z3d - listener.z3d);
+          const focus = listener === d ? m : d;
+          listener.rotY = Math.atan2(focus.x3d - listener.x3d, focus.z3d - listener.z3d);
+          if (listener.id === "jacek") {
+            const seat = W3D.getSeatForRoom("f5_baza");
+            if (seat) Object.assign(listener, { x3d: seat.x, z3d: seat.z, rotY: seat.rotY, isSitting: true, seatInfo: seat });
+          }
         }
       }
     }
@@ -469,7 +474,7 @@
     if (!state.storyMode || !S) return [];
     const main = getActiveMainQuest();
     const sides = getAvailableSideQuests();
-    return [main, ...sides].filter((q) => q && Array.isArray(q.recommended) && q.recommended.includes(heroId));
+    return [main, ...sides].filter((q) => q && (q.recommended?.length ? q.recommended.includes(heroId) : heroId === "maciek"));
   }
 
   function renderGTAWheel() {
@@ -541,6 +546,7 @@
 
   function openGTAWheel() {
     if (state.storyMode) return;
+    if (state.storyMode) return;
     if (!state.running || state.dialogueOpen || state.cutsceneOpen || MG.active || state.bookOpen) return;
     if (!gtaWheelOverlay || state.wheelOpen) return;
     state.wheelOpen = true;
@@ -582,7 +588,7 @@
     const roleTag = recArr.length === 1
       ? `🎯 Tylko ${heroNameById[recArr[0]] || recArr[0]}`
       : (recArr.length > 1 ? `👥 ${recArr.map((id) => heroNameById[id] || id).join(" / ")}` : "");
-    const pillLabel = isMain ? (q.moodTag || "Cel główny") : "Błahe • Opcjonalne";
+    const pillLabel = isMain ? (q.moodTag || "Cel główny") : "Opcjonalne";
     const btnLabel = selfLock
       ? `🔒 Przełącz postać (nie ${q.npcName})`
       : (isHere
@@ -617,6 +623,7 @@
       if (state.bookOpen && isHere && !selfLock) closeBook();
       startStoryQuest(q.id);
     });
+    if (state.storyMode && !isHere) card.querySelector(".scene-footer").remove();
     const cancelBtn = card.querySelector("[data-cancelq]");
     if (cancelBtn) {
       cancelBtn.addEventListener("click", () => {
@@ -655,20 +662,86 @@
     return card;
   }
 
+  function drawQuestFloor(floor, quests, player) {
+    const rooms = Object.values(roomMap).filter(r => r.floor === floor && !r.outdoor && Number.isFinite(r.x1));
+    const targets = new Set(quests.map(q => q.roomId));
+    const plan = W3D.getFloorPlan(floor).map(b =>
+      `<rect x="${b.minX}" y="${b.minZ}" width="${b.maxX-b.minX}" height="${b.maxZ-b.minZ}" fill="#27354c"/>`
+    ).join("");
+    const blocks = rooms.map(r => {
+      const active = targets.has(r.id);
+      const label = active ? `<text x="${r.x}" y="${r.z + 0.7}" text-anchor="middle" fill="#111827" font-size="2.1" font-weight="bold">${escapeHtml(r.num)}</text>` : "";
+      const door = Number.isFinite(r.doorX) ? `<circle cx="${r.doorX}" cy="${r.doorZ}" r=".47" fill="#fff"/>` : "";
+      return `<rect x="${r.x1}" y="${r.z1}" width="${r.x2-r.x1}" height="${r.z2-r.z1}" fill="${active ? "#fbbf24" : "#334155"}" stroke="#101827" stroke-width=".25"/>${label}${door}`;
+    });
+    const dot = player.floor === floor ? `<circle cx="${player.x3d}" cy="${player.z3d}" r=".78" fill="#22d3ee" stroke="#fff" stroke-width=".2"/>` : "";
+    return `<svg class="quest-plan" viewBox="-27 -13 54 26" aria-label="Plan pomieszczeń">${plan}${blocks.join("")}<text x="-3" y="0.5" font-size="1.7" fill="#fff" text-anchor="middle">↕</text>${dot}</svg>`;
+  }
+
+  function renderCampaignTasks() {
+    const main = getActiveMainQuest();
+    const optional = getAvailableSideQuests();
+    const heading = (label) => `<div class="book-page-heading">${label}</div>`;
+    if (state.bookTab === "map") {
+      const player = state.heroes.find(h => h.id === state.selectedHeroId);
+      const floorName = floor => floor ? `Piętro ${floor}` : "Parter";
+      bookPageLeft.innerHTML = heading("Mapa pięter") + `<div class="book-info-card">Jesteś tutaj · ${floorName(player.floor)}<br>${escapeHtml(detectCurrentRoom(player.x3d, player.z3d, player.floor)?.short || "Korytarz")}</div>`;
+      bookPageRight.innerHTML = heading("Wybierz cel na piętrze");
+      bookPageLeft.insertAdjacentHTML("beforeend", '<div class="plan-key">🔵 Ty　 🟨 Cel　 ⚪ Wejście　 ↕ Windy</div>');
+      const goals = [main, ...optional].filter(Boolean);
+      const floors = [...new Set([player.floor, ...goals.map(q => roomMap[q.roomId].floor)])].sort((a,b) => b-a);
+      for (const floor of floors) {
+        const quests = goals.filter(q => roomMap[q.roomId].floor === floor);
+        bookPageLeft.insertAdjacentHTML("beforeend", `<div class="book-info-card"><b>${floorName(floor)}</b>${drawQuestFloor(floor, quests, player)}</div>`);
+        for (const q of quests) {
+          const btn = document.createElement("button");
+          btn.className = "quest-destination";
+          btn.innerHTML = `<strong>${escapeHtml(q.locationHint)}</strong><br>${escapeHtml(q.headline)} →`;
+          btn.onclick = () => {
+            if (state.trackedQuestId !== q.id) setTrackedQuest(q.id);
+            closeBook();
+          };
+          bookPageRight.appendChild(btn);
+        }
+      }
+      return;
+    }
+    bookPageLeft.innerHTML = heading("Główny cel");
+    bookPageRight.innerHTML = heading(`Opcjonalne zgłoszenia · ${optional.length}`);
+    if (main) bookPageLeft.appendChild(buildQuestCardElement(main, true));
+    else bookPageLeft.append("Brak aktywnego celu.");
+    for (const q of optional) bookPageRight.appendChild(buildQuestCardElement(q, false));
+    if (!optional.length) bookPageRight.append("Brak otwartych zgłoszeń.");
+  }
+
   function renderBook() {
     if (!bookModal || !bookTabsEl || !bookPageLeft || !bookPageRight) return;
     if (bookActPill) bookActPill.textContent = state.storyMode ? `Akt ${state.storyAct}/${S ? S.ACTS.length : 5}` : `Dzień ${state.dayIndex + 1}`;
     bookTabsEl.innerHTML = "";
 
-    const storyTab = document.createElement("button");
-    storyTab.type = "button";
-    storyTab.className = `book-tab${state.bookTab === "story" ? " active" : ""}`;
-    storyTab.style.setProperty("--tab-col", "#fbbf24");
-    storyTab.innerHTML = `📖 Fabuła`;
-    storyTab.onclick = () => { state.bookTab = "story"; if (SFX.pageFlip) SFX.pageFlip(); else SFX.click(); renderBook(); };
-    bookTabsEl.appendChild(storyTab);
+    bookPageLeft.scrollTop = bookPageRight.scrollTop = 0;
+    if (state.storyMode) {
+      for (const [id, label] of [["tasks", "Zadania"], ["map", "Mapa pięter"], ["story", "Kronika"]]) {
+        const tab = document.createElement("button");
+        tab.className = "book-tab" + (state.bookTab === id ? " active" : "");
+        tab.style.setProperty("--tab-col", "#fbbf24");
+        tab.textContent = label;
+        tab.onclick = () => { state.bookTab = id; SFX.click(); renderBook(); };
+        bookTabsEl.appendChild(tab);
+      }
+      if (state.bookTab !== "story") return renderCampaignTasks();
+    }
+    if (!state.storyMode) {
+      const storyTab = document.createElement("button");
+      storyTab.type = "button";
+      storyTab.className = `book-tab${state.bookTab === "story" ? " active" : ""}`;
+      storyTab.style.setProperty("--tab-col", "#fbbf24");
+      storyTab.innerHTML = `📖 Fabuła`;
+      storyTab.onclick = () => { state.bookTab = "story"; if (SFX.pageFlip) SFX.pageFlip(); else SFX.click(); renderBook(); };
+      bookTabsEl.appendChild(storyTab);
+    }
 
-    state.heroes.forEach((h) => {
+    if (!state.storyMode) state.heroes.forEach((h) => {
       const lockReason = getHeroLockReason(h.id);
       const cnt = lockReason ? 0 : getQuestsForHero(h.id).length;
       const tb = document.createElement("button");
@@ -721,16 +794,15 @@
 
       const head = document.createElement("div");
       head.className = "book-page-heading";
-      head.innerHTML = `<span>Aktualny cel i kronika</span><span>${state.completedQuests.size} ukończ.</span>`;
+      head.innerHTML = `<span>Kronika zdarzeń</span><span>${state.completedQuests.size} ukończ.</span>`;
       bookPageRight.appendChild(head);
 
       const main = getActiveMainQuest();
-      if (main) bookPageRight.appendChild(buildQuestCardElement(main, true));
+      if (main && !state.storyMode) bookPageRight.appendChild(buildQuestCardElement(main, true));
       const logBox = document.createElement("div");
       logBox.className = "book-info-card";
-      const entries = (state.logEntries || []).slice(0, 8);
+      const entries = state.logEntries;
       logBox.innerHTML = `
-        <div class="bic-title">Kronika wydarzeń</div>
         <div class="story-timeline">
           ${entries.length ? entries.map((e) => `
             <div class="log-entry ${e.type}">
@@ -807,7 +879,8 @@
   function openBook(tabId = null) {
     if (!bookModal || !state.running || state.dialogueOpen || state.cutsceneOpen || MG.active) return;
     closeGTAWheel(false);
-    if (tabId) state.bookTab = tabId;
+    if (state.storyMode) state.bookTab = "tasks";
+    else if (tabId) state.bookTab = tabId;
     else if (!state.bookTab) state.bookTab = state.selectedHeroId || "story";
     state.bookOpen = true;
     state.paused = true;
@@ -1207,6 +1280,7 @@
       return { x: -13.225, z: 9.75, floor: 5, dist: 1.75, label: "Ploter · 502" };
     }
     if (q.id === "q1_kinga" || q.id === "side_kinga_plotki" || q.id === "p02b" || q.roomId === "f1_recepcja_kinga") return { x: 2.45, z: -8.15, floor: 1, dist: 2.5, label: "Recepcja · 104" };
+    if (q.id === "p02c") return { x: -11, z: -1.9, floor: 5, dist: 2.6, label: "Szafa R2 · 520" };
     if (q.id === "p02a") return { x: -13.225, z: 9.5, floor: 5, dist: 2.4, label: "Drukarka · 502" };
     if (q.id === "p01" || q.id === "p04") {
       const dan = state.heroes.find((x) => x.id === "daniel");
@@ -1291,9 +1365,10 @@
     if (q.id === "q3_phone") return { id: q.id, isMain, kind: "pos", x: BAZA_PHONE_POS.x, z: BAZA_PHONE_POS.z, floor: 5, yOff: 1.38 };
     if (q.id === "side_archiwum") return { id: q.id, isMain, kind: "pos", x: 3.55, z: -7.25, floor: 0, yOff: 1.48 };
     if (q.id === "side_jacek_pbs") return { id: q.id, isMain, kind: "pos", x: -12.2, z: -1.6, floor: 5, yOff: 2.35 };
+    if (q.id === "p01" || q.id === "p04") return { id: q.id, isMain, kind: "hero", heroId: "daniel" };
     if (q.sceneHeroes && !["p02", "p02a"].includes(q.id)) {
       const target = _getQuestSpotSpec(q);
-      if (target) return { id: q.id, isMain, kind: "pos", ...target };
+      if (target) return { id: q.id, isMain, kind: "pos", yOff: 2.45, ...target };
     }
     if (q.npcName) return { id: q.id, isMain, kind: "npc", roomId: q.roomId, npcName: q.npcName };
     return null;
@@ -1653,7 +1728,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "dlg-next-btn";
-        btn.innerHTML = `Dalej → <span class="dlg-key-pill">Enter</span>`;
+        btn.innerHTML = `${escapeHtml(lines[lineIdx].action || "Dalej")} → <span class="dlg-key-pill">Enter</span>`;
         const next = () => {
           if (_completeDlgTypewriter()) return;
           SFX.click();
@@ -1685,6 +1760,23 @@
     if (!q || state.completedQuests.has(q.id)) return;
     state.completedQuests.add(q.id);
     if (q.id === "p02") W3D.setPrologueVisitors(false);
+    // Przeskoki czasu po spotkaniu z Wolskim i po rozmowie w serwerowni.
+    if (q.id === "p02" || q.id === "p03") {
+      const inServerRoom = q.id === "p02";
+      for (const hero of state.heroes) {
+        if (hero.id === state.selectedHeroId) continue;
+        const server = inServerRoom && ["jacek", "daniel"].includes(hero.id);
+        const [x, z] = server ? (hero.id === "jacek" ? [-13.55, -0.5] : [-11, 0.1]) : PROLOGUE_BRIEFING_SPOTS[hero.id];
+        const seat = !server && hero.id === "jacek" ? W3D.getSeatForRoom("f5_baza") : null;
+        delete hero.departureDelay;
+        Object.assign(hero, {
+          x3d: x, z3d: z, roomId: server ? "f5_serwerownia" : "f5_baza",
+          rotY: seat ? seat.rotY : server ? (hero.id === "jacek" ? Math.PI : -1.9) : (hero.id === "daniel" ? 0.85 : 1.8),
+          aiPhase: "idle", isMoving: false, targetRoomId: null, waypoints: [], isSitting: !!seat, seatInfo: seat
+        });
+      }
+      W3D.snapHeroMeshesToSpawn(state.heroes);
+    }
     if (q.reward && !q.setParams) applyStoryEffects(q.reward, `quest:${q.id}`);
     if (q.setParams && typeof q.setParams === "object") {
       Object.entries(q.setParams).forEach(([k, v]) => setStoryParam(k, v));
@@ -1700,7 +1792,6 @@
     addLog(`Ukończono: „${q.headline}”.`, "good", q.type === "side" ? "Wątek poboczny" : `Akt ${q.act}`);
 
     if (choiceRes && choiceRes.flag === "GODZINA_ZERO") {
-      showStoryToast((S && S.TITLE) || "OPERACJA CZARNA LISTA", "GODZINA ZERO — SYSTEMY ZASZYFROWANE");
       if (SFX.setMusicMood) SFX.setMusicMood("tense", true);
       addLog("⚠️ Godzina zero! Systemy MZDW zaszyfrowane — rozpoczyna się walka o ocalenie infrastruktury.", "bad", "KRYZYS");
     }
@@ -1790,6 +1881,22 @@
     updateCrewCardsUI();
     updateTrackerHUD();
     updateHUD();
+    if (q.id === "p01") {
+      // Wąskie przejście między biurkiem a oczyszczaczem. Wychodzą pojedynczo.
+      for (const id of ["mirek", "maciek2"]) {
+        const hero = state.heroes.find(h => h.id === id);
+        const first = id === "mirek";
+        hero.departureDelay = first ? 0.35 : 1.65;
+        hero.aiPhase = "walking";
+        hero.targetRoomId = "f5_serwerownia";
+        hero.waypoints = [[hero.x3d, 7.55], [-19.35, 7.55], [-17.36, 7.55], [-17.36, 7.29], [-17.2, 7.14], [-17.2, 4.8],
+          [-12.2, 4.8], [-12.2, 2.05], [first ? -12.45 : -9.8, 0.05]].map(([x, z]) => ({ x, z }));
+      }
+      openBook();
+    }
+    if (choiceRes.flag === "GODZINA_ZERO") {
+      playCutscene("cs_zero", () => showStoryToast(S.TITLE, "GODZINA ZERO — SYSTEMY ZASZYFROWANE"));
+    }
   }
 
   // ==================== KINOWE CUT-SCENKI 3D ====================
@@ -1834,6 +1941,7 @@
     const cs = _activeCutscene.data;
     const shot = cs.shots[_activeCutscene.shotIdx];
     if (!shot) { stopCutscene(); return; }
+    cutsceneOverlay.classList.toggle("blackout", !!shot.blackout);
     if (csTag) csTag.textContent = cs.tag || "CUT-SCENKA";
     if (csTitle) csTitle.textContent = cs.title || "";
     if (csSpeaker) {
@@ -2021,7 +2129,7 @@
     for (const id of q.sceneHeroes) {
       const hero = state.heroes.find((candidate) => candidate.id === id);
       if (!hero || hero === player) continue;
-      if (q.id === "p01" && detectCurrentRoom(hero.x3d, hero.z3d, hero.floor)?.id === q.roomId) continue;
+      if (detectCurrentRoom(hero.x3d, hero.z3d, hero.floor)?.id === q.roomId) continue;
       const spot = { floor: player.floor, y3d: player.floor * FLOOR_H, activeFlightBase: null, halfFloor: null };
       const yaw = W3D.getCameraYaw();
       let position = null;
@@ -3270,6 +3378,8 @@
   }
 
   function getActiveEAction(h) {
+    if (state.storyMode && getActiveMainQuest()?.id === "p01" && !h.isSitting &&
+        isActiveHeroAtQuestRoom(getActiveMainQuest())) return null;
     if (actionBusy(h)) return null;
     if (h.aiPhase === "working" || h.aiPhase === "entering_elev" || h.aiPhase === "exiting_elev") return null;
     if (h.isSitting) return { type: "stand_up" };
@@ -4288,7 +4398,7 @@
       const matchQuest = [getActiveMainQuest(), ...getAvailableSideQuests()].filter(Boolean).find((q) => {
         if (isSelfTalkQuest(q)) return false;
         if (q.id === "q1_canon" && (state.canonStage || 0) >= 1) return false;
-        if (q.npcName === targetName) return true;
+        if (q.npcName === targetName) return isActiveHeroAtQuestRoom(q);
         if (q.id === "q3_proxmox" && targetName === "Jacek") return true;
         if (q.id === "q2_mirek" && targetName === "Mirek") return true;
         return false;
@@ -4687,6 +4797,32 @@
     return false;
   }
 
+  function followBriefingRoute(h, dt) {
+    h.isMoving = false;
+    h.departureDelay -= dt;
+    if (h.departureDelay > 0 || h.talkAnimTimer > 0) return;
+    const wp = h.waypoints[0];
+    if (!wp) {
+      delete h.departureDelay;
+      h.aiPhase = "idle";
+      h.targetRoomId = null;
+      h.rotY = Math.PI;
+      return;
+    }
+    const dx = wp.x - h.x3d, dz = wp.z - h.z3d;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.001) { h.waypoints.shift(); return; }
+    const step = Math.min(1, dt * 1.65 / distance);
+    const x = h.x3d + dx * step, z = h.z3d + dz * step;
+    h.rotY = Math.atan2(dx, dz);
+    // Poczekaj na otwarcie drzwi lub zwolnienie przejścia bez zmiany kierunku.
+    if (!canStandAt(x, z, h)) return;
+    h.x3d = x;
+    h.z3d = z;
+    h.roomId = detectCurrentRoom(x, z, h.floor)?.id || null;
+    h.isMoving = true;
+  }
+
   function updateHero(h, dt) {
     if (h.fallTimer > 0 || h.partyMode) { h.isMoving = false; return; }
     const passengerLift = state.elevators.find((el) => el.ridePhase === "moving" && (el.passengerIds || []).includes(h.id));
@@ -4732,7 +4868,9 @@
       }
     }
 
-    if (h.id === "jacek") {
+    if (h.departureDelay !== undefined) return followBriefingRoute(h, dt);
+
+    if (!state.storyMode && h.id === "jacek") {
       h.mealPrepTimer -= dt;
       if (h.mealPrepTimer <= 0) {
         h.mealPrepTimer = 70;
@@ -4744,7 +4882,7 @@
       }
     }
 
-    if (h.id === "mirek" && !h.afk && !h.isSmoking && h.id !== state.selectedHeroId) {
+    if (!state.storyMode && h.id === "mirek" && !h.afk && !h.isSmoking && h.id !== state.selectedHeroId) {
       h.nicotine = Math.max(0, h.nicotine - dt * 1.5);
       if (h.nicotine <= 0) {
         if (Math.random() < 0.65) {
@@ -4832,7 +4970,7 @@
     }
 
     if (actionBusy(h)) return;
-    if (h.aiPhase === "idle" && h.id !== state.selectedHeroId && !h.isSmoking && !h.afk && !h.isSitting && !h.partyMode) {
+    if (!state.storyMode && h.aiPhase === "idle" && h.id !== state.selectedHeroId && !h.isSmoking && !h.afk && !h.isSitting && !h.partyMode) {
       h.idleStrollTimer = (h.idleStrollTimer !== undefined ? h.idleStrollTimer : (12 + Math.random() * 18)) - dt;
       if (h.idleStrollTimer <= 0) {
         h.idleStrollTimer = 24 + Math.random() * 26;
@@ -5562,6 +5700,7 @@
 
     W3D.getCollectibles().forEach((c) => (c.collected = false));
     const startsWithPrologue = state.storyMode && S?.QUESTS[0]?.id === "p01";
+    document.body.classList.toggle("campaign", state.storyMode);
     W3D.setPrologueVisitors(startsWithPrologue);
     initHeroes();
     state.elevators = [
@@ -5594,7 +5733,9 @@
           addLog(act1.summary, "kinga", `Akt 1: ${act1.title}`);
         }
       };
-      if (!startsWithPrologue && CS && CS.cs_intro) {
+      if (startsWithPrologue) {
+        playCutscene("cs_prolog", showIntroToast);
+      } else if (CS && CS.cs_intro) {
         playCutscene("cs_intro", showIntroToast);
       } else {
         showIntroToast();
@@ -5883,7 +6024,7 @@
           return;
         }
       }
-      if (e.key >= "1" && e.key <= "5" && state.running && !MG.active && !state.bookOpen) {
+      if (e.key >= "1" && e.key <= "5" && !state.storyMode && state.running && !MG.active && !state.bookOpen) {
         const hero = state.heroes[Number(e.key) - 1];
         if (hero) {
           closeGTAWheel(false);
