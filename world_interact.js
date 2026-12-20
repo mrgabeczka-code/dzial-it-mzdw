@@ -146,7 +146,7 @@ window.WorldInteract = (function () {
       const vz = it.z - oz;
       const len3 = Math.hypot(vx, vy, vz) || 1;
       const dot3 = (vx * fwdX + vy * fwdY + vz * fwdZ) / len3;
-      const minDot = isWallHigh ? 0.84 : (it.kind === "kitchen_cab_door" ? 0.82 : (dist < 1.1 ? 0.72 : 0.78));
+      const minDot = it.kind === "purifier" ? 0.96 : isWallHigh ? 0.84 : (it.kind === "kitchen_cab_door" ? 0.82 : (dist < 1.1 ? 0.72 : 0.78));
       let score;
       if (it.aimBox) {
         let depth = ray.intersectBox(it.aimBox, hit) ? ray.origin.distanceTo(hit) : Infinity;

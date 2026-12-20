@@ -394,6 +394,7 @@ window.World3D = (function () {
       standX: cfg.standX !== undefined ? cfg.standX : cfg.x,
       standZ: cfg.standZ !== undefined ? cfg.standZ : cfg.z,
       roomId: cfg.roomId || null,
+      chair: cfg.chair || null,
       isDesk: !!cfg.isDesk,
       isConf: !!cfg.isConf,
       label: cfg.label || "Krzesło"
@@ -1716,6 +1717,7 @@ window.World3D = (function () {
       built.group.position.set(x, y, z);
       built.group.rotation.y = rotY;
       addInt(floor, built.group);
+      protect(built.chair);
       if (registerScreen && built.screenMesh) protect(built.screenMesh);
       const cw = Math.abs(Math.cos(rotY)) * built.w + Math.abs(Math.sin(rotY)) * built.d;
       const cd = Math.abs(Math.sin(rotY)) * built.w + Math.abs(Math.cos(rotY)) * built.d;
@@ -1726,7 +1728,7 @@ window.World3D = (function () {
       const sz = z - Math.cos(rotY) * chDist;
       registerSeat({
         id: `desk_seat_${floor}_${Math.round(x * 10)}_${Math.round(z * 10)}`,
-        floor, x: sx, z: sz, rotY,
+        floor, x: sx, z: sz, rotY, chair: built.chair,
         standX: sx + Math.cos(rotY) * 0.68,
         standZ: sz - Math.sin(rotY) * 0.68,
         roomId: roomId || getRoomAt(x, z, floor),
@@ -4574,6 +4576,40 @@ window.World3D = (function () {
     showDialogueSubtitle(npcRef.name || "Pracownik", npcRef.unit || "Centrala MZDW", text, npcRef.badgeColor || "#38bdf8", 4.4);
   }
 
+  // Kadry dialogowe nie zmieniają kierunku patrzenia ani pozycji gracza w FPP.
+  function frameDialogue(state, player) {
+    const focus = state.dialogueFocus;
+    if (focus === "screen501" && player.floor === 5 && roomScreens.f5_baza) {
+      const center = roomScreens.f5_baza.mesh.getWorldPosition(new THREE.Vector3());
+      camera.position.copy(center).add(new THREE.Vector3(0.11, 0.06, -0.69));
+      camera.lookAt(center.x, center.y - 0.075, center.z);
+      return;
+    }
+    const hero = state.heroes.find(h => h.id === focus && h.floor === player.floor);
+    const npc = !hero && npcList.find(n => n.name === focus && Math.abs(n.y - player.y3d) < 1.4);
+    if (!hero && !npc) return;
+    const x = hero ? hero.x3d : npc.curX, z = hero ? hero.z3d : npc.curZ;
+    const seated = hero ? hero.isSitting : npc.isSeatedNPC || npc.isSeatedNow;
+    const rig = hero ? heroMeshes[hero.id] : npc;
+    const y = player.y3d + 1.62 * (rig.heightScale || 1) - (seated ? 0.34 : 0);
+    const yaw = hero && hero !== player ? Math.atan2(player.x3d - x, player.z3d - z)
+      : hero ? hero.rotY : npc.group.rotation.y;
+    const others = state.heroes.filter(h => h !== hero && h !== player && h.floor === player.floor);
+    const nearby = npcList.filter(n => n !== npc && Math.abs(n.y - player.y3d) < 1.4 && Math.hypot(n.curX-x, n.curZ-z) < 2);
+    for (const distance of [1.32, 1, 0.75]) {
+      for (const offset of [0.26, -0.32, 0.7, -0.7, 1.12, -1.12]) {
+        const cx = x + Math.sin(yaw + offset) * distance;
+        const cz = z + Math.cos(yaw + offset) * distance;
+        if (!hasLineOfSight(player.floor, x, z, cx, cz)) continue;
+        if (others.some(h => distToSegment2D(h.x3d, h.z3d, x, z, cx, cz) < 0.42)) continue;
+        if (nearby.some(n => distToSegment2D(n.curX, n.curZ, x, z, cx, cz) < 0.38)) continue;
+        camera.position.set(cx, y + 0.06, cz);
+        camera.lookAt(x, y - 0.145 * distance, z);
+        return;
+      }
+    }
+  }
+
   function renderWorld() {
     for (const n of npcList) n.group.matrixWorldAutoUpdate = n.group.visible;
     for (const id in heroMeshes) {
@@ -5309,7 +5345,7 @@ window.World3D = (function () {
         }
         const rawOp = !canSee ? 0 : (playerDist < 3.6 ? 0.94 : ((maxD - playerDist) / (maxD - 3.6)) * 0.78);
         const targetOp = isAimed ? 1.0 : rawOp;
-        npc.nameSprite.visible = targetOp > 0.04;
+        npc.nameSprite.visible = !state.dialogueOpen && targetOp > 0.04;
         if (npc.nameSprite.visible) {
           npc.nameSprite.material.opacity = damp(npc.nameSprite.material.opacity, targetOp, 10, dt);
           const sMul = isAimed ? 1.08 : 1.0;
@@ -6282,8 +6318,17 @@ window.World3D = (function () {
       clearPoseOverlay(hm);
       hm.group.position.x = h.x3d;
       hm.group.position.z = h.z3d;
+      if (h.isSitting && h.seatInfo?.chair && activeHero && h !== activeHero) {
+        const facing = h.facePlayerTimer > 0 && activeHero.floor === h.floor;
+        const yaw = facing ? Math.atan2(activeHero.x3d - h.x3d, activeHero.z3d - h.z3d) : h.seatInfo.rotY;
+        h.rotY = dampAngle(h.rotY, yaw, 6, dt);
+      }
       hm.group.rotation.y = h.rotY || 0;
-      hm.group.visible = camState.switching || h.id !== state.selectedHeroId || (h.id === "mirek" && h.isSmoking) || (h.id === state.selectedHeroId && h.aiPhase === "working");
+      if (state.dialogueOpen && state.dialogueFocus === h.id && h !== activeHero && !h.isSitting) {
+        const yaw = Math.atan2(activeHero.x3d - h.x3d, activeHero.z3d - h.z3d);
+        h.rotY = hm.group.rotation.y = dampAngle(h.rotY, yaw, 7, dt);
+      }
+      hm.group.visible = (state.dialogueOpen && state.dialogueFocus === h.id) || camState.switching || h.id !== state.selectedHeroId || (h.id === "mirek" && h.isSmoking) || (h.id === state.selectedHeroId && h.aiPhase === "working");
       updateBlink(hm, timeSec);
       if (h.fallTimer > 0) {
         animateFall(h, hm, h.y3d, dt);
@@ -6301,7 +6346,7 @@ window.World3D = (function () {
         const sameFl = !activeHero || h.floor === activeHero.floor;
         const losH = sameFl && activeHero && hDist < 7.2 ? hasLineOfSight(activeFloor, activeHero.x3d, activeHero.z3d, h.x3d, h.z3d) : false;
         const hOp = !losH || hDist > 7.2 ? 0 : (hDist < 3.6 ? 0.94 : ((7.2 - hDist) / 3.6) * 0.78);
-        hm.labelSprite.visible = hOp > 0.04;
+        hm.labelSprite.visible = !state.dialogueOpen && hOp > 0.04;
         if (hm.labelSprite.visible) hm.labelSprite.material.opacity = damp(hm.labelSprite.material.opacity, hOp, 10, dt);
       }
 
@@ -6622,7 +6667,7 @@ window.World3D = (function () {
       } else if (h.isSitting) {
         // Realistyczna animacja siedzenia na dowolnym krześle / fotelu przy biurku
         applySitPose(hm, h.y3d, dt);
-        const isDesk = h.seatInfo && h.seatInfo.isDesk;
+        const isDesk = h.seatInfo?.isDesk && !h.facePlayerTimer;
         const br = Math.sin(timeSec * 1.5 + hi);
         hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 + br * 0.008, 8, dt);
         hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, isDesk ? 0.12 : -0.02, 8, dt);
@@ -6769,7 +6814,7 @@ window.World3D = (function () {
     });
 
     // ★ Zgrabne kręcące się diamenciki nad głowami osób z aktywnym zadaniem (złoty = główne, turkusowy = poboczne)!
-    const qTargets = (state.storyMode && Array.isArray(state.questMarkerTargets)) ? state.questMarkerTargets : [];
+    const qTargets = (state.storyMode && !state.dialogueOpen && Array.isArray(state.questMarkerTargets)) ? state.questMarkerTargets : [];
     const usedDiamondKeys = new Set();
     let qdIdx = 0;
     for (let qi = 0; qi < qTargets.length && qdIdx < questDiamonds.length; qi++) {
@@ -6999,7 +7044,21 @@ window.World3D = (function () {
       if (Math.abs(bumpRollOff) > 0.0005) camera.rotateZ(bumpRollOff);
     }
 
+    for (const seat of seatRegistry) {
+      if (!seat.chair || seat.floor !== activeFloor) continue;
+      const occupant = state.heroes.find(h => h.isSitting && h.seatInfo === seat);
+      seat.chair.rotation.y = occupant ? occupant.rotY - seat.rotY : 0;
+    }
     updateFPPView(activeHero, timeSec, mirekSwagCam, taskCamActive);
+    if (state.dialogueOpen && activeHero) {
+      if (fppRig) fppRig.visible = false;
+      frameDialogue(state, activeHero);
+    }
+    const viewFov = state.dialogueOpen ? 46 : camState.fov;
+    if (camera.fov !== viewFov) {
+      camera.fov = viewFov;
+      camera.updateProjectionMatrix();
+    }
     renderer.autoClear = false;
     renderer.clear();
     renderWorld();
@@ -7025,6 +7084,7 @@ window.World3D = (function () {
       const d = roomDoors[id];
       if (Math.abs(h.floor - d.floor) > 1) return;
       if (Math.abs(h.y3d - d.y) >= 1.4) return;
+      if (Math.hypot(ox - d.x, oz - d.z) > maxDist + d.openW + 0.7) return;
       const leafW = d.leafW || (d.openW - 0.14) || 1.2;
       const ang = d.openAngle || 0;
       const hx = d.pivotX;
@@ -7035,18 +7095,18 @@ window.World3D = (function () {
       const nx = d.rotated ? Math.cos(ang) : Math.sin(ang);
       const nz = d.rotated ? -Math.sin(ang) : Math.cos(ang);
 
-      // Dokładne przecięcie promienia celownika z płaszczyzną skrzydła drzwi (zero trafień w podłogę / pustą futrynę!)
-      const denom = fwdX * nx + fwdZ * nz;
-      if (Math.abs(denom) < 0.06) return;
-      const t = ((hx - ox) * nx + (hz - oz) * nz) / denom;
-      if (t < 0.08 || t > maxDist + 0.65) return;
+      // Bryła w lokalnych osiach skrzydła obejmuje też krawędź widzianą od strony klamki.
+      const ray = new THREE.Ray(
+        new THREE.Vector3((ox-hx)*tx + (oz-hz)*tz, oy-d.y, (ox-hx)*nx + (oz-hz)*nz),
+        new THREE.Vector3(fwdX*tx + fwdZ*tz, fwdY, fwdX*nx + fwdZ*nz)
+      );
+      const box = new THREE.Box3(new THREE.Vector3(-0.04, 0.04, -0.11), new THREE.Vector3(leafW+0.07, 2.18, 0.11));
+      const hit = ray.intersectBox(box, new THREE.Vector3());
+      if (!hit) return;
+      const t = ray.origin.distanceTo(hit);
+      if (t > maxDist + 0.65) return;
       const hitX = ox + fwdX * t;
-      const hitY = oy + fwdY * t;
       const hitZ = oz + fwdZ * t;
-      const along = (hitX - hx) * tx + (hitZ - hz) * tz;
-      if (along < -0.04 || along > leafW + 0.04) return;
-      if (hitY < d.y + 0.04 || hitY > d.y + 2.18) return;
-
       const distToHit = Math.hypot(hitX - h.x3d, hitZ - h.z3d);
       if (distToHit > maxDist + 0.35) return;
       if (!hasLineOfSight(d.floor, ox, oz, hitX, hitZ, d)) return;

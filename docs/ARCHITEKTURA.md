@@ -105,3 +105,9 @@ Bohaterowie w `data.js`: `maciek` (Maciek 1), `maciek2`, `daniel`, `jacek`, `mir
 - **L10 (sekwencje napięcia):** brak; punkt zaczepienia w `update` wewnątrz `if (state.storyMode && S)` (`game.js:4888–4899`).
 - **L11 (NPC-e):** `spawnRoomNPC` (`world3d.js:1910`), Ochrona (`world3d.js:1999`), Kinga (`world3d.js:2219`), Dyrektor (`world3d.js:2519`), tabela `npcs` (`world3d.js:2522–2534`), Geodeta Piotr (`world3d.js:2514`), Magazynier Zbyszek (`world3d.js:2662`), Archiwista Jan (`world3d.js:2667`), `spawnCorridorWalkers` (`world3d.js:3242`).
 - **L12 (minigry):** `minigames.js:88–113` (13 typów: `canon_drag`, `usb_deploy`, `phone_interview`, `patchpanel`, `tinder_ad`, `smoke_nego`, `proxmox_drag`, `microwave_ups`, `papers_3`, `director_shield`, `spot_absurd`, `kinga_chat`, `crisis_ransomware`); wywołania w `game.js`: `runMinigame` (`game.js:1875–1895`) oraz `MG.start(...)` (`game.js:1877, 2000, 2566, 4102, 5469`).
+
+## Reżyseria rozmów w kampanii
+
+- Rozmówcy powinni być na miejscu przed interakcją i pozostać po jej zakończeniu. Zmiany obsady planujemy podczas przejść między miejscami lub poza polem widzenia gracza. Otwarcie i zamknięcie dialogu nie przestawia postaci.
+- Każda kwestia automatycznie kieruje kamerę na mówiącego (`avatarHero` lub `speaker`). Dla narracji ustaw `focus` na ID bohatera, nazwę NPC albo ujęcie obiektu, np. `screen501` przy wykryciu ataku. Nowe obiekty wymagają kadru w `frameDialogue` w `world3d.js`.
+- Po zakończeniu rozmowy wraca kierunek patrzenia gracza. Sprawdź widoczność twarzy, obiektów i napisów także przy rozpoczęciu rozmowy z boku oraz przy najdłuższej liście odpowiedzi.

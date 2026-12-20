@@ -1731,7 +1731,7 @@ window.WorldAssets = (function () {
     const chair = buildErgonomicChairV2(!opts.compactChair);
     chair.position.set(0, 0, -0.7);
     g.add(chair);
-    return { group: g, screenMesh, w: 1.75, d: 0.85 };
+    return { group: g, screenMesh, chair, w: 1.75, d: 0.85 };
   }
 
   function buildExecutiveDeskV2() {
@@ -1758,7 +1758,7 @@ window.WorldAssets = (function () {
     const chair = buildErgonomicChairV2(true);
     chair.position.set(0, 0, -0.72);
     g.add(chair);
-    return { group: g, screenMesh, w: 2.05, d: 0.9 };
+    return { group: g, screenMesh, chair, w: 2.05, d: 0.9 };
   }
 
   function buildConferenceTableV2(w = 3.2, d = 1.35) {

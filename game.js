@@ -1284,7 +1284,8 @@
     if (q.id === "p02a") return { x: -13.225, z: 9.5, floor: 5, dist: 2.4, label: "Drukarka · 502" };
     if (q.id === "p01" || q.id === "p04") {
       const dan = state.heroes.find((x) => x.id === "daniel");
-      return { x: dan ? dan.x3d : -19.5, z: dan ? dan.z3d : 8.5, floor: 5, dist: 2.8, label: "Baza IT · 501" };
+      const here = dan?.roomId === q.roomId;
+      return { x: here ? dan.x3d : -20.1, z: here ? dan.z3d : 6.55, floor: 5, dist: 2.8, label: "Baza IT · 501" };
     }
     if (q.id === "p02") return { x: 0.0, z: 7.5, floor: 0, dist: 2.8, label: "Hol · 001" };
     if (q.id === "q1_briefing") {
@@ -1428,6 +1429,11 @@
       trkArrow.textContent = "…";
       trkArrow.style.transform = "rotate(0deg)";
       trkSub.textContent = `${sentHero.name} idzie…`;
+    } else if (h.roomId === q.roomId && waitingForCast(q)) {
+      _trkUseArrow = false;
+      trkArrow.textContent = "…";
+      trkArrow.style.transform = "rotate(0deg)";
+      trkSub.textContent = "Poczekaj na zespół";
     } else if (isHere) {
       _trkUseArrow = false;
       trkArrow.textContent = "✓";
@@ -1545,6 +1551,7 @@
 
     state.paused = true;
     state.dialogueOpen = true;
+    document.getElementById("fpp-crosshair")?.classList.add("hidden");
     syncMusicMuffle();
     _modalFrameDirty = false;
     _activeDlgHero = null;
@@ -1605,6 +1612,8 @@
           if (_activeDlgNpc && W3D.triggerNPCWave) W3D.triggerNPCWave(_activeDlgNpc, _ahDlg.x3d, _ahDlg.z3d);
         }
       }
+      const focus = voice.focus || (speaker === "Narrator" ? dlg.avatarHero || dlg.speaker : voice.avatarHero || speaker);
+      state.dialogueFocus = focus;
       dialogueCard.style.setProperty("--dlg-col", accent);
       dlgSpeaker.textContent = speaker;
       dlgUnit.textContent = voice.unit || (heroDef ? "Dział IT" : speaker === "Narrator" ? "" : dlg.unit || "Centrala MZDW");
@@ -1632,6 +1641,8 @@
       keysPressed.clear();
       dialogueModal.classList.add("hidden");
       state.dialogueOpen = false;
+      state.dialogueFocus = null;
+      document.getElementById("fpp-crosshair")?.classList.remove("hidden");
       state.paused = false;
       clearSpeakingActor();
       syncMusicMuffle();
@@ -1759,24 +1770,6 @@
   function completeStoryQuest(q, choiceRes = {}) {
     if (!q || state.completedQuests.has(q.id)) return;
     state.completedQuests.add(q.id);
-    if (q.id === "p02") W3D.setPrologueVisitors(false);
-    // Przeskoki czasu po spotkaniu z Wolskim i po rozmowie w serwerowni.
-    if (q.id === "p02" || q.id === "p03") {
-      const inServerRoom = q.id === "p02";
-      for (const hero of state.heroes) {
-        if (hero.id === state.selectedHeroId) continue;
-        const server = inServerRoom && ["jacek", "daniel"].includes(hero.id);
-        const [x, z] = server ? (hero.id === "jacek" ? [-13.55, -0.5] : [-11, 0.1]) : PROLOGUE_BRIEFING_SPOTS[hero.id];
-        const seat = !server && hero.id === "jacek" ? W3D.getSeatForRoom("f5_baza") : null;
-        delete hero.departureDelay;
-        Object.assign(hero, {
-          x3d: x, z3d: z, roomId: server ? "f5_serwerownia" : "f5_baza",
-          rotY: seat ? seat.rotY : server ? (hero.id === "jacek" ? Math.PI : -1.9) : (hero.id === "daniel" ? 0.85 : 1.8),
-          aiPhase: "idle", isMoving: false, targetRoomId: null, waypoints: [], isSitting: !!seat, seatInfo: seat
-        });
-      }
-      W3D.snapHeroMeshesToSpawn(state.heroes);
-    }
     if (q.reward && !q.setParams) applyStoryEffects(q.reward, `quest:${q.id}`);
     if (q.setParams && typeof q.setParams === "object") {
       Object.entries(q.setParams).forEach(([k, v]) => setStoryParam(k, v));
@@ -2094,6 +2087,11 @@
     return true;
   }
 
+  function waitingForCast(q) {
+    return q.sceneHeroes?.some(id => id !== state.selectedHeroId &&
+      !state.heroes.some(h => h.id === id && W3D.getRoomAt(h.x3d, h.z3d, h.floor) === q.roomId));
+  }
+
   function isActiveHeroAtQuestRoom(q) {
     if (!q) return false;
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
@@ -2102,7 +2100,7 @@
     if (!sp) return false;
     if (h.floor !== sp.floor) return false;
     const d = Math.hypot(h.x3d - sp.x, h.z3d - sp.z);
-    if (d >= sp.dist) return false;
+    if (d >= sp.dist || waitingForCast(q)) return false;
     if (W3D.hasLineOfSight && d > 0.45 && !W3D.hasLineOfSight(h.floor, h.x3d, h.z3d, sp.x, sp.z)) return false;
     // Musisz patrzeć w stronę osoby lub obiektu zadania (koniec z podpowiedzią [G], gdy stoisz tyłem!)
     if (W3D.getLookDot) {
@@ -2123,38 +2121,36 @@
     return `Pokój ${r.num} (${r.floor === 0 ? "Parter" : `${r.floor}p`})`;
   }
 
-  function stageDialogueHeroes(q, player) {
-    if (!q.sceneHeroes || !player) return () => {};
-    const saved = [];
-    for (const id of q.sceneHeroes) {
-      const hero = state.heroes.find((candidate) => candidate.id === id);
-      if (!hero || hero === player) continue;
-      if (detectCurrentRoom(hero.x3d, hero.z3d, hero.floor)?.id === q.roomId) continue;
-      const spot = { floor: player.floor, y3d: player.floor * FLOOR_H, activeFlightBase: null, halfFloor: null };
-      const yaw = W3D.getCameraYaw();
-      let position = null;
-      for (const distance of [1.7, 2.3, 1.15]) {
-        for (const offset of [-0.5, 0.5, 0, -0.95, 0.95, -1.5, 1.5]) {
-          const x = player.x3d - Math.sin(yaw + offset) * distance;
-          const z = player.z3d - Math.cos(yaw + offset) * distance;
-          if (W3D.getRoomAt(x, z, player.floor) === q.roomId &&
-              W3D.hasLineOfSight(player.floor, player.x3d, player.z3d, x, z) &&
-              canStandAt(x, z, { ...spot, id })) {
-            position = { x3d: x, z3d: z, rotY: Math.atan2(player.x3d - x, player.z3d - z) };
-            break;
-          }
-        }
-        if (position) break;
+  // Obsada zmienia miejsce poza kadrem, nigdy w obsłudze przycisku rozmowy.
+  function updatePrologueCast() {
+    const id = state.activeMainQuestId;
+    if (!["p02", "p03", "p04"].includes(id)) return;
+    const player = state.heroes.find(h => h.id === state.selectedHeroId);
+    for (const hero of state.heroes) {
+      if (hero === player) continue;
+      let room = "f5_baza";
+      if (id === "p02") {
+        if (hero.id !== "maciek2" || (player.floor === 5 && hero.floor === 5)) continue;
+        room = player.floor === 5 ? "f5_serwerownia" : "f0_recepcja";
       }
-      if (!position) continue;
-      const staging = { ...spot, ...position, roomId: q.roomId, aiPhase: "idle", isMoving: false, isSitting: false, isSmoking: false, interactAnim: null };
-      const before = Object.fromEntries(Object.keys(staging).map((key) => [key, hero[key]]));
-      saved.push({ hero, before });
-      Object.assign(hero, staging);
+      if (id === "p03" && ["jacek", "daniel"].includes(hero.id)) room = "f5_serwerownia";
+      if (hero.roomId === room) continue;
+      if (id === "p03" && hero.floor === 0 && player.floor === 0) continue;
+      if (hero.floor === player.floor && W3D.hasLineOfSight(player.floor, player.x3d, player.z3d, hero.x3d, hero.z3d)) continue;
+      if (id === "p04" && player.roomId === "f5_serwerownia") continue;
+      const server = room === "f5_serwerownia";
+      const floor = roomMap[room].floor;
+      const serverSpots = { jacek: [-13.55, -0.5], daniel: [-11, 0.1], maciek2: [-9.8, 0.05] };
+      const [x, z] = server ? serverSpots[hero.id] : floor === 0 ? [-1.35, 6.85] : PROLOGUE_BRIEFING_SPOTS[hero.id];
+      const seat = !server && hero.id === "jacek" ? W3D.getSeatForRoom(room) : null;
+      delete hero.departureDelay;
+      Object.assign(hero, {
+        x3d: x, z3d: z, floor, y3d: floor * FLOOR_H, roomId: room,
+        rotY: seat ? seat.rotY : server ? (hero.id === "jacek" ? Math.PI : -1.9) : (hero.id === "daniel" ? 0.85 : 1.4),
+        aiPhase: "idle", isMoving: false, targetRoomId: null, waypoints: [], isSitting: !!seat, seatInfo: seat
+      });
+      W3D.snapHeroMeshesToSpawn([hero]);
     }
-    return () => {
-      for (const { hero, before } of saved) Object.assign(hero, before);
-    };
   }
 
   function startStoryQuest(questId, skipProximity = false) {
@@ -2262,9 +2258,7 @@
     const activeH = state.heroes.find((x) => x.id === state.selectedHeroId);
     const launchBody = () => {
       if (q.kind === "dialogue") {
-        const restoreHeroes = stageDialogueHeroes(q, activeH);
         openDialogue(q.dialogueId, (choiceRes) => {
-          restoreHeroes();
           if (choiceRes && choiceRes.startMinigameType) {
             runMinigame(choiceRes.startMinigameType, choiceRes);
           } else {
@@ -3378,8 +3372,6 @@
   }
 
   function getActiveEAction(h) {
-    if (state.storyMode && getActiveMainQuest()?.id === "p01" && !h.isSitting &&
-        isActiveHeroAtQuestRoom(getActiveMainQuest())) return null;
     if (actionBusy(h)) return null;
     if (h.aiPhase === "working" || h.aiPhase === "entering_elev" || h.aiPhase === "exiting_elev") return null;
     if (h.isSitting) return { type: "stand_up" };
@@ -3395,8 +3387,8 @@
     const call = getElevatorCallCandidate(h);
     if (call) return { type: "elev_call", call };
     const curRoom = detectCurrentRoom(h.x3d, h.z3d, h.floor);
-    const hasFixableTicket = curRoom && state.tickets.some((t) => t.roomId === curRoom.id && t.best.includes(h.id));
-    const doorMaxDist = hasFixableTicket ? 1.15 : 1.28;
+    const hasFixableTicket = curRoom && state.tickets.some((t) => !t.isStoryPlaceholder && t.roomId === curRoom.id && t.best.includes(h.id));
+    const doorMaxDist = 1.65;
     const door = W3D.getNearestDoor(h, doorMaxDist);
     if (door) return { type: "door", door };
     const intHit = W3D.getNearestInteractive ? W3D.getNearestInteractive(h, hasFixableTicket ? 1.45 : 2.15) : null;
@@ -5052,7 +5044,7 @@
       h._curSpeed = (h._curSpeed || 0) * Math.exp(-10 * dt);
       h.energy = Math.min(100, h.energy + dt * 6);
       // Jeśli inny bohater stoi i rozmawia z graczem — płynnie obraca całe ciało w stronę gracza!
-      if (h.id !== state.selectedHeroId && h.facePlayerTimer > 0 && !h.isSmoking && !h.afk) {
+      if (h.id !== state.selectedHeroId && !h.isSitting && h.facePlayerTimer > 0 && !h.isSmoking && !h.afk) {
         const player = state.heroes.find((x) => x.id === state.selectedHeroId);
         if (player && player.floor === h.floor) {
           const wantYaw = Math.atan2(player.x3d - h.x3d, player.z3d - h.z3d);
@@ -5257,6 +5249,7 @@
         state.gameMinutes = Math.min(act.timeEnd - 4, state.gameMinutes + dt * 0.16);
       }
       updateElevatorSystem(dt);
+      updatePrologueCast();
       state.heroes.forEach((h) => updateHero(h, dt));
       resolveCharacterSeparation();
       return;

@@ -32,7 +32,7 @@
     }
   };
 
-  const narration = (text) => ({ speaker: "Narrator", text });
+  const narration = (text, focus) => ({ speaker: "Narrator", text, focus });
   const heroLine = (avatarHero, speaker, text) => ({ avatarHero, speaker, text });
   const npcLine = (speaker, text) => ({ speaker, text });
 
@@ -167,7 +167,7 @@
       unit: "Dział IT",
       avatarHero: "daniel",
       lines: [
-        narration("„Internet nie działa” czeka na rozwiązanie już trzy tygodnie. Niżej w kolejce wiszą „Mysz sama się rusza” i „Drukarka udaje, że mnie nie zna”."),
+        narration("„Internet nie działa” czeka na rozwiązanie już trzy tygodnie. Niżej w kolejce wiszą „Mysz sama się rusza” i „Drukarka udaje, że mnie nie zna”.", "screen501"),
         narration("Na szafie wisi krzywa kartka: „NIE CHOWAĆ TU ZŁOMU. MACIEK 2, TO DO CIEBIE”."),
         heroLine("mirek", "Mirek", "Kto zmienił nazwę sieciową drukarki w 502 na „Skarbonka”?"),
         heroLine("maciek2", "Maciek 2", "To nie ja. Ja bym wpisał „Niszczarka budżetu”."),
@@ -267,14 +267,14 @@
       unit: "Dział IT",
       avatarHero: "daniel",
       lines: [
-        narration("09:19. Radio milknie. Na ekranach Zabbixa przybywa czerwonych alertów. Rozszerzenia plików zmieniają się na .locked."),
-        narration("!!! SYSTEM ZABLOKOWANY — DANE ZASZYFROWANE !!!"),
-        narration("TWOJE PLIKI ZNAJDUJĄ SIĘ POD KONTROLĄ ZEWNĘTRZNEJ GRUPY."),
-        narration("PANEL DESZYFROWANIA: NIEDOSTĘPNY. NIE WYŁĄCZAJ KOMPUTERA."),
-        narration("OCZEKUJ NA DALSZE INSTRUKCJE. CZAS UCIEKA: 07:41:00"),
-        narration("W Bazie IT dzwonią wszystkie telefony naraz. Na helpdesk dzwonią Basia z księgowości i Kinga z recepcji. Maciek 2 blednie i nie może złapać oddechu."),
+        narration("09:19. Radio milknie. Na ekranach Zabbixa przybywa czerwonych alertów. Rozszerzenia plików zmieniają się na .locked.", "screen501"),
+        narration("!!! SYSTEM ZABLOKOWANY — DANE ZASZYFROWANE !!!", "screen501"),
+        narration("TWOJE PLIKI ZNAJDUJĄ SIĘ POD KONTROLĄ ZEWNĘTRZNEJ GRUPY.", "screen501"),
+        narration("PANEL DESZYFROWANIA: NIEDOSTĘPNY. NIE WYŁĄCZAJ KOMPUTERA.", "screen501"),
+        narration("OCZEKUJ NA DALSZE INSTRUKCJE. CZAS UCIEKA: 07:41:00", "screen501"),
+        narration("W Bazie IT dzwonią wszystkie telefony naraz. Na helpdesk dzwonią Basia z księgowości i Kinga z recepcji. Maciek 2 blednie i nie może złapać oddechu.", "maciek2"),
         heroLine("maciek2", "Maciek 2", "To leci po wszystkim… po księgowości, po udziałach, po całości! Zaraz przyjdą z góry i powiedzą, że to przez nas, że ja coś kliknąłem… To koniec, rozumiecie?!"),
-        narration("Maciek 2 robi trzy kroki do szafy na sprzęt, wchodzi między kartony z kablami i zatrzaskuje drzwiczki."),
+        narration("Maciek 2 robi trzy kroki do szafy na sprzęt, wchodzi między kartony z kablami i zatrzaskuje drzwiczki.", "maciek2"),
         heroLine("mirek", "Mirek", "No cóż. Chyba właśnie dokonał fizycznej segmentacji personelu."),
         heroLine("daniel", "Daniel", "Mirek, daruj sobie. Konkrety! Jacek — zabezpieczasz stan maszyn, Mirek — ograniczasz ruch. Maciek — raport zakresu. Żadnego przypadkowego resetowania urządzeń; jeśli trzeba powstrzymać aktywne szkody, uzgadniamy decyzję i dokumentujemy ją. Najpierw zatrzymujemy krwawienie. Winnych znajdziemy potem.")
       ],
