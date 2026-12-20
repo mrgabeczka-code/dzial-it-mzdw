@@ -1,0 +1,71 @@
+# PROGRESS — kampania „Operacja Czarna Lista” w grze Dział IT (MZDW)
+
+Legenda: `[ ]` do zrobienia · `[~]` w toku (dopisz agenta) · `[x]` zrobione.
+Właściciel zadania: **AG** = Antigravity (silnik, 3D, UI, minigry), **CX** = Codex (fabuła w `story/`, walidator, review), **WŁ** = właściciel projektu.
+Zasada: jedna sesja = jedno zadanie; od góry do dołu, chyba że zadanie jest zablokowane. Gałąź robocza: `czarna-lista`.
+
+## Etap 0 — Przygotowanie (WŁ)
+- [ ] 0.1 WŁ — Commit zaległych zmian (`game.js`, `world3d.js`, `world_interact.js`), tag `punkt-20261220-przed-czarna-lista` i tag `kampania-operacja-piatek`, gałąź `czarna-lista`
+- [ ] 0.2 WŁ — Decyzje D1–D4 z `docs/ARCHITEKTURA.md` (sekcja 8); zapisz odpowiedzi poniżej w „Decyzje właściciela”
+
+## Etap 1 — Fundament kampanii i Prolog
+- [ ] 1.1 AG — Weryfikacja `docs/ARCHITEKTURA.md` (tylko czytanie kodu): popraw rzeczy oznaczone [DO WERYFIKACJI], dopisz brakujące punkty zaczepienia (gdzie `story.js` jest używane, gdzie jest zegar, zapis, HUD, NPC). ZERO zmian w kodzie
+- [ ] 1.2 CX — `story/core.js`: `TITLE`, `ACTS` (godziny i tytuły z scenariusza), `ENDINGS` A–E (wg Aneksu B), `CLUES` E01–E24 (wg Aneksu A, pola `id, icon, title, desc, value, source`); uruchom walidator
+- [ ] 1.3 AG — W `index.html` załaduj `story/core.js` (+ pliki aktów, gdy będą) zamiast `story.js`; tryb kampanii bez losowych ticketów/dni tygodnia (wg D2); sterowanie wg D3
+- [ ] 1.4 AG — Parametry S, D, M, P, Z i relacje (ID, IJ, IM, I2, IK, II, IE) w `state`, nowe klucze w `effects` (`S,D,M,P,Z,rel`), warunki wyborów `requireFlag/requireRel/requireParam`, HUD parametrów (luki L1, L2, L5)
+- [ ] 1.5 CX — Prolog: `story/prolog.js` — zadania `p01`–`p04` i ich dialogi (scenariusz: P.01 Zaloguj się do rzeczywistości, P.02 Trzy zwykłe sprawy, P.03 Pierwsza rysa, P.04 Godzina zero)
+- [ ] 1.6 AG — Test Prologu w grze, poprawki silnika wynikłe z testu (minigry z P.02 itp.)
+- [ ] 1.7 CX — Review etapu: spójność ze scenariuszem, walidator, lista błędów do „Znane błędy”
+- [ ] 1.8 ZAMKNIĘCIE ETAPU — po „OK” właściciela: tag `punkt-RRRRMMDD-prolog-czarna-lista`
+
+## Etap 2 — Akt I: Zabezpieczenie systemów bez zacierania śladów
+- [ ] 2.1 CX — `story/akt1.js`: I.01 Kill Switch, I.02 Chirurgiczna izolacja (VLAN i ACL), I.03 Akcja „Szafa” i inwentaryzacja strat (+ wybór I-O2 „Excel ważniejszy niż życie”), I.04 Przejście
+- [ ] 2.2 AG — Minigry/zagadki Aktu I (Kill Switch, VLAN/ACL, szafa) wg opisów scen
+- [ ] 2.3 AG — Tablica dowodów w pokoju IT: statusy kart, łączenie, kara za pochopne oskarżenie, D z sumy kart (L4)
+- [ ] 2.4 CX — Dowody E01–E24: uzupełnij powiązania i wartości po testach tablicy
+- [ ] 2.5 CX — Review + ZAMKNIĘCIE ETAPU (tag `…-akt1`)
+
+## Etap 3 — Akt II: W głąb kodu i infrastruktury
+- [ ] 3.1 CX — `story/akt2.js`: II.01 Pętla na MikroTiku, II.02 Logi dostępowe i fałszywy okup, II.03 Analiza artefaktów i zagadka odzysku, II.04 Dylemat backupów offline, II.05 Kawa dla żywych (opcjonalna)
+- [ ] 3.2 AG — Minigry Aktu II
+- [ ] 3.3 CX — Review + ZAMKNIĘCIE ETAPU (tag `…-akt2`)
+
+## Etap 4 — Akt III i III B
+- [ ] 4.1 CX — `story/akt3.js`: III.01–III.06 (przesłuchanie Kingi III.04, opcjonalna F-042 III.05, Ewa Marciniak III.06)
+- [ ] 4.2 CX — `story/akt3b.js`: B.01–B.04 (B.03a protokół niezgodności, B.04 rozdroże „Po cichu” / „Na papier”)
+- [ ] 4.3 AG — Nowi NPC (Wolski, Marciniak, Rudzki, Basia, Janusz, Iwona, pani Teresa) i trasy (L11); cutscenki zdrady na korytarzu
+- [ ] 4.4 AG — Minigry/przesłuchanie Aktu III
+- [ ] 4.5 CX — Review + ZAMKNIĘCIE ETAPU (tag `…-akt3`)
+
+## Etap 5 — Akt IV: Operacja „Po piętnastej”
+- [ ] 5.1 CX — `story/akt4.js`: Wariant A (IV.01A–IV.05A), Wariant B (IV.04B i kroki legalne), IV.06, IV.07
+- [ ] 5.2 AG — Sekwencje napięcia: licznik akcji i patroli, tryb dostępności, obejście czytnika RFID, patrol Janusza (L10)
+- [ ] 5.3 AG — Minigry wariantów A i B (hasło lokalne, wyścig o WS-31 itd.)
+- [ ] 5.4 CX — Review + ZAMKNIĘCIE ETAPU (tag `…-akt4`)
+
+## Etap 6 — Akt V i Epilog
+- [ ] 6.1 CX — `story/akt5.js`: V.01 Ostateczna dedukcja, V.02 Narada, V.03 Kontr-payload, V.04–V.07 ścieżki A–D
+- [ ] 6.2 CX — `story/epilog.js`: E.01–E.06 (zakończenia A, B, C, E, D + „Szafa”)
+- [ ] 6.3 AG — Wybór zakończenia wg hierarchii z Aneksu B + modyfikatory epilogu (L6); ekran zakończeń
+- [ ] 6.4 CX — Test przejścia wszystkich ścieżek i zakończeń (lista kontrolna z Aneksu C „Testy przebiegu”)
+- [ ] 6.5 ZAMKNIĘCIE ETAPU (tag `…-akt5-epilog`)
+
+## Etap 7 — Misje poboczne i wykończenie
+- [ ] 7.1 CX — `story/aneks.js`: misje poboczne z Aneksu C (agent najpierw rozpisuje listę zadań w tym pliku)
+- [ ] 7.2 AG — Punkty kontrolne i zapis gry (L9)
+- [ ] 7.3 AG — Wykończenie: dźwięk, polish UI, wydajność
+- [ ] 7.4 CX + AG — Wzajemny review końcowy, tag `punkt-RRRRMMDD-czarna-lista-1.0`
+
+## Decyzje właściciela
+<!-- D1 mapowanie miejsc: … | D2 symulacja ticketów: … | D3 sterowanie: … | D4 stara kampania: … -->
+
+## Dziennik
+<!-- najnowsze na dole -->
+
+## Prośby do drugiego agenta
+<!-- format: - [od → do] prośba -->
+
+## Pytania do właściciela
+<!-- format: - pytanie (agent, data) -->
+
+## Znane błędy
