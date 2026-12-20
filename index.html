@@ -24,37 +24,62 @@
         <div class="hud-value mono" id="hud-clock-val">07:30</div>
       </div>
 
-      <!-- Stan Serwerowni -->
-      <div class="hud-card hud-meter">
-        <div class="hud-meter-top">
-          <span>🖥️ Serwerownia</span>
-          <strong id="hud-server-val">100%</strong>
+      <div id="hud-sim-metrics" class="hud-metrics-group" style="display:contents;">
+        <!-- Stan Serwerowni -->
+        <div class="hud-card hud-meter">
+          <div class="hud-meter-top">
+            <span>🖥️ Serwerownia</span>
+            <strong id="hud-server-val">100%</strong>
+          </div>
+          <div class="hud-bar-bg"><div id="hud-server-bar" class="hud-bar-fill green" style="width:100%"></div></div>
         </div>
-        <div class="hud-bar-bg"><div id="hud-server-bar" class="hud-bar-fill green" style="width:100%"></div></div>
+
+        <!-- Stres Dyrektora -->
+        <div class="hud-card hud-meter">
+          <div class="hud-meter-top">
+            <span>😡 Stres Dyrektora</span>
+            <strong id="hud-stress-val">10%</strong>
+          </div>
+          <div class="hud-bar-bg"><div id="hud-stress-bar" class="hud-bar-fill yellow" style="width:10%"></div></div>
+        </div>
+
+        <!-- Zgodność KRI/KSC & IOD -->
+        <div class="hud-card hud-meter">
+          <div class="hud-meter-top">
+            <span>🛡️ Audyt KRI/IOD</span>
+            <strong id="hud-audit-val">85%</strong>
+          </div>
+          <div class="hud-bar-bg"><div id="hud-audit-bar" class="hud-bar-fill blue" style="width:85%"></div></div>
+        </div>
+
+        <!-- Budżet IT -->
+        <div class="hud-card hud-budget">
+          <div class="hud-label">💼 Budżet IT</div>
+          <div class="hud-value gold" id="hud-budget-val">30 pkt</div>
+        </div>
       </div>
 
-      <!-- Stres Dyrektora -->
-      <div class="hud-card hud-meter">
-        <div class="hud-meter-top">
-          <span>😡 Stres Dyrektora</span>
-          <strong id="hud-stress-val">10%</strong>
+      <div id="hud-campaign-metrics" class="hud-metrics-group hidden" style="display:contents;">
+        <div class="hud-card hud-meter" title="Stabilność usług (S)">
+          <div class="hud-meter-top"><span>🖥️ Stabilność (S)</span><strong id="hud-s-val">70</strong></div>
+          <div class="hud-bar-bg"><div id="hud-s-bar" class="hud-bar-fill green" style="width:70%"></div></div>
         </div>
-        <div class="hud-bar-bg"><div id="hud-stress-bar" class="hud-bar-fill yellow" style="width:10%"></div></div>
-      </div>
-
-      <!-- Zgodność KRI/KSC & IOD -->
-      <div class="hud-card hud-meter">
-        <div class="hud-meter-top">
-          <span>🛡️ Audyt KRI/IOD</span>
-          <strong id="hud-audit-val">85%</strong>
+        <div class="hud-card hud-meter" title="Wiarygodność materiału (D)">
+          <div class="hud-meter-top"><span>📁 Wiarygodność (D)</span><strong id="hud-d-val">0</strong></div>
+          <div class="hud-bar-bg"><div id="hud-d-bar" class="hud-bar-fill blue" style="width:0%"></div></div>
         </div>
-        <div class="hud-bar-bg"><div id="hud-audit-bar" class="hud-bar-fill blue" style="width:85%"></div></div>
-      </div>
-
-      <!-- Budżet IT -->
-      <div class="hud-card hud-budget">
-        <div class="hud-label">💼 Budżet IT</div>
-        <div class="hud-value gold" id="hud-budget-val">30 pkt</div>
+        <div class="hud-card hud-meter" title="Morale zespołu (M)">
+          <div class="hud-meter-top"><span>💪 Morale (M)</span><strong id="hud-m-val">70</strong></div>
+          <div class="hud-bar-bg"><div id="hud-m-bar" class="hud-bar-fill green" style="width:70%"></div></div>
+        </div>
+        <div class="hud-card hud-meter" title="Podejrzenia administracji (P)">
+          <div class="hud-meter-top"><span>👁️ Podejrzenia (P)</span><strong id="hud-p-val">0</strong></div>
+          <div class="hud-bar-bg"><div id="hud-p-bar" class="hud-bar-fill yellow" style="width:0%"></div></div>
+        </div>
+        <div class="hud-card hud-meter" title="Zaufanie pracowników (Z)">
+          <div class="hud-meter-top"><span>🤝 Zaufanie (Z)</span><strong id="hud-z-val">50</strong></div>
+          <div class="hud-bar-bg"><div id="hud-z-bar" class="hud-bar-fill blue" style="width:50%"></div></div>
+        </div>
       </div>
     </div>
 

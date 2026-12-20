@@ -31,6 +31,12 @@
     directorStress: 10,
     auditScore: 85,
     budget: 30,
+    paramD: 0,
+    paramM: 70,
+    paramP: 0,
+    paramZ: 50,
+    relations: { ID: 50, IJ: 50, IM: 50, I2: 50, IK: 50, II: 50, IE: 50 },
+    appliedRelEffects: new Set(),
 
     serverShieldTimer: 0,
     coffeeCooldown: 0,
@@ -997,13 +1003,111 @@
     state.storyToastTimer = 3.8;
   }
 
-  function applyStoryEffects(eff) {
+  const REL_LABELS = {
+    ID: "Daniel", IJ: "Jacek", IM: "Mirek", I2: "Maciek 2", IK: "Kinga", II: "Iwona", IE: "Ewa"
+  };
+
+  function clamp0100(v) {
+    return Math.max(0, Math.min(100, Number(v) || 0));
+  }
+
+  function getStoryParam(key) {
+    if (key === "S" || key === "server") return state.serverHealth;
+    if (key === "D") return state.paramD;
+    if (key === "M") return state.paramM;
+    if (key === "P") return state.paramP;
+    if (key === "Z") return state.paramZ;
+    return 0;
+  }
+
+  function addStoryParam(key, delta) {
+    const d = Number(delta) || 0;
+    if (!d) return;
+    if (key === "S" || key === "server") state.serverHealth = clamp0100(state.serverHealth + d);
+    else if (key === "D") state.paramD = clamp0100(state.paramD + d);
+    else if (key === "M") state.paramM = clamp0100(state.paramM + d);
+    else if (key === "P") state.paramP = clamp0100(state.paramP + d);
+    else if (key === "Z") state.paramZ = clamp0100(state.paramZ + d);
+  }
+
+  function checkChoiceRequirements(ch) {
+    const missingClue = ch.requireClue && !state.clues.has(ch.requireClue);
+    if (missingClue) {
+      return {
+        locked: true,
+        toneTxt: "🔒 Brak dowodu",
+        hintTxt: (S && S.CLUES[ch.requireClue]) ? `Wymaga: ${S.CLUES[ch.requireClue].title}` : `Wymaga dowodu: ${ch.requireClue}`
+      };
+    }
+    if (ch.requireSecret && !isSecretEndingUnlocked()) {
+      return {
+        locked: true,
+        toneTxt: "🔒 Sekret S+",
+        hintTxt: "Wymaga: 5/5 tropów, dowód USB, brak blefu i Audyt ≥90%"
+      };
+    }
+    if (ch.requireFlag) {
+      const reqFlags = Array.isArray(ch.requireFlag) ? ch.requireFlag : [ch.requireFlag];
+      const missingFlag = reqFlags.find((f) => !state.flags.has(f));
+      if (missingFlag) {
+        return { locked: true, toneTxt: "🔒 Warunek fabularny", hintTxt: `Wymaga flagi: ${missingFlag}` };
+      }
+    }
+    if (ch.requireRel) {
+      const entries = ch.requireRel.id
+        ? [[ch.requireRel.id, ch.requireRel]]
+        : Object.entries(ch.requireRel);
+      for (const [rid, cond] of entries) {
+        const val = state.relations[rid] ?? 50;
+        const min = typeof cond === "number" ? cond : cond.min;
+        const max = typeof cond === "object" && cond !== null ? cond.max : undefined;
+        if ((typeof min === "number" && val < min) || (typeof max === "number" && val > max)) {
+          const who = REL_LABELS[rid] || rid;
+          const reqStr = typeof min === "number" ? `≥${min}` : `≤${max}`;
+          return { locked: true, toneTxt: "🔒 Relacja", hintTxt: `Wymaga relacji z ${who} ${reqStr} (masz ${Math.round(val)})` };
+        }
+      }
+    }
+    if (ch.requireParam) {
+      const entries = ch.requireParam.id
+        ? [[ch.requireParam.id, ch.requireParam]]
+        : Object.entries(ch.requireParam);
+      for (const [pid, cond] of entries) {
+        const val = getStoryParam(pid);
+        const min = typeof cond === "number" ? cond : cond.min;
+        const max = typeof cond === "object" && cond !== null ? cond.max : undefined;
+        if ((typeof min === "number" && val < min) || (typeof max === "number" && val > max)) {
+          const reqStr = typeof min === "number" ? `≥${min}` : `≤${max}`;
+          return { locked: true, toneTxt: "🔒 Parametr", hintTxt: `Wymaga ${pid} ${reqStr} (masz ${Math.round(val)})` };
+        }
+      }
+    }
+    return { locked: false, toneTxt: ch.tone || "Wybór", hintTxt: ch.effectHint || "" };
+  }
+
+  function applyStoryEffects(eff, onceKey = null) {
     if (!eff) return;
-    if (eff.stress) state.directorStress = Math.max(0, Math.min(100, state.directorStress + eff.stress));
-    if (eff.server) state.serverHealth = Math.max(0, Math.min(100, state.serverHealth + eff.server));
-    if (eff.audit) state.auditScore = Math.max(0, Math.min(100, state.auditScore + eff.audit));
+    if (eff.stress) state.directorStress = clamp0100(state.directorStress + eff.stress);
+    if (eff.server) state.serverHealth = clamp0100(state.serverHealth + eff.server);
+    if (eff.audit) state.auditScore = clamp0100(state.auditScore + eff.audit);
     if (eff.budget) state.budget = Math.max(0, state.budget + eff.budget);
     if (eff.energyAll) state.heroes.forEach((h) => { h.energy = Math.min(100, h.energy + eff.energyAll); });
+    if (eff.S) addStoryParam("S", eff.S);
+    if (eff.D) addStoryParam("D", eff.D);
+    if (eff.M) addStoryParam("M", eff.M);
+    if (eff.P) addStoryParam("P", eff.P);
+    if (eff.Z) addStoryParam("Z", eff.Z);
+    if (eff.rel && typeof eff.rel === "object") {
+      const relKey = onceKey || `rel:${JSON.stringify(eff.rel)}`;
+      if (!state.appliedRelEffects.has(relKey)) {
+        state.appliedRelEffects.add(relKey);
+        Object.entries(eff.rel).forEach(([rid, delta]) => {
+          if (state.relations[rid] !== undefined) {
+            state.relations[rid] = clamp0100(state.relations[rid] + (Number(delta) || 0));
+          }
+        });
+      }
+    }
   }
 
   function unlockClue(clueId) {
@@ -1305,6 +1409,17 @@
       if (eff.stress) pills.push({ cls: eff.stress < 0 ? "" : "neg", text: `${eff.stress > 0 ? "+" : ""}${eff.stress}% Stres` });
       if (eff.audit) pills.push({ cls: eff.audit > 0 ? "" : "neg", text: `${eff.audit > 0 ? "+" : ""}${eff.audit}% Audyt` });
       if (eff.server) pills.push({ cls: eff.server > 0 ? "" : "neg", text: `${eff.server > 0 ? "+" : ""}${eff.server}% Serwer` });
+      if (eff.S) pills.push({ cls: eff.S > 0 ? "" : "neg", text: `${eff.S > 0 ? "+" : ""}${eff.S} S` });
+      if (eff.D) pills.push({ cls: eff.D > 0 ? "" : "neg", text: `${eff.D > 0 ? "+" : ""}${eff.D} D` });
+      if (eff.M) pills.push({ cls: eff.M > 0 ? "" : "neg", text: `${eff.M > 0 ? "+" : ""}${eff.M} M` });
+      if (eff.P) pills.push({ cls: eff.P < 0 ? "" : "neg", text: `${eff.P > 0 ? "+" : ""}${eff.P} P` });
+      if (eff.Z) pills.push({ cls: eff.Z > 0 ? "" : "neg", text: `${eff.Z > 0 ? "+" : ""}${eff.Z} Z` });
+      if (eff.rel && typeof eff.rel === "object") {
+        Object.entries(eff.rel).forEach(([rid, delta]) => {
+          if (!delta) return;
+          pills.push({ cls: delta > 0 ? "" : "neg", text: `${delta > 0 ? "+" : ""}${delta} ${REL_LABELS[rid] || rid}` });
+        });
+      }
       if (eff.energyAll) pills.push({ cls: "", text: `+${eff.energyAll}% Energia ekipy` });
     }
     return pills;
@@ -1453,23 +1568,14 @@
       _dlgChoiceKeys = [];
       const choices = dlg.choices && dlg.choices.length ? dlg.choices : [{ label: "Dalej", tone: "Kontynuuj" }];
       choices.forEach((ch, idx) => {
-        const missingClue = ch.requireClue && !state.clues.has(ch.requireClue);
-        const missingSecret = ch.requireSecret && !isSecretEndingUnlocked();
-        const isLocked = Boolean(missingClue || missingSecret);
+        const req = checkChoiceRequirements(ch);
+        const isLocked = req.locked;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "dlg-choice-btn";
         btn.disabled = isLocked;
-        const toneTxt = missingClue
-          ? "🔒 Brak tropu"
-          : missingSecret
-            ? "🔒 Sekret S+"
-            : (ch.tone || "Wybór");
-        const hintTxt = missingClue && S.CLUES[ch.requireClue]
-          ? `Wymaga: ${S.CLUES[ch.requireClue].title}`
-          : missingSecret
-            ? "Wymaga: 5/5 tropów, dowód USB, brak blefu i Audyt ≥90%"
-            : (ch.effectHint || "");
+        const toneTxt = req.toneTxt;
+        const hintTxt = req.hintTxt;
         btn.innerHTML = `
           <div class="dlg-choice-left">
             <div class="dlg-choice-main"><span class="dlg-key">${idx + 1}</span><span>${escapeHtml(ch.label)}</span></div>
@@ -1482,7 +1588,7 @@
           _stopDlgTypewriter();
           SFX.click();
           const fxPills = _formatRewardPills(ch.effects, ch.clue);
-          if (ch.effects) applyStoryEffects(ch.effects);
+          if (ch.effects) applyStoryEffects(ch.effects, `dlg:${dialogueId}:${idx}`);
           if (ch.clue) unlockClue(ch.clue);
           if (ch.flag) state.flags.add(ch.flag);
           if (ch.label && choices.length > 1) {
@@ -1531,8 +1637,8 @@
   function completeStoryQuest(q, choiceRes = {}) {
     if (!q || state.completedQuests.has(q.id)) return;
     state.completedQuests.add(q.id);
-    if (q.reward) applyStoryEffects(q.reward);
-    if (choiceRes && choiceRes.reward) applyStoryEffects(choiceRes.reward);
+    if (q.reward) applyStoryEffects(q.reward, `quest:${q.id}`);
+    if (choiceRes && choiceRes.reward) applyStoryEffects(choiceRes.reward, `quest_choice:${q.id}`);
     SFX.success();
     addLog(`Ukończono: „${q.headline}”.`, "good", q.type === "side" ? "Wątek poboczny" : `Akt ${q.act}`);
 
@@ -4744,13 +4850,26 @@
     hudRefs = {
       dayName: document.getElementById("hud-day-name"),
       clockVal: document.getElementById("hud-clock-val"),
+      simMetrics: document.getElementById("hud-sim-metrics"),
+      campaignMetrics: document.getElementById("hud-campaign-metrics"),
+      btnShop: document.getElementById("btn-shop"),
       serverVal: document.getElementById("hud-server-val"),
       serverBar: document.getElementById("hud-server-bar"),
       stressVal: document.getElementById("hud-stress-val"),
       stressBar: document.getElementById("hud-stress-bar"),
       auditVal: document.getElementById("hud-audit-val"),
       auditBar: document.getElementById("hud-audit-bar"),
-      budgetVal: document.getElementById("hud-budget-val")
+      budgetVal: document.getElementById("hud-budget-val"),
+      sVal: document.getElementById("hud-s-val"),
+      sBar: document.getElementById("hud-s-bar"),
+      dVal: document.getElementById("hud-d-val"),
+      dBar: document.getElementById("hud-d-bar"),
+      mVal: document.getElementById("hud-m-val"),
+      mBar: document.getElementById("hud-m-bar"),
+      pVal: document.getElementById("hud-p-val"),
+      pBar: document.getElementById("hud-p-bar"),
+      zVal: document.getElementById("hud-z-val"),
+      zBar: document.getElementById("hud-z-bar")
     };
     return hudRefs;
   }
@@ -5047,6 +5166,34 @@
     if (r.dayName.textContent !== dayTxt) r.dayName.textContent = dayTxt;
     if (r.clockVal.textContent !== clkTxt) r.clockVal.textContent = clkTxt;
 
+    if (r.simMetrics) r.simMetrics.classList.toggle("hidden", state.storyMode);
+    if (r.campaignMetrics) r.campaignMetrics.classList.toggle("hidden", !state.storyMode);
+    if (r.btnShop) r.btnShop.classList.toggle("hidden", state.storyMode);
+
+    if (state.storyMode) {
+      const s = Math.round(state.serverHealth);
+      const d = Math.round(state.paramD);
+      const m = Math.round(state.paramM);
+      const p = Math.round(state.paramP);
+      const z = Math.round(state.paramZ);
+      const setBar = (valEl, barEl, val, cls) => {
+        if (!valEl || !barEl) return;
+        const txt = String(val);
+        if (valEl.textContent !== txt) {
+          valEl.textContent = txt;
+          barEl.style.width = `${val}%`;
+          barEl.className = `hud-bar-fill ${cls}`;
+        }
+      };
+      setBar(r.sVal, r.sBar, s, s < 30 ? "red" : s < 60 ? "yellow" : "green");
+      setBar(r.dVal, r.dBar, d, d >= 65 ? "green" : "blue");
+      setBar(r.mVal, r.mBar, m, m < 40 ? "red" : m < 70 ? "yellow" : "green");
+      setBar(r.pVal, r.pBar, p, p > 70 ? "red" : p > 35 ? "yellow" : "green");
+      setBar(r.zVal, r.zBar, z, z < 35 ? "red" : z < 55 ? "yellow" : "blue");
+      updateChapterCard();
+      return;
+    }
+
     const srv = Math.round(state.serverHealth);
     const str = Math.round(state.directorStress);
     const aud = Math.round(state.auditScore);
@@ -5238,10 +5385,16 @@
     state.selectedHeroId = "maciek";
     const firstAct = state.storyMode && S && S.ACTS && S.ACTS[0];
     state.gameMinutes = (firstAct && typeof firstAct.timeStart === "number") ? firstAct.timeStart : SHIFT_START_MIN;
-    state.serverHealth = 100;
+    state.serverHealth = state.storyMode ? 70 : 100;
     state.directorStress = 10;
     state.auditScore = 85;
     state.budget = 30;
+    state.paramD = 0;
+    state.paramM = 70;
+    state.paramP = 0;
+    state.paramZ = 50;
+    state.relations = { ID: 50, IJ: 50, IM: 50, I2: 50, IK: 50, II: 50, IE: 50 };
+    state.appliedRelEffects.clear();
     state.tickets = [];
     lastTicketSig = "";
     state.activeChallenge = null;
