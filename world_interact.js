@@ -179,7 +179,7 @@ window.WorldInteract = (function () {
   }
 
   function trigger(obj, hero, api) {
-    if (!obj || !hero) return { ok: false };
+    if (!obj || !hero || hero.interactAnim?.timer > 0 || hero.fallTimer > 0) return { ok: false };
     const machine = machines.has(obj.kind);
     if (machine && (obj.animDelay > 0 || obj.pulse > 0)) return { ok: false };
     const { addLog, SFX, state, showSpeech } = api || {};

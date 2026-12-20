@@ -3022,6 +3022,21 @@ window.World3D = (function () {
         });
       }
 
+      ev.innerDoors = [];
+      for (const side of [-1, 1]) {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.70, 0.75), panelMat);
+        jamb.position.set(1.35, 1.35, side * 1.225);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.055, 2.35, 0.85), MAT.elevDoor);
+        leaf.position.set(1.43, 1.175, side * 0.425);
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.35, 0.015), MAT.darkTrim);
+        seam.position.z = -side * 0.417;
+        leaf.add(seam);
+        grp.add(jamb, leaf);
+        ev.innerDoors.push({side, leaf});
+      }
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 1.7), panelMat);
+      header.position.set(1.38, 2.525, 0);
+      grp.add(header);
       grp.position.set(-3.2, 0, ev.zCenter);
       scene.add(grp);
       ev.cabMesh = grp;
@@ -3089,7 +3104,7 @@ window.World3D = (function () {
     const pts = [];
     const curRowZ = fz >= 0 ? 4.8 : -4.8;
     const dstRowZ = tz >= 0 ? 4.8 : -4.8;
-    const connectors = [-17.2, -0.35, 17.2];
+    const connectors = [-17.2, 0.18, 17.2];
     if (Math.abs(fz - curRowZ) > 0.35 && Math.abs(fx) > 0.9 && Math.abs(fx) < 16.5) {
       pts.push([fx, curRowZ]);
     }
@@ -3121,7 +3136,7 @@ window.World3D = (function () {
         glances: [
           { x: -6.5, z: -4.85, yaw: Math.PI },
           { x: 7.5, z: -4.85, yaw: Math.PI },
-          { x: -0.45, z: 0.0, yaw: -Math.PI / 2 }
+          { x: 0.18, z: 4.65, yaw: -Math.PI / 2 }
         ]
       };
     }
@@ -3140,7 +3155,7 @@ window.World3D = (function () {
         glances: [
           { x: -11.5, z: -4.85, yaw: Math.PI },
           { x: 10.5, z: -4.85, yaw: Math.PI },
-          { x: -0.45, z: 0.0, yaw: -Math.PI / 2 }
+          { x: 0.18, z: 4.65, yaw: -Math.PI / 2 }
         ]
       };
     }
@@ -3159,7 +3174,7 @@ window.World3D = (function () {
         glances: [
           { x: -10.5, z: -4.85, yaw: Math.PI },
           { x: 10.5, z: -4.85, yaw: Math.PI },
-          { x: -0.45, z: 0.0, yaw: -Math.PI / 2 }
+          { x: 0.18, z: 4.65, yaw: -Math.PI / 2 }
         ]
       };
     }
@@ -3168,7 +3183,7 @@ window.World3D = (function () {
       coffee: [{ door: [1.55, 5.0], inDoor: [1.55, 5.0], preSpot: [1.55, 5.0], spot: [1.55, 4.92], yaw: Math.PI, interactId: "p0_water", roomId: "f0_recepcja", sipStand: [0.95, 6.1, -Math.PI / 2], sipChair: null }],
       toilet: [],
       chats: [{ a: [0.95, 6.45], b: [0.95, 7.50] }],
-      glances: [{ x: -0.45, z: 0.0, yaw: -Math.PI / 2 }]
+      glances: [{ x: 0.18, z: 4.65, yaw: -Math.PI / 2 }]
     };
   }
 
@@ -3322,6 +3337,8 @@ window.World3D = (function () {
     // Startowe rozstawienie celowe: na P5 i P2 od razu ktoś parzy/pije kawę, ktoś myje ręce w WC, a dwie osoby gadają na korytarzu!
     const spawnSpecs = {
       5: [
+        { x: -14, z: -4.8, yaw: Math.PI / 2, init: "glance" },
+        { x: 10, z: 4.8, yaw: -Math.PI / 2, init: "glance" },
         { x: -5.98, z: -2.52, yaw: Math.PI, init: "coffee_sip" },     // Pije kawę / przy ekspresie w Kuchni 523!
         { x: 7.06, z: 0.17, yaw: Math.PI / 2, init: "wash_hands" },   // Myje ręce dokładnie nad umywalką w WC P5!
         { x: 2.45, z: 4.78, yaw: Math.PI / 2, init: "chat_a" },       // Rozmowa przy windach #1
@@ -3515,6 +3532,10 @@ window.World3D = (function () {
     return standPoint(nx, nz, h, state);
   }
 
+  function inCabBounds(x, z, centerZ) {
+    return x >= -4.35 && x <= -1.92 && Math.abs(z - centerZ) <= 1.22;
+  }
+
   function standPoint(nx, nz, h, state) {
     const fl = h.floor;
     for (const stall of stallsByFloor[fl] || []) {
@@ -3568,20 +3589,22 @@ window.World3D = (function () {
     for (let i = 0; i < elevators.length; i++) {
       const es = elevStates[i] || elevators[i];
       const ez = elevators[i].zCenter;
-      const inCabBounds = nx >= -4.35 && nx <= -1.92 && nz >= ez - 1.22 && nz <= ez + 1.22;
-      if (h.isCorridorWalker && inCabBounds && !(h.x3d < -1.92 && nx > h.x3d)) return false;
-      const isRidingThis = !!(h && es.ridePhase !== "idle" && (h.id === es.ridingHeroId || (es.passengerIds || []).includes(h.id)));
-      const heroInThisCabNow = !!(h && h.x3d >= -4.45 && h.x3d <= -1.90 && Math.abs(h.z3d - ez) <= 1.28);
-      if (es.doorsClosed && (isRidingThis || (heroInThisCabNow && Math.round(es.floor) === fl))) {
-        return inCabBounds;
+      const inCab = inCabBounds(nx, nz, ez);
+      if (h.isCorridorWalker && nx >= -4.55 && nx < -0.42 && Math.abs(nz - ez) < 1.9) {
+        if (!(h.x3d < -0.42 && nx > h.x3d)) return false;
       }
-      if (inCabBounds && (isRidingThis || (heroInThisCabNow && Math.round(es.floor) === fl))) return true;
-      if (!es.doorsClosed && Math.round(es.floor) === fl && ACCESSIBLE_FLOORS.includes(fl)) {
-        if (inCabBounds) return true;
-        if (nx >= -2.1 && nx <= -1.15 && Math.abs(nz - ez) <= 0.62) return true;
+      const aboard = es.passengerIds?.includes(h.id) && es.ridePhase === "moving";
+      if (aboard || (inCabBounds(h.x3d, h.z3d, ez) && es.floor === fl)) {
+        if (es.doorsClosed || inCab) return inCab;
+      }
+      if (!es.doorsClosed && es.floor === fl && ACCESSIBLE_FLOORS.includes(fl) && elevators[i].doorOpenAmt > 0.62) {
+        if (inCab) return true;
+        const opening = Math.min(0.62, elevators[i].doorOpenAmt * 0.8 - PLAYER_RADIUS);
+        if (nx >= -2.1 && nx <= -1.15 && Math.abs(nz - ez) <= opening) return true;
       }
     }
 
+    if (nx > -4.55 && nx < -1.24 && Math.abs(nz) < 3.8) return false;
     for (const b of walkBoxesByFloor[fl]) {
       if (nx >= b.minX && nx <= b.maxX && nz >= b.minZ && nz <= b.maxZ) return true;
     }
@@ -4119,6 +4142,20 @@ window.World3D = (function () {
       const rub = Math.sin(p * Math.PI * (t === "dry_hands" ? 10 : 8)) * 0.045;
       _setArmPose(fppL, -0.085 + rub * 0.4, -0.18 + env * 0.14 + rub * 0.3, -0.44 - rub * 0.6, 0.08, -0.35, 0.25);
       _setArmPose(fppR, 0.085 - rub * 0.4, -0.18 + env * 0.14 - rub * 0.3, -0.44 + rub * 0.6, 0.08, 0.35, -0.25);
+    } else if (t === "throw_item") {
+      const windup = p < 0.45 ? Math.sin(Math.PI * p / 0.45) : 0;
+      const reach = p < 0.22 ? 0 : p < 0.48 ? 1 - Math.cos((p - 0.22) / 0.26 * Math.PI / 2)
+        : Math.cos((p - 0.48) / 0.52 * Math.PI / 2);
+      _setArmPose(fppR, 0.17 + windup * 0.09 - reach * 0.12, -0.23 + windup * 0.10 + reach * 0.14 - p ** 4 * 0.24,
+        -0.35 + windup * 0.08 - reach * 0.22, 0.18 + 0.42 * reach, -0.12, -0.16 * windup);
+      if (activeHero.heldItem) {
+        const prop = activeHero.heldItem === "paper" ? fppProps.paperBall : fppProps.coffeeMug;
+        prop.visible = true;
+        prop.position.copy(fppR.position);
+        prop.position.x -= 0.04;
+        prop.position.z -= 0.04;
+        prop.rotation.x = 0.25 * windup - 0.28 * reach;
+      }
     } else if (t === "toss_trash") {
       // Rzut kulką papieru do kosza!
       const flick = Math.sin(p * Math.PI);
@@ -4532,30 +4569,56 @@ window.World3D = (function () {
 
   const tossedCups = [];
   function throwHeldItem(h) {
-    if (!h?.heldItem || h.interactAnim?.timer > 0) return;
+    if (!h?.heldItem || h.interactAnim?.timer > 0 || h.fallTimer > 0 || camState.switching) return;
+    h.interactAnim = {type:"throw_item", timer:0.46, maxTimer:0.46, dir:camera.getWorldDirection(new THREE.Vector3())};
+  }
+
+  function releaseHeldItem(h, dir) {
     const paper = h.heldItem === "paper";
     const mesh = (paper ? fppProps.paperBall : fppProps.coffeeMug).clone();
     if (!paper) {
       mesh.children[mesh.userData.fillIndex].visible = false;
       mesh.children[mesh.userData.fillIndex + 1].visible = false;
     }
-    const dir = camera.getWorldDirection(new THREE.Vector3());
     mesh.visible = true;
-    mesh.position.copy(camera.position).addScaledVector(dir, 0.22);
+    mesh.position.set(h.x3d, h.y3d + (h.isSitting ? 1.24 : 1.62), h.z3d).addScaledVector(dir, 0.43);
     mesh.position.y -= 0.12;
     scene.add(mesh);
-    tossedCups.push({mesh,paper, floor:h.floor, floorY:h.y3d, vx:dir.x*8, vz:dir.z*8, vy:dir.y*8+0.8, age:0});
+    tossedCups.push({mesh, paper, owner:h.id, floor:h.floor, floorY:h.y3d, vx:dir.x*11, vz:dir.z*11, vy:dir.y*11+0.95, age:0});
     h.heldItem = null;
   }
 
-  function updateTossedCups(dt) {
+  function animateFall(actor, rig, y, dt) {
+    actor.fallTimer = Math.max(0, actor.fallTimer - dt);
+    const elapsed = 2.1 - actor.fallTimer;
+    const drop = Math.min(1, elapsed / 0.44);
+    const rise = Math.min(1, actor.fallTimer / 0.78);
+    const lean = drop * drop * rise * rise * (3 - 2 * rise);
+    const bend = Math.sin(Math.PI * lean) + 0.18 * lean;
+    const side = actor.fallSide;
+    // Pivot around the feet along the impact direction, then brace and rise.
+    rig.group.rotation.set(0, actor.fallYaw, 0);
+    rig.group.rotateOnWorldAxis(actor.fallAxis, lean * 1.48);
+    rig.group.position.y = y + 0.105 * lean - 0.07 * bend;
+    rig.torsoGroup.rotation.x = 0.32 * bend;
+    rig.headGroup.rotation.z = -side * 0.18 * lean;
+    rig.leftArm.rotation.z = 0.85 * bend + 0.24 * lean;
+    rig.rightArm.rotation.z = -0.85 * bend - 0.24 * lean;
+    rig.leftLeg.rotation.x = -0.65 * bend;
+    rig.rightLeg.rotation.x = -0.36 * bend;
+    rig.leftKnee.rotation.x = 1.08 * bend;
+    rig.rightKnee.rotation.x = 0.72 * bend;
+    if (!actor.fallTimer) actor.fallAxis = null;
+  }
+
+  function updateTossedCups(dt, state) {
     for (let i = tossedCups.length - 1; i >= 0; i--) {
       const cup = tossedCups[i], mesh = cup.mesh;
-      if (cup.broken) {
+      if (cup.broken || cup.landed) {
         cup.age += dt;
         if (cup.age > 1.8) {
           scene.remove(mesh);
-          mesh.children.forEach(piece => piece.geometry.dispose());
+          if (cup.broken) mesh.children.forEach(piece => piece.geometry.dispose());
           tossedCups.splice(i, 1);
         }
         continue;
@@ -4570,19 +4633,33 @@ window.World3D = (function () {
         mesh.position.x=x; mesh.position.z=z;
         cup.vx=cup.vz=0;
       } else if (!cup.hit) {
-        const npc = npcList.find(n => mesh.position.y > n.y+0.1 && mesh.position.y < n.y+1.85 &&
-          distToSegment2D(n.curX,n.curZ,x,z,mesh.position.x,mesh.position.z)<0.32);
-        if (npc) {
-          npc.fallTimer=2.1; cup.hit=true;
+        let victim, nearest = Infinity;
+        const consider = (actor, ax, ay, az) => {
+          if (mesh.position.y < ay + 0.06 || mesh.position.y > ay + 1.92) return;
+          const distance = Math.hypot(ax-x, az-z);
+          if (distance >= nearest || distToSegment2D(ax,az,x,z,mesh.position.x,mesh.position.z) > 0.34) return;
+          if (!hasLineOfSight(cup.floor, x, z, ax, az)) return;
+          victim = actor;
+          nearest = distance;
+        };
+        for (const h of state.heroes) if (h.id !== cup.owner) consider(h,h.x3d,h.y3d,h.z3d);
+        for (const n of npcList) consider(n,n.curX,n.y,n.curZ);
+        if (victim) {
+          const yaw = victim.rotY ?? victim.group?.rotation.y ?? 0;
+          victim.fallYaw = victim.fallTimer > 0 ? victim.fallYaw : yaw;
+          victim.fallAxis = new THREE.Vector3(cup.vz, 0, -cup.vx);
+          if (victim.fallAxis.lengthSq() < 0.01) victim.fallAxis.set(1, 0, 0);
+          victim.fallAxis.normalize();
+          victim.fallSide = cup.vx * Math.cos(yaw) - cup.vz * Math.sin(yaw) > 0 ? -1 : 1;
+          victim.fallTimer = 2.1;
+          cup.hit = true;
           cup.vx*=0.12; cup.vz*=0.12; cup.vy=-1;
         }
       }
       if (mesh.position.y > cup.floorY + 0.03) continue;
       if (cup.paper) {
-        mesh.position.y=cup.floorY+0.035;
-        cup.age+=dt;
-        cup.hit=true; cup.vx=cup.vz=cup.vy=0;
-        if (cup.age>1.8) {scene.remove(mesh); tossedCups.splice(i,1);}
+        mesh.position.y = cup.floorY + 0.035;
+        cup.landed = true;
         continue;
       }
       const ceramic = mesh.children[0].material;
@@ -4604,7 +4681,7 @@ window.World3D = (function () {
   function update(dt, state, timeSec) {
     if (!renderer || !scene || !camera) return;
     updatePaper(dt);
-    updateTossedCups(dt);
+    updateTossedCups(dt, state);
     _frameCount++;
     lastActiveState = state;
     if (subtitleState.timer > 0) {
@@ -4744,6 +4821,7 @@ window.World3D = (function () {
           const cfg = _findActorCfg(h.id);
           const act = cfg ? cfg.action : null;
           if (h.partyMode) {
+            applyStandPose(hm, h.y3d, dt);
             const b = Math.sin(timeSec * 8.5 + hi * 1.35);
             const w = Math.sin(timeSec * 11.0 + hi * 2.1);
             hm.torsoGroup.position.y = 0.9 + Math.abs(b) * 0.09;
@@ -5006,6 +5084,9 @@ window.World3D = (function () {
       }
       ev.doorOpenAmt = ev.doorL[curFlIdx] ? Math.abs(ev.doorL[curFlIdx].mesh.position.z - ev.doorL[curFlIdx].baseZ) / 0.8 : 0;
       // Aktualizacja ekranu i fizycznych przycisków wewnątrz kabiny windy (hover + cel jazdy + animacja wciśnięcia!)
+      for (const {side, leaf} of ev.innerDoors) {
+        leaf.position.z = side * (0.425 + 0.8 * ev.doorOpenAmt);
+      }
       if (ev.pScreenMat) {
         const sk = `${ev.id}|${curFlTxt}|${dir}`;
         if (ev.pScreenLastKey !== sk) {
@@ -5144,8 +5225,8 @@ window.World3D = (function () {
       if (camState.switching && npc.group) { npc.group.visible = visibleFloor; return; }
       npc.group.visible = visibleFloor;
       if (npc.fallTimer > 0) {
-        npc.fallTimer = Math.max(0,npc.fallTimer-dt);
-        npc.group.rotation.z = 1.47 * Math.min(1,(2.1-npc.fallTimer)/0.28,npc.fallTimer/0.55);
+        clearPoseOverlay(npc);
+        animateFall(npc, npc, npc.y, dt);
         return;
       }
       if (!visibleFloor) { clearPoseOverlay(npc); return; }
@@ -5229,7 +5310,7 @@ window.World3D = (function () {
             const segDz = goalZ - npc.curZ;
             if (Math.abs(segDx) > Math.abs(segDz) + 0.5 && (Math.abs(wp[1] - 4.8) < 0.3 || Math.abs(wp[1] + 4.8) < 0.3)) {
               goalZ += Math.max(-1, Math.min(1, segDx / 1.2)) * 0.27;
-            } else if (Math.abs(segDz) > Math.abs(segDx) + 0.5 && Math.abs(wp[0] + 0.35) < 0.3) {
+            } else if (Math.abs(segDz) > Math.abs(segDx) + 0.5 && Math.abs(wp[0] - 0.18) < 0.3) {
               goalX += segDz > 0 ? -0.24 : 0.24;
             }
           }
@@ -6156,6 +6237,10 @@ window.World3D = (function () {
       hm.group.rotation.y = h.rotY || 0;
       hm.group.visible = camState.switching || h.id !== state.selectedHeroId || (h.id === "mirek" && h.isSmoking) || (h.id === state.selectedHeroId && h.aiPhase === "working");
       updateBlink(hm, timeSec);
+      if (h.fallTimer > 0) {
+        animateFall(h, hm, h.y3d, dt);
+        return;
+      }
       hm.carryBoxes.visible = h.busyTimer > 0;
       if (hm.phoneProp) hm.phoneProp.visible = !!h.afk;
 
@@ -6179,7 +6264,7 @@ window.World3D = (function () {
         sx.smokeGroup.visible = !!h.isSmoking && (camState.switching || activeFloor === h.floor);
         sx.swagShades.visible = !!h.isSmoking;
         sx.goldChain.visible = !!h.isSmoking;
-        if (h.isSmoking) {
+        if (h.isSmoking && !(h.interactAnim?.timer > 0)) {
           applyStandPose(hm, h.y3d, dt, true);
           // 10.5s naturalny cykl palenia:
           // 0.0–3.2 luz (fajka niżej, rozglądanie) | 3.2–5.2 podniesienie do ust + zaciągnięcie | 5.4–6.8 opuszczenie + spokojny wydech | 7.3–8.1 strząśnięcie popiołu | 8.1–10.5 luźny postój
@@ -6339,6 +6424,7 @@ window.World3D = (function () {
         h.interactAnim.timer = Math.max(0, h.interactAnim.timer - dt);
         const ia = h.interactAnim;
         const p = 1 - ia.timer / Math.max(0.1, ia.maxTimer);
+        if (ia.type === "throw_item" && p >= 0.45 && h.heldItem) releaseHeldItem(h, ia.dir);
         if (ia.type === "toss_trash" && p >= 0.38 && !ia.tossed) {
           releasePaper(h, ia.binTarget);
           ia.tossed = true;
@@ -6350,7 +6436,13 @@ window.World3D = (function () {
         applyStandPose(hm, h.y3d, dt);
         hm.torsoGroup.position.y = damp(hm.torsoGroup.position.y, 0.9 - (ia.type === "drawer_pull" || ia.type === "box_lift" ? sw * 0.08 : 0), 12, dt);
         hm.torsoGroup.rotation.x = damp(hm.torsoGroup.rotation.x, ia.type === "look_art" ? -0.06 * sw : (ia.type === "drawer_pull" || ia.type === "box_lift" || ia.type === "swap_toner" ? 0.16 * sw : 0.06 * sw), 12, dt);
-        if (ia.type === "door_pull" || ia.type === "press_btn" || ia.type === "shred" || ia.type === "scan_doc" || ia.type === "spin_chair") {
+        if (ia.type === "throw_item") {
+          const pull = p < 0.45 ? Math.sin(p * Math.PI / 0.45) : 0;
+          hm.torsoGroup.rotation.y = 0.38 * pull - 0.26 * sw;
+          hm.rightArm.rotation.x = 0.65 * pull - 1.55 * sw;
+          hm.rightElbow.rotation.x = -1.35 * pull - 0.14 * sw;
+          hm.leftArm.rotation.x = -0.55 * pull + 0.25 * sw;
+        } else if (ia.type === "door_pull" || ia.type === "press_btn" || ia.type === "shred" || ia.type === "scan_doc" || ia.type === "spin_chair") {
           hm.rightArm.rotation.x = damp(hm.rightArm.rotation.x, -1.15 * sw, 14, dt);
           hm.rightElbow.rotation.x = damp(hm.rightElbow.rotation.x, -0.45 * sw, 14, dt);
         } else if (ia.type === "slide_hand") {
@@ -7077,7 +7169,7 @@ window.World3D = (function () {
     toggleDoor,
     startInteractApproach,
     startPointApproach,
-    clearPath, canStandAt,
+    clearPath, canStandAt, inCabBounds,
     updateStairHeight,
     getRoomAt,
     hitsObjectCollider: (fl, nx, nz) => furnColsByFloor[fl] ? furnColsByFloor[fl].some((c) => nx >= c.minX && nx <= c.maxX && nz >= c.minZ && nz <= c.maxZ) : false,

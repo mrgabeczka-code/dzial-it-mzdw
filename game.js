@@ -253,6 +253,7 @@
   }
 
   function initHeroes() {
+    state._coffeeSavedPos = null;
     const startPools = {
       maciek: ["f5_baza", "f2_zamowienia", "f1_kadry"],
       mirek: ["f0_palarnia", "f1_kadry", "f5_baza"],
@@ -392,17 +393,16 @@
 
   function _gatherTeamForCoffee() {
     if (state._coffeeSavedPos) return;
-    state._coffeeSavedPos = state.heroes.map((hr) => ({
+    // The cutscene borrows the actors. Keep routes, seats and elevator queues intact.
+    state._coffeeSavedPos = state.heroes.map(hr => ({
       id: hr.id, floor: hr.floor, y3d: hr.y3d, x3d: hr.x3d, z3d: hr.z3d,
-      rotY: hr.rotY, roomId: hr.roomId, aiPhase: hr.aiPhase,
-      targetRoomId: hr.targetRoomId, isSmoking: hr.isSmoking, smokeTimer: hr.smokeTimer
+      rotY: hr.rotY, roomId: hr.roomId, aiPhase: hr.aiPhase, isMoving: hr.isMoving,
+      isSmoking: hr.isSmoking, afk: hr.afk, isSitting: hr.isSitting, interactAnim: hr.interactAnim
     }));
     state.heroes.forEach((hr) => {
       const sp = COFFEE_SPOTS[hr.id] || { x: -21.0, z: 7.2 };
-      cancelHeroElevatorRequests(hr.id);
-      hr.assignedElevIdx = null;
-      hr.waypoints = [];
-      hr.targetRoomId = null;
+      hr.isSitting = false;
+      hr.interactAnim = null;
       hr.isSmoking = false;
       hr.afk = false;
       hr.isMoving = false;
@@ -427,17 +427,16 @@
     saved.forEach((s) => {
       const hr = state.heroes.find((x) => x.id === s.id);
       if (!hr) return;
-      hr.partyMode = false;
-      if (s.id === state.selectedHeroId) return; // aktywny gracz zostaje w 501
-      // Realistyczne rozejście się po spotkaniu (idą pieszo/windą zamiast znikać!)
-      const fallbackRoom = s.roomId || hr.homeRoom || "f5_baza";
-      if (fallbackRoom && fallbackRoom !== "f5_baza") {
-        assignHeroToRoom(hr, fallbackRoom, null);
-      } else {
-        assignHeroToRoom(hr, hr.id === "jacek" ? "f5_serwerownia" : (hr.id === "mirek" ? "f0_palarnia" : "f1_recepcja_kinga"), null);
+      Object.assign(hr, s);
+      if (hr.id === "jacek" && getHeroLockReason(hr.id) &&
+          detectCurrentRoom(hr.x3d, hr.z3d, hr.floor)?.id !== "f5_serwerownia") {
+        // A story-locked actor cannot follow waypoints. Restore his quest position.
+        const room = roomMap.f5_serwerownia;
+        Object.assign(hr, { x3d: room.x, z3d: 1.8, floor: room.floor, y3d: room.floor * FLOOR_H,
+          roomId: room.id, aiPhase: "idle", isMoving: false, isSitting: false, waypoints: [] });
       }
     });
-    addLog("Po przerwie na kawę ekipa zbiera się i sama wraca na swoje stanowiska.", "info", "Baza IT");
+    addLog("Po przerwie ekipa wraca do swoich zajęć.", "info", "Baza IT");
   }
 
   function getQuestsForHero(heroId) {
@@ -1763,10 +1762,8 @@
       W3D.setCameraYaw(seat.rotY || 0);
     }
     SFX.click();
-    if (onReady) {
-      h.pendingSitTimer = 0.52;
-      h.pendingSitCb = onReady;
-    }
+    h.pendingSitTimer = 0.52;
+    h.pendingSitCb = onReady;
     return true;
   }
 
@@ -1779,7 +1776,7 @@
       const stall = WorldInteract.getAll().find(o => o.id === s.stallId);
       if (stall) { stall.occupant = null; stall.open = true; stall.dirtyTimer = 2; }
     }
-    h.pendingSitTimer = 0;
+    h.pendingSitTimer = 0.35;
     h.pendingSitCb = null;
     if (s) {
       const fake = { floor: h.floor, y3d: h.y3d, activeFlightBase: null, halfFloor: null };
@@ -1842,6 +1839,7 @@
   }
 
   function startStoryQuest(questId, skipProximity = false) {
+    if (!skipProximity && actionBusy(state.heroes.find(h => h.id === state.selectedHeroId))) return;
     if (!state.storyMode || !S || state.cutsceneOpen) return;
     const q = S.QUESTS.find((x) => x.id === questId);
     if (!q || state.completedQuests.has(q.id)) return;
@@ -2185,7 +2183,7 @@
 
   function triggerHeroSkill(heroId) {
     const hero = state.heroes.find((h) => h.id === heroId);
-    if (!hero || hero.cooldown > 0 || !state.running) return;
+    if (!hero || actionBusy(hero) || hero.cooldown > 0 || !state.running) return;
     SFX.success();
 
     const cdMult = state.upgrades.has("up_powershell") ? 0.75 : 1.0;
@@ -2449,6 +2447,7 @@
   }
 
   function startWorking(hero, ticketId) {
+    if (actionBusy(hero)) return;
     const t = state.tickets.find((tk) => tk.id === ticketId);
     if (!t || t.isStoryPlaceholder) {
       hero.workingTicketId = null;
@@ -2878,13 +2877,14 @@
 
   // Zależność separacji postaci + płynne omijanie (siedzącego bohatera NIE wolno wypychać z krzesła!)
   function resolveCharacterSeparation() {
+    if (state._coffeeSavedPos) return;
     const minSep = 0.88;
     for (let i = 0; i < state.heroes.length; i++) {
       const a = state.heroes[i];
-      if (a.aiPhase === "working" || a.aiPhase === "riding_elev" || a.isSitting) continue;
+      if (a.aiPhase === "working" || a.aiPhase === "riding_elev" || a.isSitting || a.fallTimer > 0) continue;
       for (let j = i + 1; j < state.heroes.length; j++) {
         const b = state.heroes[j];
-        if (b.aiPhase === "working" || b.aiPhase === "riding_elev" || b.isSitting) continue;
+        if (b.aiPhase === "working" || b.aiPhase === "riding_elev" || b.isSitting || b.fallTimer > 0) continue;
         if (a.floor !== b.floor) continue;
         const dx = a.x3d - b.x3d;
         const dz = a.z3d - b.z3d;
@@ -2961,6 +2961,11 @@
     W3D.updateStairHeight(h);
   }
 
+  function insideCab(h, el, ez) {
+    return Math.abs(h.y3d - el.floor * FLOOR_H) < 0.1 &&
+      W3D.inCabBounds(h.x3d, h.z3d, ez);
+  }
+
   function startElevatorRide(h, newFloor) {
     if (!isFloorAccessible(newFloor)) {
       SFX.cardBeep(false);
@@ -2968,6 +2973,11 @@
       return;
     }
     const el = state.elevators[state.activeElevatorIdx] || state.elevators[0];
+    const ez = W3D.getElevatorsMeta()[state.activeElevatorIdx || 0].zCenter;
+    if (!insideCab(h, el, ez)) {
+      showAccessToast("Wejdź całkowicie do kabiny.", true);
+      return;
+    }
     if (newFloor === h.floor) return;
     if (el.ridePhase !== "idle") {
       showAccessToast("🛗 Winda właśnie obsługuje kurs — chwilkę!", true);
@@ -3041,7 +3051,12 @@
     return { idx: -1, isWallPanel: true, name: "dowolna", el: null, qPos: -1 };
   }
 
+  function actionBusy(h) {
+    return h?.interactAnim?.timer > 0 || h?.fallTimer > 0 || h?.pendingSitTimer > 0;
+  }
+
   function getActiveEAction(h) {
+    if (actionBusy(h)) return null;
     if (h.aiPhase === "working" || h.aiPhase === "entering_elev" || h.aiPhase === "exiting_elev") return null;
     if (h.isSitting) return { type: "stand_up" };
     const elevMeta = W3D.getElevatorsMeta();
@@ -3074,6 +3089,7 @@
   }
 
   function handleDoorOrElevatorCall(h) {
+    if (actionBusy(h)) return true;
     const act = getActiveEAction(h);
     if (!act || act.type === "fix") return false;
     if (act.type === "stand_up") {
@@ -3127,10 +3143,12 @@
   }
 
   function updateElevatorSystem(dt) {
+    if (state._coffeeSavedPos) return;
     const elevMeta = W3D.getElevatorsMeta();
     state.elevators.forEach((el, idx) => {
       const ez = elevMeta[idx].zCenter;
       const rider = state.heroes.find((x) => x.id === el.ridingHeroId);
+      if (rider?.fallTimer > 0 && (el.ridePhase === "boarding" || el.ridePhase === "alighting")) return;
 
       if (el.ridePhase === "idle") {
         el.passengerIds = [];
@@ -3219,7 +3237,7 @@
         }
         // Płynne fizyczne wejście bohatera AI do kabiny windy (ZERO teleportacji!)
         const arrived = moveTowards3D(rider, -2.95, ez, 1.75, dt);
-        if (arrived || rider.x3d <= -2.65) {
+        if (insideCab(rider, el, ez) && (arrived || rider.x3d <= -2.65)) {
           rider.isMoving = false;
           rider.rotY = Math.PI / 2;
           rider.aiPhase = "riding_elev";
@@ -3230,12 +3248,24 @@
           el.rideTimer = 1.15;
         }
       } else if (el.ridePhase === "closing") {
-        el.passengerIds = state.heroes.filter((h) =>
-          Math.abs(h.y3d - el.floor * FLOOR_H) < 0.7 &&
-          h.x3d >= -4.45 && h.x3d <= -1.90 && Math.abs(h.z3d - ez) <= 1.28
-        ).map((h) => h.id);
+        const thresholdBlocked = state.heroes.some(h => Math.abs(h.y3d - el.floor * FLOOR_H) < 0.1 &&
+          h.x3d > -1.92 && h.x3d < -1.24 && Math.abs(h.z3d - ez) < 0.85);
+        if (thresholdBlocked) {
+          el.doorsClosed = false;
+          el.rideTimer = 1.15;
+          return;
+        }
+        if (rider && !insideCab(rider, el, ez)) {
+          el.doorsClosed = false;
+          el.stage = el.ridePhase = "idle";
+          el.ridingHeroId = null;
+          if (rider.aiPhase === "riding_elev") rider.aiPhase = "waiting_elev";
+          return;
+        }
+        el.doorsClosed = true;
+        el.passengerIds = state.heroes.filter(h => insideCab(h, el, ez)).map(h => h.id);
         el.rideTimer -= dt;
-        if (el.rideTimer <= 0) el.ridePhase = "moving";
+        if (el.rideTimer <= 0 && W3D.getElevatorDoorOpenAmt(idx) < 0.02) el.ridePhase = "moving";
       } else if (el.ridePhase === "moving") {
         const diff = el.targetFloor - el.floor;
         const absD = Math.abs(diff);
@@ -3378,7 +3408,7 @@
       if (canStandAt(nx, h.z3d, h)) h.x3d = nx;
       if (canStandAt(h.x3d, nz, h)) h.z3d = nz;
       // Jeśli jedzie windą — trzymaj wysokość podłogi dokładnie z kabiną!
-      const ridingEl = state.elevators.find((el) => el.ridePhase !== "idle" && (el.ridingHeroId === h.id || (el.passengerIds || []).includes(h.id)));
+      const ridingEl = state.elevators.find(el => el.ridePhase === "moving" && el.passengerIds.includes(h.id));
       if (ridingEl) {
         h.y3d = ridingEl.floor * FLOOR_H;
         h.floor = Math.round(ridingEl.floor);
@@ -3410,7 +3440,7 @@
 
   function drinkCoffee() {
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
-    if (!h || !state.running || state.paused || state.dialogueOpen || MG.active || state.bookOpen || h.floor !== 5 ||
+    if (!h || actionBusy(h) || !state.running || state.paused || state.dialogueOpen || MG.active || state.bookOpen || h.floor !== 5 ||
         Math.hypot(h.x3d - W3D.COFFEE_POS.x, h.z3d - W3D.COFFEE_POS.z) >= 1.38) return;
     const machine = WorldInteract.getAll().find(o => o.id === "base501");
     if (!WorldInteract.trigger(machine, h, { state, SFX, addLog }).pickup) return;
@@ -4034,7 +4064,7 @@
 
   function triggerNPCInteraction() {
     const h = state.heroes.find((x) => x.id === state.selectedHeroId);
-    if (!h || h.busyTimer > 0) return;
+    if (!h || actionBusy(h) || h.busyTimer > 0) return;
     const near = getNearbyNPC(h);
     if (!near) return;
     h.interactAnim = { type: "talk_wave", timer: 0.85, maxTimer: 0.85 };
@@ -4444,6 +4474,7 @@
   }
 
   function updateHero(h, dt) {
+    if (h.fallTimer > 0 || h.partyMode) { h.isMoving = false; return; }
     const passengerLift = state.elevators.find((el) => el.ridePhase === "moving" && (el.passengerIds || []).includes(h.id));
     if (passengerLift && h.id !== state.selectedHeroId && h.id !== passengerLift.ridingHeroId) {
       h.isMoving = false;
@@ -4586,7 +4617,8 @@
       return;
     }
 
-    if (h.aiPhase === "idle" && h.id !== state.selectedHeroId && !h.isSmoking && !h.afk && !h.partyMode) {
+    if (actionBusy(h)) return;
+    if (h.aiPhase === "idle" && h.id !== state.selectedHeroId && !h.isSmoking && !h.afk && !h.isSitting && !h.partyMode) {
       h.idleStrollTimer = (h.idleStrollTimer !== undefined ? h.idleStrollTimer : (12 + Math.random() * 18)) - dt;
       if (h.idleStrollTimer <= 0) {
         h.idleStrollTimer = 24 + Math.random() * 26;
@@ -5522,7 +5554,10 @@
     elevatorPanel.querySelectorAll(".elev-floor-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const h = state.heroes.find((x) => x.id === state.selectedHeroId);
-        if (h) startElevatorRide(h, Number(btn.dataset.floor));
+        if (h && !actionBusy(h)) {
+          h.interactAnim = { type: "press_btn", timer: 0.45, maxTimer: 0.45 };
+          startElevatorRide(h, Number(btn.dataset.floor));
+        }
       });
     });
 
@@ -5544,6 +5579,8 @@
         }
         return;
       }
+      if (["KeyE", "KeyC", "KeyF", "KeyG", "KeyR", "KeyV"].includes(e.code) &&
+          actionBusy(state.heroes.find(h => h.id === state.selectedHeroId))) return;
       if (e.code === "KeyV" && !e.repeat && state.running && !state.paused && !MG.active && !state.bookOpen) {
         W3D.throwHeldItem(state.heroes.find(h => h.id === state.selectedHeroId));
         return;
